@@ -34,3 +34,88 @@ jobs:
           SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: python automation_workers/stealth_auto_sync.py
+
+  daily-quiz-safety-net:
+    name: Daily NCERT & CA Quiz Safety-Net (Zero-Skip Backup)
+    needs: [stealth-sync]
+    if: always()
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Quick 2s Check if Today's NCERT or CA Quiz is Missing
+        id: check
+        run: |
+          python3 - << 'PY'
+          import datetime, json, os, urllib.request
+          ist = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+          today = ist.strftime("%Y-%m-%d")
+          repo = os.getenv("GITHUB_REPOSITORY", "saumendrasingh22-boop/eternal-civil-academy-web")
+          names = []
+          try:
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/releases/tags/PDFs",
+                  headers={"User-Agent": "ECA-SafetyNet/1.0", "Accept": "application/vnd.github+json"},
+              )
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  data = json.loads(r.read().decode("utf-8"))
+              names = [str(a.get("name") or "") for a in data.get("assets", [])]
+          except Exception as e:
+              print("Release check warn:", e)
+          has_ncert = any(("NCERT" in n and today in n) for n in names)
+          has_ca = any((("CA_Quiz" in n or "Daily_CA" in n) and today in n) for n in names)
+          print(f"TODAY_IST={today} has_ncert={has_ncert} has_ca={has_ca}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"need_ncert={'false' if has_ncert else 'true'}\n")
+              out.write(f"need_ca={'false' if has_ca else 'true'}\n")
+              out.write(f"need_any={'true' if (not has_ncert or not has_ca) else 'false'}\n")
+          PY
+
+      - name: Install WeasyPrint & Devanagari Fonts (Only if Missing)
+        if: steps.check.outputs.need_any == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libffi-dev shared-mime-info fonts-noto-core fonts-noto-extra fonts-lohit-deva
+          pip install -q requests weasyprint
+
+      - name: Backup Publish Daily NCERT Quiz (20 MCQs)
+        if: steps.check.outputs.need_ncert == 'true'
+        continue-on-error: true
+        env:
+          QUIZ_MODE: ncert
+          QUIZ_GEMINI_API_KEY: ${{ secrets.QUIZ_GEMINI_API_KEY }}
+          QUIZ_GROQ_API_KEY: ${{ secrets.QUIZ_GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BOT_API_SECRET: ${{ secrets.BOT_API_SECRET }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WEBSITE_URL: https://www.eternalcivilacademy.com
+        run: python3 automation_workers/daily_mcq_sync.py
+
+      - name: Backup Publish Daily CA Quiz (5 MCQs)
+        if: steps.check.outputs.need_ca == 'true'
+        continue-on-error: true
+        env:
+          QUIZ_MODE: ca
+          QUIZ_GEMINI_API_KEY: ${{ secrets.QUIZ_GEMINI_API_KEY }}
+          QUIZ_GROQ_API_KEY: ${{ secrets.QUIZ_GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BOT_API_SECRET: ${{ secrets.BOT_API_SECRET }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WEBSITE_URL: https://www.eternalcivilacademy.com
+        run: python3 automation_workers/daily_mcq_sync.py
