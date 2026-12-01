@@ -35,8 +35,13 @@ export const metadata: Metadata = {
     types: { "application/rss+xml": `${siteUrl}/rss.xml` },
   },
   icons: {
-    icon: "/icons/icon-192.png?v=3",
-    apple: "/icons/apple-touch-icon.png?v=3",
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/icons/icon-48.png", sizes: "48x48", type: "image/png" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/icons/apple-touch-icon.png",
   },
   openGraph: {
     type: "website",
