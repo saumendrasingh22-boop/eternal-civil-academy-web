@@ -117,6 +117,8 @@ export default function AdminTestSeriesManager() {
   const [txtFilesMap, setTxtFilesMap] = useState<Record<string, { en?: File; hi?: File }>>({});
   const [cardMsgMap, setCardMsgMap] = useState<Record<string, { type: "info" | "error" | "ok"; text: string }>>({});
   const [buildingTestId, setBuildingTestId] = useState("");
+  const [expandedTestId, setExpandedTestId] = useState<string>("");
+  const [showSeriesForm, setShowSeriesForm] = useState<boolean>(true);
   const [pendingUpload, setPendingUpload] = useState<{
     file: File;
     label: string;
@@ -369,13 +371,13 @@ export default function AdminTestSeriesManager() {
   };
 
   const addTestRow = () => {
-    setEditing((prev) => {
-      const nextNum = prev.tests.length + 1;
-      return {
-        ...prev,
-        tests: [...prev.tests, emptyTest(nextNum, prev.tests)],
-      };
-    });
+    const nextNum = editing.tests.length + 1;
+    const created = emptyTest(nextNum, editing.tests);
+    setEditing((prev) => ({
+      ...prev,
+      tests: [...prev.tests, created],
+    }));
+    setExpandedTestId(created.id);
   };
 
   const removeTestRow = (testId: string) => {
@@ -387,6 +389,8 @@ export default function AdminTestSeriesManager() {
 
   const startNewProgram = () => {
     const fresh = emptyProgram();
+    setShowSeriesForm(true);
+    setExpandedTestId("");
     setEditing(fresh);
     setHighlightsText(fresh.highlights.join("\n"));
     setStatusMsg("");
@@ -447,11 +451,13 @@ export default function AdminTestSeriesManager() {
                     onClick={() => {
                       setEditing(p);
                       setHighlightsText((p.highlights || []).join("\n"));
-                      setStatusMsg(`Editing: ${p.titleEn}`);
+                      setShowSeriesForm(false);
+                      setExpandedTestId(p.tests?.[0]?.id || "");
+                      setStatusMsg(`Opened "${p.titleEn}" — manage or edit any test below, or click "+ Add Scheduled Test" for Test #${(p.tests?.length || 0) + 1}.`);
                     }}
-                    className="inline-flex items-center gap-1 bg-white border border-slate-300 hover:border-[#0B1B3D] text-[#0B1B3D] text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg"
+                    className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg shadow-xs"
                   >
-                    <Edit3 className="w-3.5 h-3.5" /> Edit
+                    <Edit3 className="w-3.5 h-3.5" /> Open &amp; Edit Tests
                   </button>
                   <button
                     type="button"
@@ -467,6 +473,34 @@ export default function AdminTestSeriesManager() {
         </div>
       )}
 
+      {/* Active Series Header & Collapsible Details Toggle */}
+      <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
+              {editing.id ? "Currently Editing Test Series" : "Creating New Test Series"}
+            </div>
+            <div className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
+              {editing.titleEn || "Untitled Test Series (Enter Name Below)"}
+              {editing.id && (
+                <span className="ml-2 text-xs font-bold text-slate-600">
+                  • ₹{editing.priceInr} • {editing.tests.length} Test(s)
+                </span>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowSeriesForm((v) => !v)}
+            className="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:border-[#0B1B3D] text-[#0B1B3D] text-xs font-extrabold px-3 py-1.5 rounded-xl"
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+            {showSeriesForm ? "Hide Series Info / Banner" : "Edit Series Info / Banner / Price"}
+          </button>
+        </div>
+
+        {showSeriesForm && (
+          <div className="space-y-4 pt-2 border-t border-slate-200">
       {/* Series Basic Details Form */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-2xl p-4">
         <div>
@@ -657,6 +691,10 @@ export default function AdminTestSeriesManager() {
         </div>
       </div>
 
+          </div>
+        )}
+      </div>
+
       {/* Scheduled Tests List inside this Series */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -688,13 +726,25 @@ export default function AdminTestSeriesManager() {
             const cMsg = cardMsgMap[t.id];
             const isReady = t.pdfBuildStatus === "ready" || Boolean(t.questionPdfEnUrl && t.solutionPdfHiUrl && t.solutionPdfEnUrl);
             const isQueued = t.pdfBuildStatus === "queued" || t.pdfBuildStatus === "building";
+            const isExpanded = expandedTestId === t.id || editing.tests.length === 1;
             return (
-              <div key={t.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
-                {/* Top Control Row */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="bg-[#0B1B3D] text-white text-xs font-extrabold px-2.5 py-1 rounded-lg">
+              <div key={t.id} className={`rounded-2xl border bg-white p-4 shadow-xs space-y-3 transition ${isExpanded ? "border-[#0B1B3D]/40 ring-1 ring-[#0B1B3D]/10" : "border-slate-200"}`}>
+                {/* Clear 1-Line Test Summary Row (Test #1, Title, Subject, Unlock Date, Status, Edit/Save/Delete) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <span className="bg-[#0B1B3D] text-white text-xs font-extrabold px-2.5 py-1 rounded-lg shrink-0">
                       Test #{t.testNumber}
+                    </span>
+                    <span className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate max-w-[220px] sm:max-w-xs">
+                      {t.titleEn || `Test ${t.testNumber}`}
+                    </span>
+                    {t.syllabus && (
+                      <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md truncate max-w-[180px]">
+                        {t.syllabus}
+                      </span>
+                    )}
+                    <span className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                      Unlocks: {formatIstDateTime(t.scheduledAtIso)}
                     </span>
 
                     <button
@@ -707,7 +757,7 @@ export default function AdminTestSeriesManager() {
                       }`}
                     >
                       {t.isDemoFree ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                      {t.isDemoFree ? "FREE DEMO (Unlocked)" : "LOCKED (Paid Only)"}
+                      {t.isDemoFree ? "FREE DEMO" : "LOCKED (Paid)"}
                     </button>
 
                     <select
@@ -715,43 +765,52 @@ export default function AdminTestSeriesManager() {
                       onChange={(e) => updateTest(t.id, { manualOverride: e.target.value as TestManualOverride })}
                       className="rounded-lg border border-slate-300 text-[11px] font-bold px-2 py-1 bg-slate-50 text-slate-700"
                     >
-                      <option value="auto">Schedule: Auto-Open on Date</option>
-                      <option value="force_locked">Manual: Force Lock</option>
-                      <option value="force_unlocked">Manual: Force Unlock Now</option>
+                      <option value="auto">Auto-Open on Date</option>
+                      <option value="force_locked">Force Lock</option>
+                      <option value="force_unlocked">Force Unlock Now</option>
                     </select>
 
                     {isReady && (
                       <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2.5 py-1 rounded-full">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> 3 Ditto PDFs + Live CBT Ready
+                        <CheckCircle2 className="w-3.5 h-3.5" /> 3 PDFs + Live CBT Ready
                       </span>
                     )}
                     {isQueued && (
                       <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 text-[10px] font-extrabold px-2.5 py-1 rounded-full animate-pulse">
-                        Building on GitHub (~60-90s)...
+                        Building (~60-90s)...
                       </span>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedTestId(isExpanded ? "" : t.id)}
+                      className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[11px] font-extrabold px-2.5 py-1 rounded-lg transition"
+                    >
+                      <Edit3 className="w-3 h-3" /> {isExpanded ? "Close" : "Edit Test"}
+                    </button>
                     <button
                       type="button"
                       disabled={busy}
                       onClick={handleSaveProgram}
                       className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg transition"
                     >
-                      <Save className="w-3 h-3" /> Save Edit
+                      <Save className="w-3 h-3" /> Save
                     </button>
                     <button
                       type="button"
                       onClick={() => removeTestRow(t.id)}
-                    className="text-red-600 hover:bg-red-50 p-1.5 rounded-lg"
-                    title="Remove test"
-                  >
-                    <Trash2 className="w-4 h-4" />
+                      className="text-red-600 hover:bg-red-50 p-1.5 rounded-lg"
+                      title="Remove test"
+                    >
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
+                {isExpanded && (
+                  <div className="space-y-3 pt-1">
                 {/* Clean Bot-Style Primary Row: Title (English Only) + Subject + Schedule Date */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
@@ -1027,6 +1086,8 @@ export default function AdminTestSeriesManager() {
                     })}
                   </div>
                 </details>
+                  </div>
+                )}
               </div>
             );
           })}

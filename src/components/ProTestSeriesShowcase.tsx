@@ -282,13 +282,17 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       </p>
                     )}
 
-                    <div className="text-[11px] text-slate-500 font-semibold">
-                      {t.totalQuestions} MCQs • {t.durationMinutes} min •{" "}
-                      {timeOpen
-                        ? isHi
-                          ? "लाइव उपलब्ध"
-                          : "Live Now"
-                        : `${isHi ? "खुलने का समय:" : "Auto-Opens:"} ${formatIstDateTime(t.scheduledAtIso)}`}
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 font-semibold">
+                      <span>{t.totalQuestions} MCQs • {t.durationMinutes} min</span>
+                      <span className={`font-extrabold px-2 py-0.5 rounded-md ${timeOpen ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900 border border-amber-200"}`}>
+                        {timeOpen
+                          ? isHi
+                            ? `✓ लाइव • ${formatIstDateOnly(t.scheduledAtIso)}`
+                            : `✓ Live • ${formatIstDateOnly(t.scheduledAtIso)}`
+                          : isHi
+                          ? `🔒 अनलॉक तिथि: ${formatIstDateTime(t.scheduledAtIso)}`
+                          : `🔒 Unlocks on: ${formatIstDateTime(t.scheduledAtIso)}`}
+                      </span>
                     </div>
                   </div>
 
@@ -324,15 +328,34 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       )
                     ) : (
                       <>
-                        {t.linkedSmartQuizSlug && (
-                          <Link
-                            href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(t.linkedSmartQuizSlug)}&lang=${lang}`}
-                            className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
-                          >
-                            <Play className="w-3.5 h-3.5" />
-                            {isHi ? "लाइव टेस्ट दें" : "Attempt Live Test"}
-                          </Link>
-                        )}
+                        {t.linkedSmartQuizSlug && (() => {
+                          const st = attemptStats[t.linkedSmartQuizSlug];
+                          const isAttempted = Boolean(st && st.attempts > 0);
+                          return (
+                            <>
+                              {isAttempted && (
+                                <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl">
+                                  ✓ {isHi ? `अटेम्प्टेड (${st.attempts}x)` : `Attempted (${st.attempts}x)`} • {isHi ? "स्कोर" : "Official Score"}: {st.firstScore}/{st.firstMax}
+                                </span>
+                              )}
+                              <Link
+                                href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(t.linkedSmartQuizSlug)}&lang=${lang}`}
+                                className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition ${
+                                  isAttempted ? "bg-indigo-700 hover:bg-indigo-800" : "bg-[#E60000] hover:bg-red-700"
+                                }`}
+                              >
+                                <Play className="w-3.5 h-3.5" />
+                                {isAttempted
+                                  ? isHi
+                                    ? "री-अटेम्प्ट करें"
+                                    : "Re-Attempt Test"
+                                  : isHi
+                                  ? "लाइव टेस्ट दें"
+                                  : "Attempt Live Test"}
+                              </Link>
+                            </>
+                          );
+                        })()}
                         {(t.hasQuestionPdfEn || t.questionPdfEnUrl) && (
                           <button
                             type="button"
