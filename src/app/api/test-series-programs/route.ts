@@ -48,6 +48,61 @@ async function loadPrograms(): Promise<TestSeriesProgram[]> {
   return Array.isArray(data?.state_value) ? (data.state_value as TestSeriesProgram[]) : [];
 }
 
+
+async function syncLinkedQuizzes(tests: ScheduledSeriesTest[]) {
+  const sb = getSupabaseAdmin();
+  if (!sb) return;
+  const linked = (tests || []).filter((t) => Boolean(t.linkedSmartQuizSlug));
+  if (linked.length === 0) return;
+  try {
+    const { data } = await sb
+      .from("site_cms_state")
+      .select("state_value")
+      .eq("state_key", "smart_quizzes_v1")
+      .maybeSingle();
+    const quizzes: any[] = Array.isArray(data?.state_value) ? data.state_value : [];
+    if (quizzes.length === 0) return;
+    let changed = false;
+    const updated = quizzes.map((q) => {
+      const match = linked.find((t) => t.linkedSmartQuizSlug === q?.slug);
+      if (!match) return q;
+      changed = true;
+      const qCount = Math.max(1, Array.isArray(q.questions) ? q.questions.length : match.totalQuestions || 150);
+      const maxM = Math.max(1, Number(match.maxMarks) || qCount);
+      const pos = Number((maxM / qCount).toFixed(4));
+      const frac = match.negativeFraction || (match.negativeMarks === 0 ? "none" : match.negativeMarks === 0.25 ? "1/4" : "1/3");
+      const neg = frac === "none" ? 0 : frac === "1/4" ? Number((pos / 4).toFixed(4)) : Number((pos / 3).toFixed(4));
+      const qpUrl = match.questionPdfEnUrl || q.questionPdfEnUrl || q.pdfUrls?.questionEn;
+      const sEnUrl = match.solutionPdfEnUrl || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn;
+      const sHiUrl = match.solutionPdfHiUrl || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi;
+      return {
+        ...q,
+        titleEn: match.titleEn || q.titleEn,
+        titleHi: match.titleEn || q.titleHi,
+        durationMinutes: Number(match.durationMinutes) || q.durationMinutes || 120,
+        positiveMarks: pos,
+        negativeMarks: neg,
+        questionPdfEnUrl: qpUrl,
+        questionPdfHiUrl: qpUrl,
+        solutionPdfEnUrl: sEnUrl,
+        solutionPdfHiUrl: sHiUrl,
+        pdfUrls: {
+          questionEn: qpUrl,
+          questionHi: qpUrl,
+          solutionEn: sEnUrl,
+          solutionHi: sHiUrl,
+        },
+      };
+    });
+    if (changed) {
+      await sb.from("site_cms_state").upsert(
+        { state_key: "smart_quizzes_v1", state_value: updated, updated_at: new Date().toISOString() },
+        { onConflict: "state_key" }
+      );
+    }
+  } catch {}
+}
+
 async function savePrograms(items: TestSeriesProgram[]): Promise<string | null> {
   const sb = getSupabaseAdmin();
   if (!sb) return "Supabase not configured";
@@ -168,6 +223,7 @@ export async function POST(req: NextRequest) {
       const next = [item, ...existing.filter((p) => p.id !== item.id && p.slug !== item.slug)];
       const err = await savePrograms(next);
       if (err) return NextResponse.json({ error: err }, { status: 500 });
+      await syncLinkedQuizzes(item.tests || []);
       return NextResponse.json({ ok: true, program: item, total: next.length });
     }
 

@@ -140,8 +140,18 @@ def build_cbt_quiz_payload(job: dict, merged: list) -> dict:
 
     total_q = max(1, len(questions_json))
     marks_val = float(meta.get("marks") or total_q)
-    pos_marks = float(meta.get("positiveMarks") or round(marks_val / total_q, 2))
-    neg_marks = float(meta.get("negativeMarks") if meta.get("negativeMarks") is not None else round(pos_marks / 3.0, 2))
+    pos_marks = round(marks_val / total_q, 4)
+    neg_frac = str(meta.get("negativeFraction") or "").strip().lower()
+    if neg_frac in ("none", "0", "no"):
+        neg_marks = 0.0
+    elif neg_frac == "1/4":
+        neg_marks = round(pos_marks / 4.0, 4)
+    elif neg_frac == "1/3":
+        neg_marks = round(pos_marks / 3.0, 4)
+    elif meta.get("negativeMarks") is not None:
+        neg_marks = float(meta.get("negativeMarks"))
+    else:
+        neg_marks = round(pos_marks / 3.0, 4)
     duration_min = int(meta.get("durationMinutes") or 120)
 
     return {
@@ -233,6 +243,12 @@ def process_job(job: dict, release_obj: dict) -> None:
             cbt_quiz["questionPdfHiUrl"] = qp_url
             cbt_quiz["solutionPdfEnUrl"] = sol_en_url
             cbt_quiz["solutionPdfHiUrl"] = sol_hi_url
+            cbt_quiz["pdfUrls"] = {
+                "questionEn": qp_url,
+                "questionHi": qp_url,
+                "solutionEn": sol_en_url,
+                "solutionHi": sol_hi_url,
+            }
 
             report_job_result({
                 "action": "complete_job",

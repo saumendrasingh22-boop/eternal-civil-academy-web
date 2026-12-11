@@ -18,6 +18,7 @@ export interface ScheduledSeriesTest {
   bookletSeries?: string;
   maxMarks?: number;
   negativeMarks?: number;
+  negativeFraction?: "1/3" | "1/4" | "none";
   pdfBuildStatus?: "idle" | "queued" | "building" | "ready" | "error";
   pdfBuildMessage?: string;
   pdfBuildJobId?: string;
@@ -95,4 +96,18 @@ export function formatIstDateOnly(iso: string): string {
   } catch {
     return iso.slice(0, 10);
   }
+}
+
+export function computeMarkingScheme(
+  maxMarks: number,
+  totalQuestions: number,
+  negativeFraction?: "1/3" | "1/4" | "none"
+): { positiveMarks: number; negativeMarks: number; fractionLabel: string } {
+  const q = Math.max(1, Number(totalQuestions) || 150);
+  const m = Math.max(1, Number(maxMarks) || q);
+  const pos = Number((m / q).toFixed(4));
+  const frac = negativeFraction || "1/3";
+  if (frac === "none") return { positiveMarks: pos, negativeMarks: 0, fractionLabel: "No Negative" };
+  if (frac === "1/4") return { positiveMarks: pos, negativeMarks: Number((pos / 4).toFixed(4)), fractionLabel: "1/4" };
+  return { positiveMarks: pos, negativeMarks: Number((pos / 3).toFixed(4)), fractionLabel: "1/3" };
 }

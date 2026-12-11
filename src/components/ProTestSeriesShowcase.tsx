@@ -28,6 +28,17 @@ import RazorpayPayButton from "@/components/RazorpayPayButton";
 export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "hi" }) {
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
   const [loading, setLoading] = useState(true);
+  const [attemptStats, setAttemptStats] = useState<Record<string, { attempts: number; firstScore: number; firstMax: number }>>({});
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("eca_cbt_attempts_v1");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") setAttemptStats(parsed);
+      }
+    } catch {}
+  }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showScheduleModalId, setShowScheduleModalId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());

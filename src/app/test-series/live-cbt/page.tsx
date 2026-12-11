@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 
 
-function formatExamStem(text: string): string {
+function formatExamLineText(text: string): string {
   let s = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
   if (/={5,}|-{5,}/.test(s)) {
     const m = s.match(/(?:^|\s)Q\s*\.?\s*1\s*[\.\):\-]\s*([\s\S]+)$/);
@@ -31,10 +31,120 @@ function formatExamStem(text: string): string {
   }
   s = s.replace(/([:।\.?!])\s+(?=(?:[1-6]\.|[1-6]\)|\([ivxIVX]+\))\s+)/g, "$1\n");
   s = s.replace(/([:।\.?!\w\u0900-\u097F])\s+(?=\([a-d]\)\s+)/g, "$1\n");
-  s = s.replace(/\s+(?=(?:Assertion\s*\(A\)|Reason\s*\(R\)|कथन\s*\(A\)|कारण\s*\(R\)|List[\-\s]*I{1,2}\s*:?|सूची[\-\s]*I{1,2}\s*:?|Codes\s*:|कूट\s*:))/g, "\n");
-  s = s.replace(/([।\.?!])\s+(?=(?:उपर्युक्त|उपरोक्त|ऊपर दिए गए|नीचे दिए गए|सही उत्तर|Which of the|Select the correct|How many of the|Choose the correct))/g, "$1\n");
+  s = s.replace(/\s+(?=(?:Assertion\s*\(A\)|Reason\s*\(R\)|कथन\s*\(A\)|कारण\s*\(R\)|Codes\s*:|कूट\s*:))/g, "\n");
+  s = s.replace(/([।\.?!])\s+(?=(?:उपर्युक्त|उपरोक्त|ऊपर दिए गए|नीचे दिए गए|सही उत्तर|सही कूट|Which of the|Select the correct|How many of the|Choose the correct))/g, "$1\n");
   return s.replace(/\n{3,}/g, "\n\n").trim();
 }
+
+function formatExamStem(text: string): string {
+  const lines = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  return lines
+    .map((ln) => (ln.trim().startsWith("|") && ln.trim().endsWith("|") ? ln.trim() : formatExamLineText(ln)))
+    .join("\n")
+    .trim();
+}
+
+function renderExamStem(text: string): React.ReactNode {
+  const raw = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+  if (!raw) return null;
+  const lines = raw.split("\n");
+
+  const blocks: Array<{ type: "text"; lines: string[] } | { type: "table"; rows: string[][] }> = [];
+  let textBuf: string[] = [];
+  let tableBuf: string[][] = [];
+
+  const flushText = () => {
+    const joined = textBuf.join("\n").trim();
+    if (joined) blocks.push({ type: "text", lines: [formatExamLineText(joined)] });
+    textBuf = [];
+  };
+
+  const flushTable = () => {
+    if (tableBuf.length > 0) {
+      blocks.push({ type: "table", rows: tableBuf });
+      tableBuf = [];
+    }
+  };
+
+  for (const rawLn of lines) {
+    const trimmed = rawLn.trim();
+    if (trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.length >= 3) {
+      // Skip markdown divider rows like | --- | --- |
+      if (/^\|[\s:\-|]+\|$/.test(trimmed)) continue;
+      flushText();
+      const cells = trimmed
+        .slice(1, -1)
+        .split("|")
+        .map((c) => c.trim());
+      if (cells.length >= 2) {
+        tableBuf.push(cells);
+      }
+    } else {
+      flushTable();
+      textBuf.push(rawLn);
+    }
+  }
+  flushTable();
+  flushText();
+
+  if (!blocks.some((b) => b.type === "table")) {
+    return formatExamStem(raw);
+  }
+
+  return (
+    <span className="block space-y-2.5">
+      {blocks.map((blk, bIdx) => {
+        if (blk.type === "text") {
+          return (
+            <span key={bIdx} className="block whitespace-pre-line">
+              {blk.lines.join("\n")}
+            </span>
+          );
+        }
+        const [headerRow, ...bodyRows] = blk.rows;
+        const looksLikeHeader =
+          bodyRows.length > 0 &&
+          headerRow.some((cell) => /list|सूची|column|स्तंभ|match|मिलान|feature|विशेषता|state|राज्य/i.test(cell));
+        const rowsToRender = looksLikeHeader ? bodyRows : blk.rows;
+        return (
+          <span key={bIdx} className="block overflow-x-auto my-2">
+            <table className="w-full border-collapse rounded-lg overflow-hidden border border-slate-300 text-[13px] sm:text-sm font-medium text-left">
+              {looksLikeHeader && (
+                <thead>
+                  <tr className="bg-slate-100 text-[#0B1B3D]">
+                    {headerRow.map((hCell, cIdx) => (
+                      <th
+                        key={cIdx}
+                        className="border border-slate-300 px-3 py-2 font-extrabold"
+                      >
+                        {hCell}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+              )}
+              <tbody>
+                {rowsToRender.map((row, rIdx) => (
+                  <tr key={rIdx} className={rIdx % 2 === 0 ? "bg-white" : "bg-slate-50/70"}>
+                    {row.map((cell, cIdx) => (
+                      <td
+                        key={cIdx}
+                        className="border border-slate-300 px-3 py-2 align-top text-slate-800"
+                      >
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 
 function formatExamExplanation(text: string): string {
   let s = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
@@ -54,6 +164,10 @@ export default function LiveCbtSimulatorPage() {
   const [markedReview, setMarkedReview] = useState<Record<number, boolean>>({});
   const [timeLeft, setTimeLeft] = useState(600);
   const [submitted, setSubmitted] = useState(false);
+  const [dittoPdfLinks, setDittoPdfLinks] = useState<{ question?: string; solEn?: string; solHi?: string }>({});
+  const [attemptInfo, setAttemptInfo] = useState<{ attempts: number; firstScore: number; firstMax: number } | null>(null);
+  const [quizDurationSec, setQuizDurationSec] = useState<number>(600);
+  const recordedSubmitRef = React.useRef<boolean>(false);
 
   useEffect(() => {
     if (!submitted || typeof window === "undefined") return;
@@ -181,6 +295,47 @@ export default function LiveCbtSimulatorPage() {
     };
   };
 
+  
+  useEffect(() => {
+    if (!submitted) {
+      recordedSubmitRef.current = false;
+      return;
+    }
+    if (recordedSubmitRef.current || typeof window === "undefined") return;
+    recordedSubmitRef.current = true;
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const slugKey = (sp.get("smartQuiz") || sp.get("dailyTest") || sp.get("dailyCa") || sp.get("testId") || sp.get("slug") || "default").trim();
+      const analytics = getAnalytics();
+      const raw = window.localStorage.getItem("eca_cbt_attempts_v1");
+      const all: Record<string, any> = raw ? JSON.parse(raw) : {};
+      const prev = all[slugKey];
+      const nextRec = prev && prev.attempts > 0
+        ? {
+            ...prev,
+            attempts: Number(prev.attempts) + 1,
+            lastScore: analytics.score,
+            lastSubmittedAt: new Date().toISOString(),
+          }
+        : {
+            attempts: 1,
+            firstScore: analytics.score,
+            firstMax: analytics.max,
+            lastScore: analytics.score,
+            firstSubmittedAt: new Date().toISOString(),
+            lastSubmittedAt: new Date().toISOString(),
+          };
+      all[slugKey] = nextRec;
+      window.localStorage.setItem("eca_cbt_attempts_v1", JSON.stringify(all));
+      setAttemptInfo({
+        attempts: nextRec.attempts,
+        firstScore: nextRec.firstScore,
+        firstMax: nextRec.firstMax,
+      });
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitted]);
+
   if (submitted) {
     const res = getAnalytics();
 
@@ -218,8 +373,28 @@ export default function LiveCbtSimulatorPage() {
                 <Award className="w-4 h-4" /> Performance Analysis • {testTitle}
               </span>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B1B3D] mt-2">
-                Score: <span className="text-[#E60000]">{res.score}</span> / {res.max}
+                {attemptInfo && attemptInfo.attempts > 1 ? (
+                  <>
+                    Official Score (Attempt #1): <span className="text-emerald-700">{attemptInfo.firstScore}</span> / {attemptInfo.firstMax}
+                  </>
+                ) : (
+                  <>
+                    Official Score: <span className="text-[#E60000]">{res.score}</span> / {res.max}
+                  </>
+                )}
               </h1>
+              {attemptInfo && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-extrabold">
+                  <span className="bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded-full">
+                    ✓ Attempted ({attemptInfo.attempts}x)
+                  </span>
+                  {attemptInfo.attempts > 1 && (
+                    <span className="bg-indigo-100 text-indigo-900 px-2.5 py-0.5 rounded-full">
+                      This Re-Attempt Score: {res.score} / {res.max} (Only 1st attempt counts)
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -235,7 +410,7 @@ export default function LiveCbtSimulatorPage() {
                   setAnswers({});
                   setMarkedReview({});
                   setCurrentIdx(0);
-                  setTimeLeft(600);
+                  setTimeLeft(quizDurationSec || 600);
                   setSubmitted(false);
                   setReviewFilter("all");
                 }}
@@ -349,7 +524,13 @@ export default function LiveCbtSimulatorPage() {
               </button>
 
               <button
-                onClick={() => setPdfPickerType(pdfPickerType === "question" ? null : "question")}
+                onClick={() => {
+                  if (dittoPdfLinks.question) {
+                    window.open(dittoPdfLinks.question, "_blank", "noopener,noreferrer");
+                  } else {
+                    setPdfPickerType(pdfPickerType === "question" ? null : "question");
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-[#0B1B3D] text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
               >
                 <Download className="w-4 h-4" />
@@ -454,7 +635,7 @@ export default function LiveCbtSimulatorPage() {
                         {!userAns ? "Skipped" : isRight ? "Correct (+2.00)" : "Mistake (-0.66)"}
                       </span>
                     </div>
-                    <p className="text-sm font-bold text-slate-900 whitespace-pre-line">{qText}</p>
+                    <div className="text-sm font-bold text-slate-900 whitespace-pre-line">{renderExamStem(qText)}</div>
                     {userAns && !isRight && (
                       <p className="text-xs text-[#E60000] font-bold mt-1.5">
                         Your Answer: {userAns}. {opts[userAns]}
@@ -529,7 +710,7 @@ export default function LiveCbtSimulatorPage() {
               </span>
             </div>
 
-            <p className="text-base sm:text-lg font-bold text-slate-900 whitespace-pre-line">{questionText}</p>
+            <div className="text-base sm:text-lg font-bold text-slate-900 whitespace-pre-line">{renderExamStem(questionText)}</div>
 
             <div className="mt-5 space-y-3">
               {(["A", "B", "C", "D"] as const).map((opt) => {

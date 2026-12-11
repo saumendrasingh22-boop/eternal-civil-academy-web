@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 export const dynamic = "force-dynamic";
 
 const PRIVATE_BUCKET = "eca-private-pdfs";
+const PUBLIC_BUCKET = "eca-public-media";
 const RELEASE_TAG = "PDFs";
 
 function getSupabaseAdmin() {
@@ -29,7 +30,11 @@ async function verifyAdminRequest(req: NextRequest): Promise<boolean> {
   }
 }
 
-async function uploadToGithubRelease(buf: Buffer, assetName: string): Promise<string> {
+async function uploadToGithubRelease(
+  buf: Buffer,
+  assetName: string,
+  contentType: string
+): Promise<string> {
   const ghToken = (process.env.GITHUB_PAT || process.env.GITHUB_TOKEN || "").trim();
   const repo = (process.env.GITHUB_REPO || "saumendrasingh22-boop/eternal-civil-academy-web").trim();
   if (!ghToken) throw new Error("GITHUB_PAT / GITHUB_TOKEN not configured on Vercel");
@@ -45,14 +50,13 @@ async function uploadToGithubRelease(buf: Buffer, assetName: string): Promise<st
     relRes = await fetch(`https://api.github.com/repos/${repo}/releases`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ tag_name: RELEASE_TAG, name: "ECA PDFs", draft: false, prerelease: false }),
+      body: JSON.stringify({ tag_name: RELEASE_TAG, name: "ECA PDFs & Media", draft: false, prerelease: false }),
     });
   }
   if (!relRes.ok) throw new Error(`GitHub Release error: ${relRes.status}`);
   const rel = await relRes.json();
   const uploadUrl = String(rel.upload_url || "").split("{")[0];
 
-  // Replace existing asset with same name if present
   for (const a of rel.assets || []) {
     if (a.name === assetName) {
       await fetch(`https://api.github.com/repos/${repo}/releases/assets/${a.id}`, {
@@ -64,7 +68,7 @@ async function uploadToGithubRelease(buf: Buffer, assetName: string): Promise<st
 
   const up = await fetch(`${uploadUrl}?name=${encodeURIComponent(assetName)}`, {
     method: "POST",
-    headers: { ...headers, "Content-Type": "application/pdf" },
+    headers: { ...headers, "Content-Type": contentType || "application/octet-stream" },
     body: new Uint8Array(buf),
   });
   if (!up.ok) {
@@ -84,73 +88,86 @@ export async function POST(req: NextRequest) {
 
     const form = await req.formData();
     const file = form.get("file");
-    const storageMode = String(form.get("storageMode") || "private") === "github" ? "github" : "private";
-    const rawName = String(form.get("fileName") || (file instanceof File ? file.name : "test.pdf"));
+    const rawMode = String(form.get("storageMode") || "github").trim();
+    const storageMode =
+      rawMode === "private"
+        ? "private"
+        : rawMode === "supabase_public"
+        ? "supabase_public"
+        : "github";
+    const rawName = String(form.get("fileName") || (file instanceof File ? file.name : "file.pdf"));
 
     if (!(file instanceof File)) {
-      return NextResponse.json({ error: "PDF file is required" }, { status: 400 });
+      return NextResponse.json({ error: "File is required" }, { status: 400 });
     }
 
-    const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|webp)$/i.test(rawName);
-    const ext = isImage ? (rawName.match(/\.(png|jpe?g|webp)$/i)?.[0]?.toLowerCase() || ".jpg") : ".pdf";
-    const contentType = isImage ? (file.type || "image/jpeg") : "application/pdf";
+    const extMatch = rawName.match(/(\.[a-zA-Z0-9]{1,6})$/);
+    const ext = extMatch ? extMatch[1].toLowerCase() : ".pdf";
+    const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(ext);
+    const contentType =
+      file.type || (isImage ? "image/jpeg" : ext === ".pdf" ? "application/pdf" : "application/octet-stream");
+
     const safeBase = rawName
-      .replace(/\.(pdf|png|jpe?g|webp)$/i, "")
+      .replace(/(\.[a-zA-Z0-9]{1,6})$/, "")
       .replace(/[^a-zA-Z0-9_-]+/g, "_")
       .slice(0, 70);
-    const finalName = `${safeBase || "ECA_Test"}_${Date.now().toString().slice(-5)}${ext}`;
+    const finalName = `${safeBase || "ECA_File"}_${Date.now().toString().slice(-5)}${ext}`;
     const buf = Buffer.from(await file.arrayBuffer());
 
-    if (isImage) {
-      const sbImg = getSupabaseAdmin();
-      if (sbImg) {
-        const pubBucket = "eca-public-media";
-        const { data: bList } = await sbImg.storage.listBuckets();
-        if (!Array.isArray(bList) || !bList.some((b) => b.name === pubBucket)) {
-          await sbImg.storage.createBucket(pubBucket, { public: true, fileSizeLimit: 10485760 });
-        }
-        const imgPath = `banners/${finalName}`;
-        const { error: iErr } = await sbImg.storage.from(pubBucket).upload(imgPath, buf, { contentType, upsert: true });
-        if (!iErr) {
-          const { data: pub } = sbImg.storage.from(pubBucket).getPublicUrl(imgPath);
-          return NextResponse.json({ ok: true, storageMode: "public_banner", url: pub.publicUrl, fileName: finalName });
-        }
-      }
-      const url = await uploadToGithubRelease(buf, finalName);
-      return NextResponse.json({ ok: true, storageMode: "github", url, fileName: finalName });
-    }
-
+    // 1. GitHub Releases (0 MB Supabase Storage)
     if (storageMode === "github") {
-      const url = await uploadToGithubRelease(buf, finalName);
+      const url = await uploadToGithubRelease(buf, finalName, contentType);
       return NextResponse.json({ ok: true, storageMode: "github", url, fileName: finalName });
     }
 
-    // Private Secure Storage (Supabase Private Bucket - public: false)
     const sb = getSupabaseAdmin();
     if (!sb) {
       return NextResponse.json({ error: "Supabase not configured" }, { status: 500 });
     }
 
-    // Ensure private bucket exists
-    const { data: buckets } = await sb.storage.listBuckets();
-    const exists = Array.isArray(buckets) && buckets.some((b) => b.name === PRIVATE_BUCKET);
-    if (!exists) {
-      await sb.storage.createBucket(PRIVATE_BUCKET, {
-        public: false,
-        fileSizeLimit: 52428800, // 50 MB
-        allowedMimeTypes: ["application/pdf"],
+    // 2. Supabase Public Storage (direct public URL for general PDFs / banners)
+    if (storageMode === "supabase_public") {
+      const { data: buckets } = await sb.storage.listBuckets();
+      if (!Array.isArray(buckets) || !buckets.some((b) => b.name === PUBLIC_BUCKET)) {
+        await sb.storage.createBucket(PUBLIC_BUCKET, {
+          public: true,
+          fileSizeLimit: 52428800,
+        });
+      }
+      const folder = isImage ? "banners" : "uploads";
+      const storagePath = `${folder}/${finalName}`;
+      const { error: upErr } = await sb.storage.from(PUBLIC_BUCKET).upload(storagePath, buf, {
+        contentType,
+        upsert: true,
+      });
+      if (upErr) {
+        return NextResponse.json({ error: `Supabase upload failed: ${upErr.message}` }, { status: 500 });
+      }
+      const { data: pub } = sb.storage.from(PUBLIC_BUCKET).getPublicUrl(storagePath);
+      return NextResponse.json({
+        ok: true,
+        storageMode: "supabase_public",
+        url: pub.publicUrl,
+        fileName: finalName,
       });
     }
 
+    // 3. Supabase Private Bucket (protected)
+    const { data: buckets } = await sb.storage.listBuckets();
+    if (!Array.isArray(buckets) || !buckets.some((b) => b.name === PRIVATE_BUCKET)) {
+      await sb.storage.createBucket(PRIVATE_BUCKET, {
+        public: false,
+        fileSizeLimit: 52428800,
+      });
+    }
     const storagePath = `series/${finalName}`;
     const { error: upErr } = await sb.storage.from(PRIVATE_BUCKET).upload(storagePath, buf, {
-      contentType: "application/pdf",
+      contentType,
       upsert: true,
     });
     if (upErr) {
       return NextResponse.json({ error: `Private storage upload failed: ${upErr.message}` }, { status: 500 });
     }
-
     return NextResponse.json({
       ok: true,
       storageMode: "private",

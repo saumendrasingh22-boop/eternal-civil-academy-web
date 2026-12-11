@@ -23,6 +23,7 @@ import {
   type TestSeriesProgram,
 } from "@/lib/testSeriesProgramsTypes";
 import { getAdminAccessToken } from "@/lib/adminTokenHelper";
+import CloudStorageUploadModal from "./CloudStorageUploadModal";
 import type { SmartQuizItem } from "@/lib/smartQuizzesTypes";
 
 function emptyProgram(): TestSeriesProgram {
@@ -83,6 +84,7 @@ function emptyTest(nextNum: number, prevTests: ScheduledSeriesTest[] = []): Sche
     totalQuestions: 150,
     maxMarks: 150,
     negativeMarks: 0.33,
+    negativeFraction: "1/3",
     testCode: autoCode,
     bookletSeries: "A",
     linkedSmartQuizSlug: "",
@@ -115,6 +117,11 @@ export default function AdminTestSeriesManager() {
   const [txtFilesMap, setTxtFilesMap] = useState<Record<string, { en?: File; hi?: File }>>({});
   const [cardMsgMap, setCardMsgMap] = useState<Record<string, { type: "info" | "error" | "ok"; text: string }>>({});
   const [buildingTestId, setBuildingTestId] = useState("");
+  const [pendingUpload, setPendingUpload] = useState<{
+    file: File;
+    label: string;
+    onDone: (url: string) => void;
+  } | null>(null);
 
   const loadAll = async (syncEditingId?: string) => {
     const token = getAdminAccessToken();
@@ -261,6 +268,7 @@ export default function AdminTestSeriesManager() {
             time: timeLabel,
             marks: String(t.maxMarks || 150),
             durationMinutes: t.durationMinutes || 120,
+            negativeFraction: t.negativeFraction || "1/3",
             negativeMarks: t.negativeMarks !== undefined ? t.negativeMarks : 0.33,
             priceInr: savedProg.priceInr || 0,
           },
@@ -289,39 +297,11 @@ export default function AdminTestSeriesManager() {
 
   const uploadPdfFile = async (
     file: File,
-    storageMode: PdfStorageMode,
+    _storageMode: PdfStorageMode,
     keyLabel: string,
     onDone: (url: string) => void
   ) => {
-    const token = getAdminAccessToken();
-    if (!token) {
-      setStatusMsg("Admin session expired. Please refresh and sign in again.");
-      return;
-    }
-    setUploadingKey(keyLabel);
-    setStatusMsg(`Uploading ${file.name} to GitHub Releases...`);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("storageMode", storageMode);
-      fd.append("fileName", file.name);
-      const r = await fetch("/api/test-series-upload", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd,
-      });
-      const d = await r.json();
-      if (!r.ok || !d?.url) {
-        setStatusMsg(`Upload failed: ${d?.error || r.status}`);
-        return;
-      }
-      onDone(d.url);
-      setStatusMsg("Uploaded successfully!");
-    } catch (e: any) {
-      setStatusMsg(`Upload error: ${e?.message || "network error"}`);
-    } finally {
-      setUploadingKey("");
-    }
+    setPendingUpload({ file, label: keyLabel, onDone });
   };
 
   const handleSaveProgram = async () => {
@@ -752,14 +732,24 @@ export default function AdminTestSeriesManager() {
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => removeTestRow(t.id)}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleSaveProgram}
+                      className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg transition"
+                    >
+                      <Save className="w-3 h-3" /> Save Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeTestRow(t.id)}
                     className="text-red-600 hover:bg-red-50 p-1.5 rounded-lg"
                     title="Remove test"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </button>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Clean Bot-Style Primary Row: Title (English Only) + Subject + Schedule Date */}
@@ -858,14 +848,29 @@ export default function AdminTestSeriesManager() {
                         Negative Marking
                       </label>
                       <select
-                        value={String(t.negativeMarks ?? 0.33)}
-                        onChange={(e) => updateTest(t.id, { negativeMarks: Number(e.target.value) })}
+                        value={t.negativeFraction || (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3")}
+                        onChange={(e) => {
+                          const frac = e.target.value as "1/3" | "1/4" | "none";
+                          const qCnt = Math.max(1, Number(t.totalQuestions) || 150);
+                          const pos = (Number(t.maxMarks) || qCnt) / qCnt;
+                          const neg = frac === "none" ? 0 : frac === "1/4" ? Number((pos / 4).toFixed(4)) : Number((pos / 3).toFixed(4));
+                          updateTest(t.id, { negativeFraction: frac, negativeMarks: neg });
+                        }}
                         className="w-full rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-xs font-bold text-[#0B1B3D]"
                       >
-                        <option value="0.33">1/3 (0.33)</option>
-                        <option value="0.25">1/4 (0.25)</option>
-                        <option value="0">No Negative (0)</option>
+                        <option value="1/3">1/3 Negative</option>
+                        <option value="1/4">1/4 Negative</option>
+                        <option value="none">No Negative</option>
                       </select>
+                      <div className="text-[10px] font-bold text-indigo-800 mt-0.5">
+                        {(() => {
+                          const qCnt = Math.max(1, Number(t.totalQuestions) || 150);
+                          const pos = (Number(t.maxMarks) || qCnt) / qCnt;
+                          const frac = t.negativeFraction || (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3");
+                          const neg = frac === "none" ? 0 : frac === "1/4" ? pos / 4 : pos / 3;
+                          return `+${pos.toFixed(2)} / -${neg.toFixed(2)} per Q (${qCnt} Qs)`;
+                        })()}
+                      </div>
                     </div>
                   </div>
 
@@ -1040,6 +1045,18 @@ export default function AdminTestSeriesManager() {
           {busy ? "Saving..." : "Save & Publish Test Series Live"}
         </button>
       </div>
+    
+      <CloudStorageUploadModal
+        file={pendingUpload?.file || null}
+        label={pendingUpload?.label}
+        onClose={() => setPendingUpload(null)}
+        onUploaded={({ url, storageMode }) => {
+          pendingUpload?.onDone(url);
+          setStatusMsg(
+            `Uploaded via ${storageMode === "github" ? "GitHub Releases" : "Supabase Storage"} & attached automatically!`
+          );
+        }}
+      />
     </div>
   );
 }

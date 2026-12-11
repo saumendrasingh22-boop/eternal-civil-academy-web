@@ -3,6 +3,7 @@ import AdminTestSeriesManager from "@/components/AdminTestSeriesManager";
 import AdminSmartQuizStudio from "@/components/AdminSmartQuizStudio";
 
 import React, { useState, useEffect } from "react";
+import CloudStorageUploadModal from "@/components/CloudStorageUploadModal";
 import {
   ShieldCheck,
   ShieldAlert,
@@ -166,6 +167,11 @@ export default function AdminDashboardPage() {
   const [newPrice, setNewPrice] = useState("0");
   const [englishPdfLink, setEnglishPdfLink] = useState("");
   const [hindiPdfLink, setHindiPdfLink] = useState("");
+  const [pendingCloudUpload, setPendingCloudUpload] = useState<{
+    file: File;
+    target: "en" | "hi";
+    label: string;
+  } | null>(null);
 
   // UPI Payment Orders Queue (Super Admin Exclusive unless delegated)
   const [upiOrders, setUpiOrders] = useState<UpiPaymentOrder[]>(DEFAULT_UPI_ORDERS);
@@ -1530,7 +1536,15 @@ export default function AdminDashboardPage() {
                   </label>
                   <label className="flex items-center justify-center gap-1.5 border border-dashed border-slate-400 rounded-xl py-2 text-xs font-bold text-slate-600 cursor-pointer hover:bg-slate-50">
                     <ImageIcon className="w-3.5 h-3.5" /> Select File
-                    <input type="file" className="hidden" />
+                    <input
+                      type="file"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) setPendingCloudUpload({ file: f, target: "en", label: "Direct File / English PDF" });
+                        e.currentTarget.value = "";
+                      }}
+                    />
                   </label>
                 </div>
               </div>
@@ -2022,6 +2036,25 @@ export default function AdminDashboardPage() {
         canManageSiteSettings={canManageSiteSettings}
         canManagePayments={canManagePayments}
         canManageContent={canManageContent}
+      />
+    
+      <CloudStorageUploadModal
+        file={pendingCloudUpload?.file || null}
+        label={pendingCloudUpload?.label}
+        onClose={() => setPendingCloudUpload(null)}
+        onUploaded={({ url, storageMode }) => {
+          if (pendingCloudUpload?.target === "hi") {
+            setHindiPdfLink(url);
+          } else {
+            setEnglishPdfLink(url);
+          }
+          if (!newTitle.trim() && pendingCloudUpload?.file?.name) {
+            setNewTitle(pendingCloudUpload.file.name.replace(/\.[a-zA-Z0-9]+$/, "").replace(/[_-]+/g, " "));
+          }
+          window.alert(
+            `Uploaded via ${storageMode === "github" ? "GitHub Releases" : "Supabase Storage"} & attached! Click Publish.`
+          );
+        }}
       />
     </div>
       <AdminTestSeriesManager />
