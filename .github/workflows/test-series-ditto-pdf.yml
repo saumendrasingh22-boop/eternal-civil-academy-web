@@ -7,6 +7,11 @@ on:
         description: "Specific TXT build job ID (leave empty to process all pending jobs)"
         required: false
         default: ""
+  push:
+    branches: [main]
+    paths:
+      - "automation_workers/test_series_ditto_builder.py"
+      - ".github/workflows/test-series-ditto-pdf.yml"
   schedule:
     - cron: "3,13,23,33,43,53 * * * *"
 

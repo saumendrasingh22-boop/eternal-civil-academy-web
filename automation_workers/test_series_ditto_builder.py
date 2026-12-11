@@ -21,8 +21,7 @@ THIS_DIR = Path(__file__).resolve().parent
 STUDIO_DIR = THIS_DIR / "eca_pdf_studio"
 sys.path.insert(0, str(STUDIO_DIR))
 
-from app.parsers import parse_single_lang_test_txt, merge_hindi_english_tests, QuestionItem
-from app.pdf_engine import build_test_question_paper_pdf, build_test_solution_pdf
+# Lazy-imported inside process_job() so --check-only needs only requests
 
 WEBSITE_URL = os.getenv("WEBSITE_URL", "https://www.eternalcivilacademy.com").rstrip("/")
 BOT_API_SECRET = os.getenv("BOT_API_SECRET", "").strip()
@@ -107,7 +106,7 @@ def upload_pdf_to_github(release_obj: dict, pdf_path: Path, asset_name: str) -> 
     return str(up.json().get("browser_download_url", ""))
 
 
-def build_cbt_quiz_payload(job: dict, merged: list[QuestionItem]) -> dict:
+def build_cbt_quiz_payload(job: dict, merged: list) -> dict:
     meta = job.get("meta") or {}
     code_raw = str(meta.get("code") or job.get("testId") or "ECA-TEST").strip()
     safe_slug = re.sub(r"[^a-z0-9]+", "-", f"ts-{code_raw}-{job.get('testId', '')}".lower()).strip("-")[:64]
@@ -180,6 +179,9 @@ def process_job(job: dict, release_obj: dict) -> None:
     meta_in = job.get("meta") or {}
 
     try:
+        from app.parsers import parse_single_lang_test_txt, merge_hindi_english_tests
+        from app.pdf_engine import build_test_question_paper_pdf, build_test_solution_pdf
+
         en_qs = parse_single_lang_test_txt(en_txt) if en_txt.strip() else []
         hi_qs = parse_single_lang_test_txt(hi_txt) if hi_txt.strip() else []
         if not en_qs and not hi_qs:
