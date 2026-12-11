@@ -14,7 +14,7 @@ import UpiUnlockModal from "@/components/UpiUnlockModal";
 import { CheckCircle2, Clock, Send, AlertCircle, Languages } from "lucide-react";
 
 export default function TestSeriesPage() {
-  const [activeTab, setActiveTab] = useState<"free" | "paid">("free");
+  const [activeTab, setActiveTab] = useState<"paid" | "free">("paid");
   const [lang, setLang] = useState<"en" | "hi">("en");
   const [liveTests, setLiveTests] = useState<LiveMockTestItem[]>(DEFAULT_LIVE_TESTS);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -118,24 +118,24 @@ export default function TestSeriesPage() {
 
           <div className="flex bg-white p-1 rounded-xl border border-slate-200 shadow-xs">
             <button
-              onClick={() => setActiveTab("free")}
+              onClick={() => setActiveTab("paid")}
               className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition ${
-                activeTab === "free"
+                activeTab === "paid"
                   ? "bg-[#E60000] text-white"
                   : "text-slate-700 hover:bg-slate-50"
               }`}
             >
-              Free Live Test Series
+              Paid Test Series
             </button>
             <button
-              onClick={() => setActiveTab("paid")}
+              onClick={() => setActiveTab("free")}
               className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition ${
-                activeTab === "paid"
+                activeTab === "free"
                   ? "bg-[#0B1B3D] text-white"
                   : "text-slate-700 hover:bg-slate-50"
               }`}
             >
-              Paid Test Series
+              Free Live Test Series
             </button>
           </div>
         </div>

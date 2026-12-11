@@ -647,6 +647,11 @@ export default function AdminDashboardPage() {
       <AdminMasterSyncBar />
       <AdminUploadChooser />
 
+      {/* TOP PRIORITY: Paid Test Series Manager */}
+      <div className="mt-6">
+        <AdminTestSeriesManager />
+      </div>
+
       {/* SUPER ADMIN / DELEGATED: Website Growth Analytics */}
       {canViewAnalytics && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
@@ -2057,7 +2062,6 @@ export default function AdminDashboardPage() {
         }}
       />
     </div>
-      <AdminTestSeriesManager />
           <AdminSmartQuizStudio />
     </AdminAuthGate>
   );
