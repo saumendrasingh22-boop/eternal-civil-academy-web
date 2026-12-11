@@ -169,6 +169,50 @@ export default function LiveCbtSimulatorPage() {
   const [quizDurationSec, setQuizDurationSec] = useState<number>(600);
   const recordedSubmitRef = React.useRef<boolean>(false);
 
+  // ECA_DITTO_PDF_LOADER: Always resolve the exact 3 Ditto PDFs (Bilingual QP + EN Sol + HI Sol)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const slug = (sp.get("smartQuiz") || sp.get("slug") || "").trim();
+    if (!slug) return;
+    (async () => {
+      let question = "";
+      let solEn = "";
+      let solHi = "";
+      try {
+        const r = await fetch("/api/smart-quizzes?slug=" + encodeURIComponent(slug) + "&_t=" + Date.now(), { cache: "no-store" });
+        const d = await r.json();
+        const q = d?.quiz || (Array.isArray(d?.quizzes) ? d.quizzes.find((x: any) => x?.slug === slug) : null);
+        if (q) {
+          question = q.pdfUrls?.questionEn || q.questionPdfEnUrl || q.questionPdfHiUrl || "";
+          solEn = q.pdfUrls?.solutionEn || q.solutionPdfEnUrl || "";
+          solHi = q.pdfUrls?.solutionHi || q.solutionPdfHiUrl || "";
+          if (q.durationMinutes) setQuizDurationSec(Number(q.durationMinutes) * 60);
+        }
+      } catch {}
+      if (!question || !solEn || !solHi) {
+        try {
+          const pr = await fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" });
+          const pd = await pr.json();
+          const progs = Array.isArray(pd?.programs) ? pd.programs : [];
+          for (const prog of progs) {
+            const match = (prog?.tests || []).find((t: any) => t?.linkedSmartQuizSlug === slug);
+            if (match) {
+              question = question || match.questionPdfEnUrl || match.questionPdfHiUrl || "";
+              solEn = solEn || match.solutionPdfEnUrl || "";
+              solHi = solHi || match.solutionPdfHiUrl || "";
+              if (match.durationMinutes) setQuizDurationSec(Number(match.durationMinutes) * 60);
+              break;
+            }
+          }
+        } catch {}
+      }
+      if (question || solEn || solHi) {
+        setDittoPdfLinks({ question, solEn, solHi });
+      }
+    })();
+  }, []);
+
   useEffect(() => {
     if (!submitted || typeof window === "undefined") return;
     try {
@@ -515,27 +559,62 @@ export default function LiveCbtSimulatorPage() {
                 <span>My Mistakes PDF ({mistakesPayload.length})</span>
               </button>
 
-              <button
-                onClick={() => setPdfPickerType(pdfPickerType === "solution" ? null : "solution")}
-                className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
-              >
-                <Download className="w-4 h-4" />
-                <span>Complete Solution PDF</span>
-              </button>
+{/* ECA_DITTO_RESULT_BUTTONS */}
+              {dittoPdfLinks.question || dittoPdfLinks.solHi || dittoPdfLinks.solEn ? (
+                <>
+                  {dittoPdfLinks.question && (
+                    <a
+                      href={dittoPdfLinks.question}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 border-2 border-[#0B1B3D] text-[#0B1B3D] text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-xs transition"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Question Paper PDF (Bilingual)</span>
+                    </a>
+                  )}
+                  {dittoPdfLinks.solHi && (
+                    <a
+                      href={dittoPdfLinks.solHi}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>व्याख्या PDF (Hindi Solution)</span>
+                    </a>
+                  )}
+                  {dittoPdfLinks.solEn && (
+                    <a
+                      href={dittoPdfLinks.solEn}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>English Solution PDF</span>
+                    </a>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => setPdfPickerType(pdfPickerType === "solution" ? null : "solution")}
+                    className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Complete Solution PDF</span>
+                  </button>
 
-              <button
-                onClick={() => {
-                  if (dittoPdfLinks.question) {
-                    window.open(dittoPdfLinks.question, "_blank", "noopener,noreferrer");
-                  } else {
-                    setPdfPickerType(pdfPickerType === "question" ? null : "question");
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-[#0B1B3D] text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
-              >
-                <Download className="w-4 h-4" />
-                <span>Question Paper PDF</span>
-              </button>
+                  <button
+                    onClick={() => setPdfPickerType(pdfPickerType === "question" ? null : "question")}
+                    className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-[#0B1B3D] text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Question Paper PDF</span>
+                  </button>
+                </>
+              )}
             </div>
 
             {pdfPickerType && (
