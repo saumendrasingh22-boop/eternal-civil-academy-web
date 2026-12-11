@@ -1,4 +1,5 @@
 "use client";
+import AdminTestSeriesManager from "@/components/AdminTestSeriesManager";
 import AdminSmartQuizStudio from "@/components/AdminSmartQuizStudio";
 
 import React, { useState, useEffect } from "react";
@@ -2023,7 +2024,8 @@ export default function AdminDashboardPage() {
         canManageContent={canManageContent}
       />
     </div>
-      <AdminSmartQuizStudio />
+      <AdminTestSeriesManager />
+          <AdminSmartQuizStudio />
     </AdminAuthGate>
   );
 }

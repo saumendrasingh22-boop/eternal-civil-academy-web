@@ -1,0 +1,91 @@
+export type PdfStorageMode = "private" | "github";
+export type TestManualOverride = "auto" | "force_locked" | "force_unlocked";
+
+export interface ScheduledSeriesTest {
+  id: string;
+  testNumber: number;
+  titleEn: string;
+  titleHi: string;
+  syllabus: string;
+  scheduledAtIso: string; // ISO timestamp (IST stored as ISO)
+  isDemoFree: boolean; // true = Free Demo (anyone can access once scheduled time arrives)
+  manualOverride?: TestManualOverride;
+  storageMode: PdfStorageMode;
+  durationMinutes: number;
+  totalQuestions: number;
+  linkedSmartQuizSlug?: string;
+  questionPdfEnUrl?: string;
+  questionPdfHiUrl?: string;
+  solutionPdfEnUrl?: string;
+  solutionPdfHiUrl?: string;
+  // Safe public availability flags when URLs are stripped for locked/upcoming tests
+  hasQuestionPdfEn?: boolean;
+  hasQuestionPdfHi?: boolean;
+  hasSolutionPdfEn?: boolean;
+  hasSolutionPdfHi?: boolean;
+}
+
+export interface TestSeriesProgram {
+  id: string;
+  slug: string;
+  titleEn: string;
+  titleHi: string;
+  examTag: string;
+  bannerUrl?: string;
+  introEn: string;
+  introHi: string;
+  highlights: string[];
+  priceInr: number;
+  originalPriceInr?: number;
+  customPaymentUrl?: string;
+  schedulePdfUrl?: string;
+  scheduleStorage?: PdfStorageMode;
+  isPublished: boolean;
+  tests: ScheduledSeriesTest[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function isTestTimeReached(test: ScheduledSeriesTest, nowMs: number = Date.now()): boolean {
+  if (test.manualOverride === "force_unlocked") return true;
+  if (test.manualOverride === "force_locked") return false;
+  if (!test.scheduledAtIso) return true;
+  const ts = Date.parse(test.scheduledAtIso);
+  if (Number.isNaN(ts)) return true;
+  return nowMs >= ts;
+}
+
+export function formatIstDateTime(iso: string): string {
+  if (!iso) return "Immediate";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  try {
+    return d.toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }) + " IST";
+  } catch {
+    return d.toISOString();
+  }
+}
+
+export function formatIstDateOnly(iso: string): string {
+  if (!iso) return "Live";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  try {
+    return d.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  } catch {
+    return iso.slice(0, 10);
+  }
+}

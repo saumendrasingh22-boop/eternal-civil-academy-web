@@ -1,0 +1,208 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import {
+  isTestTimeReached,
+  type TestSeriesProgram,
+  type ScheduledSeriesTest,
+} from "@/lib/testSeriesProgramsTypes";
+
+export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
+
+const STATE_KEY = "test_series_programs_v1";
+
+function getSupabaseAdmin() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: { persistSession: false },
+    global: { fetch: (u, o) => fetch(u, { ...o, cache: "no-store" }) },
+  });
+}
+
+async function verifyAdminRequest(req: NextRequest): Promise<boolean> {
+  const auth = req.headers.get("authorization") || "";
+  const token = auth.replace(/^Bearer\s+/i, "").trim();
+  if (!token) return false;
+  const botSecret = (process.env.BOT_API_SECRET || "").trim();
+  if (botSecret && token === botSecret) return true;
+  const sb = getSupabaseAdmin();
+  if (!sb) return false;
+  try {
+    const { data, error } = await sb.auth.getUser(token);
+    return !error && Boolean(data?.user?.email);
+  } catch {
+    return false;
+  }
+}
+
+async function loadPrograms(): Promise<TestSeriesProgram[]> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return [];
+  const { data } = await sb
+    .from("site_cms_state")
+    .select("state_value")
+    .eq("state_key", STATE_KEY)
+    .maybeSingle();
+  return Array.isArray(data?.state_value) ? (data.state_value as TestSeriesProgram[]) : [];
+}
+
+async function savePrograms(items: TestSeriesProgram[]): Promise<string | null> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return "Supabase not configured";
+  const { error } = await sb.from("site_cms_state").upsert(
+    { state_key: STATE_KEY, state_value: items, updated_at: new Date().toISOString() },
+    { onConflict: "state_key" }
+  );
+  return error ? error.message : null;
+}
+
+function sanitizeForPublic(program: TestSeriesProgram, nowMs: number): TestSeriesProgram {
+  return {
+    ...program,
+    tests: (program.tests || [])
+      .slice()
+      .sort((a, b) => (a.testNumber || 0) - (b.testNumber || 0))
+      .map((t: ScheduledSeriesTest) => {
+        const timeOpen = isTestTimeReached(t, nowMs);
+        const publicOpen = timeOpen && (t.isDemoFree || t.manualOverride === "force_unlocked");
+        const hasQEn = Boolean(t.questionPdfEnUrl);
+        const hasQHi = Boolean(t.questionPdfHiUrl);
+        const hasSEn = Boolean(t.solutionPdfEnUrl);
+        const hasSHi = Boolean(t.solutionPdfHiUrl);
+
+        if (publicOpen) {
+          return {
+            ...t,
+            hasQuestionPdfEn: hasQEn,
+            hasQuestionPdfHi: hasQHi,
+            hasSolutionPdfEn: hasSEn,
+            hasSolutionPdfHi: hasSHi,
+          };
+        }
+        // Strip raw PDF URLs so locked/upcoming PDFs cannot be extracted from network JSON
+        return {
+          ...t,
+          questionPdfEnUrl: undefined,
+          questionPdfHiUrl: undefined,
+          solutionPdfEnUrl: undefined,
+          solutionPdfHiUrl: undefined,
+          hasQuestionPdfEn: hasQEn,
+          hasQuestionPdfHi: hasQHi,
+          hasSolutionPdfEn: hasSEn,
+          hasSolutionPdfHi: hasSHi,
+        };
+      }),
+  };
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const isAdmin = await verifyAdminRequest(req);
+    const includeDrafts = req.nextUrl.searchParams.get("admin") === "1" && isAdmin;
+    const slug = (req.nextUrl.searchParams.get("slug") || "").trim();
+
+    const all = await loadPrograms();
+    const nowMs = Date.now();
+    const visible = includeDrafts
+      ? all
+      : all.filter((p) => p.isPublished !== false).map((p) => sanitizeForPublic(p, nowMs));
+
+    if (slug) {
+      const found = visible.find((p) => p.slug === slug || p.id === slug) || null;
+      return NextResponse.json({ program: found, serverNowIso: new Date(nowMs).toISOString() });
+    }
+
+    return NextResponse.json({ programs: visible, serverNowIso: new Date(nowMs).toISOString() });
+  } catch (e: any) {
+    return NextResponse.json({ error: e?.message || "Failed to load test series" }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const ok = await verifyAdminRequest(req);
+    if (!ok) {
+      return NextResponse.json({ error: "Unauthorized admin request" }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const action = String(body?.action || "");
+    const existing = await loadPrograms();
+
+    if (action === "save_program") {
+      const incoming = body?.program as TestSeriesProgram;
+      if (!incoming || !incoming.titleEn?.trim()) {
+        return NextResponse.json({ error: "Program title is required" }, { status: 400 });
+      }
+      const nowIso = new Date().toISOString();
+      const safeSlug = (
+        incoming.slug ||
+        incoming.titleEn
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 50) + "-" + Date.now().toString().slice(-4)
+      ).trim();
+
+      const item: TestSeriesProgram = {
+        ...incoming,
+        id: incoming.id || `ts-${Date.now()}`,
+        slug: safeSlug,
+        titleEn: incoming.titleEn.trim(),
+        titleHi: (incoming.titleHi || incoming.titleEn).trim(),
+        examTag: (incoming.examTag || "UPSC / PCS").trim(),
+        introEn: (incoming.introEn || "").trim(),
+        introHi: (incoming.introHi || incoming.introEn || "").trim(),
+        highlights: Array.isArray(incoming.highlights) ? incoming.highlights.filter(Boolean) : [],
+        priceInr: Math.max(0, Number(incoming.priceInr) || 0),
+        originalPriceInr: incoming.originalPriceInr ? Number(incoming.originalPriceInr) : undefined,
+        customPaymentUrl: (incoming.customPaymentUrl || "").trim() || undefined,
+        isPublished: incoming.isPublished !== false,
+        tests: Array.isArray(incoming.tests) ? incoming.tests : [],
+        createdAt: incoming.createdAt || nowIso,
+        updatedAt: nowIso,
+      };
+
+      const next = [item, ...existing.filter((p) => p.id !== item.id && p.slug !== item.slug)];
+      const err = await savePrograms(next);
+      if (err) return NextResponse.json({ error: err }, { status: 500 });
+      return NextResponse.json({ ok: true, program: item, total: next.length });
+    }
+
+    if (action === "delete_program") {
+      const id = String(body?.id || "");
+      const next = existing.filter((p) => p.id !== id);
+      const err = await savePrograms(next);
+      if (err) return NextResponse.json({ error: err }, { status: 500 });
+      return NextResponse.json({ ok: true, total: next.length });
+    }
+
+    if (action === "toggle_test_lock") {
+      const programId = String(body?.programId || "");
+      const testId = String(body?.testId || "");
+      const idx = existing.findIndex((p) => p.id === programId);
+      if (idx === -1) return NextResponse.json({ error: "Program not found" }, { status: 404 });
+
+      const prog = { ...existing[idx] };
+      prog.tests = (prog.tests || []).map((t) => {
+        if (t.id !== testId) return t;
+        return {
+          ...t,
+          isDemoFree: typeof body?.isDemoFree === "boolean" ? body.isDemoFree : t.isDemoFree,
+          manualOverride: body?.manualOverride || t.manualOverride || "auto",
+        };
+      });
+      prog.updatedAt = new Date().toISOString();
+      existing[idx] = prog;
+      const err = await savePrograms(existing);
+      if (err) return NextResponse.json({ error: err }, { status: 500 });
+      return NextResponse.json({ ok: true, program: prog });
+    }
+
+    return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  } catch (e: any) {
+    return NextResponse.json({ error: e?.message || "Server error" }, { status: 500 });
+  }
+}

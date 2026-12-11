@@ -9,6 +9,7 @@ import { CBT_QUESTIONS } from "@/lib/siteData";
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import { loadLiveTests, DEFAULT_LIVE_TESTS, LiveMockTestItem } from "@/lib/liveTestsStore";
 import DualPdfButton from "@/components/DualPdfButton";
+import ProTestSeriesShowcase from "@/components/ProTestSeriesShowcase";
 import UpiUnlockModal from "@/components/UpiUnlockModal";
 import { CheckCircle2, Clock, Send, AlertCircle, Languages } from "lucide-react";
 
@@ -218,8 +219,9 @@ export default function TestSeriesPage() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {paidSeriesList.map((series) => {
+        <div className="space-y-6">
+          <ProTestSeriesShowcase lang={lang} />
+          {false && paidSeriesList.map((series) => {
             const unlockState = getItemUnlockState(series.id);
             return (
               <div

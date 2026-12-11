@@ -1,0 +1,576 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileText,
+  Lock,
+  Play,
+  ArrowLeft,
+  Sparkles,
+  Unlock,
+  ExternalLink,
+} from "lucide-react";
+import {
+  formatIstDateOnly,
+  formatIstDateTime,
+  isTestTimeReached,
+  type ScheduledSeriesTest,
+  type TestSeriesProgram,
+} from "@/lib/testSeriesProgramsTypes";
+import { getItemUnlockState } from "@/lib/paymentOrdersStore";
+import RazorpayPayButton from "@/components/RazorpayPayButton";
+
+export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "hi" }) {
+  const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showScheduleModalId, setShowScheduleModalId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const isHi = lang === "hi";
+
+  useEffect(() => {
+    fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.programs)) setPrograms(d.programs);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+
+    const iv = setInterval(() => setNowMs(Date.now()), 30000);
+    const upiHandler = () => setRefreshTick((t) => t + 1);
+    window.addEventListener("eca-upi-orders-updated", upiHandler);
+    return () => {
+      clearInterval(iv);
+      window.removeEventListener("eca-upi-orders-updated", upiHandler);
+    };
+  }, []);
+
+  const downloadTestPdf = (programId: string, testId: string, variant: "qEn" | "qHi" | "sEn" | "sHi" | "schedule", utr?: string) => {
+    const params = new URLSearchParams({ programId, variant });
+    if (testId) params.set("testId", testId);
+    if (utr) params.set("utr", utr);
+    window.location.href = `/api/test-series-download?${params.toString()}`;
+  };
+
+  if (loading) {
+    return (
+      <div className="py-10 text-center text-xs font-bold text-slate-500">
+        {isHi ? "टेस्ट सीरीज़ लोड हो रही हैं..." : "Loading Test Series Programs..."}
+      </div>
+    );
+  }
+
+  if (programs.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+        <div className="text-sm font-extrabold text-[#0B1B3D]">
+          {isHi ? "जल्द आ रही हैं नई पेड टेस्ट सीरीज़" : "Flagship Test Series Launching Soon"}
+        </div>
+        <p className="text-xs text-slate-600">
+          {isHi
+            ? "एडमिन पैनल (/admin) से नई टेस्ट सीरीज़ और उसका डेट-वाइज़ शेड्यूल जोड़ें।"
+            : "Create your first scheduled Test Series from the Admin Panel (/admin) to display it here."}
+        </p>
+      </div>
+    );
+  }
+
+  const activeProgram = programs.find((p) => p.id === selectedId) || null;
+  const schedulePreviewProg = programs.find((p) => p.id === showScheduleModalId) || null;
+
+  // INSIDE TEST SERIES DETAIL VIEW (Date-Wise Schedule + Auto-Unlock + Demo/Paid Lock)
+  if (activeProgram) {
+    const unlockState = getItemUnlockState(activeProgram.id);
+    const isSeriesPaidUnlocked = unlockState.status === "approved" || activeProgram.priceInr === 0;
+    const tests = (activeProgram.tests || []).slice().sort((a, b) => a.testNumber - b.testNumber);
+
+    return (
+      <div className="space-y-6" data-tick={refreshTick}>
+        <button
+          type="button"
+          onClick={() => setSelectedId(null)}
+          className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          {isHi ? "सभी टेस्ट सीरीज़ पर वापस जाएं" : "Back to All Test Series"}
+        </button>
+
+        {/* Series Banner */}
+        <div className="bg-[#0B1B3D] text-white rounded-2xl overflow-hidden shadow-md border-b-4 border-[#E60000]">
+          {activeProgram.bannerUrl && (
+            <div className="w-full aspect-video max-h-[340px] bg-slate-950 overflow-hidden border-b border-white/15">
+              <img
+                src={activeProgram.bannerUrl}
+                alt={activeProgram.titleEn}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
+          <div className="p-5 sm:p-7 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-2 max-w-3xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="bg-[#E60000] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
+                  {activeProgram.examTag}
+                </span>
+                <span className="bg-white/15 text-amber-200 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
+                  {tests.length} {isHi ? "निर्धारित टेस्ट" : "Scheduled Tests"}
+                </span>
+                {tests.some((t) => t.isDemoFree) && (
+                  <span className="bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
+                    {isHi ? "फ्री डेमो टेस्ट उपलब्ध" : "Free Demo Test Included"}
+                  </span>
+                )}
+              </div>
+              <h2 className="text-xl sm:text-2xl font-extrabold leading-snug">
+                {isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-200 leading-relaxed whitespace-pre-line">
+                {isHi ? activeProgram.introHi || activeProgram.introEn : activeProgram.introEn}
+              </p>
+            </div>
+
+            <div className="bg-white/10 rounded-2xl p-4 min-w-[220px] space-y-2.5 text-center border border-white/15">
+              {isSeriesPaidUnlocked ? (
+                <div className="inline-flex items-center gap-1.5 text-emerald-300 text-sm font-extrabold">
+                  <CheckCircle2 className="w-5 h-5" />
+                  {isHi ? "टेस्ट सीरीज़ अनलॉक है" : "Enrolled & Unlocked"}
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-baseline justify-center gap-2">
+                    <span className="text-2xl font-black text-white">₹{activeProgram.priceInr}</span>
+                    {activeProgram.originalPriceInr && activeProgram.originalPriceInr > activeProgram.priceInr && (
+                      <span className="text-xs text-slate-300 line-through">₹{activeProgram.originalPriceInr}</span>
+                    )}
+                  </div>
+                  {activeProgram.customPaymentUrl ? (
+                    <a
+                      href={activeProgram.customPaymentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full inline-flex items-center justify-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      {isHi ? "अभी पेमेंट करें" : "Pay & Enroll Now"}
+                    </a>
+                  ) : (
+                    <RazorpayPayButton
+                      itemId={activeProgram.id}
+                      itemType="test_series"
+                      itemTitle={activeProgram.titleEn}
+                      priceInr={activeProgram.priceInr}
+                      unlockStatus={unlockState.status}
+                      pendingUtr={unlockState.utr}
+                      buttonLabel={isHi ? "अनलॉक करें" : "Enroll & Unlock"}
+                      onUnlocked={() => setRefreshTick((t) => t + 1)}
+                    />
+                  )}
+                </>
+              )}
+
+              {activeProgram.schedulePdfUrl && (
+                <button
+                  type="button"
+                  onClick={() => downloadTestPdf(activeProgram.id, "", "schedule")}
+                  className="w-full inline-flex items-center justify-center gap-1.5 bg-white text-[#0B1B3D] hover:bg-slate-100 text-xs font-extrabold px-3 py-2 rounded-xl transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {isHi ? "पूरा शेड्यूल PDF डाउनलोड करें" : "Download Schedule PDF"}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {activeProgram.highlights.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-white/15">
+              {activeProgram.highlights.map((h, i) => (
+                <span key={i} className="inline-flex items-center gap-1 bg-white/10 text-slate-100 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                  <Sparkles className="w-3 h-3 text-amber-300" /> {h}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        </div>
+
+        {/* Date-Wise Test Schedule & Cards */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base sm:text-lg font-extrabold text-[#0B1B3D] flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-[#E60000]" />
+              {isHi ? "तिथि के अनुसार टेस्ट शेड्यूल एवं टेस्ट्स" : "Date-Wise Test Schedule & Papers"}
+            </h3>
+            <span className="text-[11px] font-bold text-slate-500">
+              {isHi ? "निर्धारित तिथि पर ऑटो-ओपन" : "Auto-Opens on Exact Scheduled Date"}
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {tests.map((t: ScheduledSeriesTest) => {
+              const timeOpen = isTestTimeReached(t, nowMs);
+              const isFreeDemo = t.isDemoFree || t.manualOverride === "force_unlocked";
+              const canAccess = timeOpen && (isFreeDemo || isSeriesPaidUnlocked);
+              const hasAnyPdf = t.hasQuestionPdfEn || t.hasQuestionPdfHi || t.hasSolutionPdfEn || t.hasSolutionPdfHi ||
+                Boolean(t.questionPdfEnUrl || t.questionPdfHiUrl || t.solutionPdfEnUrl || t.solutionPdfHiUrl);
+
+              return (
+                <div
+                  key={t.id}
+                  className={`bg-white rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                    isFreeDemo && timeOpen
+                      ? "border-emerald-300 bg-emerald-50/20"
+                      : canAccess
+                      ? "border-slate-200"
+                      : "border-slate-200 bg-slate-50/50"
+                  }`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="bg-[#0B1B3D] text-white font-extrabold px-2.5 py-0.5 rounded-md">
+                        Test #{t.testNumber}
+                      </span>
+                      <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 font-extrabold px-2.5 py-0.5 rounded-md">
+                        <Calendar className="w-3 h-3" /> {formatIstDateOnly(t.scheduledAtIso)}
+                      </span>
+                      {isFreeDemo ? (
+                        <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 font-extrabold px-2.5 py-0.5 rounded-md">
+                          <Unlock className="w-3 h-3" /> {isHi ? "फ्री डेमो" : "FREE DEMO"}
+                        </span>
+                      ) : isSeriesPaidUnlocked ? (
+                        <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-800 font-extrabold px-2.5 py-0.5 rounded-md">
+                          <CheckCircle2 className="w-3 h-3" /> {isHi ? "अनलॉक" : "UNLOCKED"}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 bg-red-50 text-[#E60000] font-extrabold px-2.5 py-0.5 rounded-md">
+                          <Lock className="w-3 h-3" /> {isHi ? "लॉक्ड (पेड)" : "LOCKED (PAID)"}
+                        </span>
+                      )}
+                      {!timeOpen && (
+                        <span className="inline-flex items-center gap-1 bg-slate-200 text-slate-700 font-extrabold px-2.5 py-0.5 rounded-md">
+                          <Clock className="w-3 h-3" /> {isHi ? "आगामी" : "UPCOMING"}
+                        </span>
+                      )}
+                    </div>
+
+                    <h4 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
+                      {isHi ? t.titleHi || t.titleEn : t.titleEn}
+                    </h4>
+
+                    {t.syllabus && (
+                      <p className="text-xs text-slate-600 font-medium">
+                        <strong className="text-slate-800">{isHi ? "सिलेबस:" : "Syllabus:"}</strong> {t.syllabus}
+                      </p>
+                    )}
+
+                    <div className="text-[11px] text-slate-500 font-semibold">
+                      {t.totalQuestions} MCQs • {t.durationMinutes} min •{" "}
+                      {timeOpen
+                        ? isHi
+                          ? "लाइव उपलब्ध"
+                          : "Live Now"
+                        : `${isHi ? "खुलने का समय:" : "Auto-Opens:"} ${formatIstDateTime(t.scheduledAtIso)}`}
+                    </div>
+                  </div>
+
+                  {/* Right Action Area */}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {!timeOpen ? (
+                      <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-300 text-slate-700 text-xs font-extrabold px-3.5 py-2.5 rounded-xl">
+                        <Clock className="w-4 h-4 text-[#E60000]" />
+                        {isHi ? `लॉक्ड • ${formatIstDateTime(t.scheduledAtIso)}` : `Opens ${formatIstDateTime(t.scheduledAtIso)}`}
+                      </div>
+                    ) : !canAccess ? (
+                      activeProgram.customPaymentUrl ? (
+                        <a
+                          href={activeProgram.customPaymentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          {isHi ? `पेमेंट कर अनलॉक करें (₹${activeProgram.priceInr})` : `Unlock via Payment (₹${activeProgram.priceInr})`}
+                        </a>
+                      ) : (
+                        <RazorpayPayButton
+                          itemId={activeProgram.id}
+                          itemType="test_series"
+                          itemTitle={activeProgram.titleEn}
+                          priceInr={activeProgram.priceInr}
+                          unlockStatus={unlockState.status}
+                          pendingUtr={unlockState.utr}
+                          buttonLabel={isHi ? "पेमेंट कर अनलॉक करें" : "Unlock Test Series"}
+                          onUnlocked={() => setRefreshTick((t) => t + 1)}
+                        />
+                      )
+                    ) : (
+                      <>
+                        {t.linkedSmartQuizSlug && (
+                          <Link
+                            href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(t.linkedSmartQuizSlug)}&lang=${lang}`}
+                            className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            {isHi ? "लाइव टेस्ट दें" : "Attempt Live Test"}
+                          </Link>
+                        )}
+                        {(t.hasQuestionPdfEn || t.questionPdfEnUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => downloadTestPdf(activeProgram.id, t.id, "qEn", unlockState.utr)}
+                            className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[11px] font-extrabold px-3 py-2 rounded-xl"
+                          >
+                            <Download className="w-3.5 h-3.5" /> Q-PDF (EN)
+                          </button>
+                        )}
+                        {(t.hasQuestionPdfHi || t.questionPdfHiUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => downloadTestPdf(activeProgram.id, t.id, "qHi", unlockState.utr)}
+                            className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[11px] font-extrabold px-3 py-2 rounded-xl"
+                          >
+                            <Download className="w-3.5 h-3.5" /> प्रश्न PDF (HI)
+                          </button>
+                        )}
+                        {(t.hasSolutionPdfEn || t.solutionPdfEnUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => downloadTestPdf(activeProgram.id, t.id, "sEn", unlockState.utr)}
+                            className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl"
+                          >
+                            <FileText className="w-3.5 h-3.5" /> Sol-PDF (EN)
+                          </button>
+                        )}
+                        {(t.hasSolutionPdfHi || t.solutionPdfHiUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => downloadTestPdf(activeProgram.id, t.id, "sHi", unlockState.utr)}
+                            className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl"
+                          >
+                            <FileText className="w-3.5 h-3.5" /> व्याख्या PDF (HI)
+                          </button>
+                        )}
+                        {!t.linkedSmartQuizSlug && !hasAnyPdf && (
+                          <span className="text-[11px] font-bold text-slate-500">
+                            {isHi ? "पेपर अपलोड हो रहा है..." : "Paper uploading soon..."}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // MAIN FRONT PAGE: TEST SERIES CARDS WITH INTRO + SCHEDULE BUTTON + VIEW TESTS BUTTON
+  return (
+    <div className="space-y-6" data-tick={refreshTick}>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {programs.map((prog) => {
+          const unlockState = getItemUnlockState(prog.id);
+          const isUnlocked = unlockState.status === "approved" || prog.priceInr === 0;
+          const demoCount = (prog.tests || []).filter((t) => t.isDemoFree).length;
+
+          return (
+            <div
+              key={prog.id}
+              className="bg-white rounded-2xl border border-slate-200 hover:border-[#0B1B3D]/40 shadow-sm overflow-hidden flex flex-col justify-between transition"
+            >
+              {prog.bannerUrl && (
+                <div
+                  onClick={() => setSelectedId(prog.id)}
+                  className="relative w-full aspect-video bg-slate-900 cursor-pointer overflow-hidden border-b border-slate-200"
+                >
+                  <img
+                    src={prog.bannerUrl}
+                    alt={prog.titleEn}
+                    className="w-full h-full object-cover hover:scale-[1.02] transition duration-300"
+                  />
+                </div>
+              )}
+              <div className="p-6 flex flex-col justify-between gap-4 flex-1">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="bg-[#0B1B3D] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md">
+                      {prog.examTag}
+                    </span>
+                    <span className="bg-slate-100 text-slate-700 text-[11px] font-bold px-2.5 py-0.5 rounded-md">
+                      {(prog.tests || []).length} {isHi ? "टेस्ट" : "Tests"}
+                    </span>
+                    {demoCount > 0 && (
+                      <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold px-2 py-0.5 rounded-md">
+                        {demoCount} {isHi ? "फ्री डेमो" : "Free Demo"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-baseline gap-1.5">
+                    {prog.originalPriceInr && prog.originalPriceInr > prog.priceInr && (
+                      <span className="text-xs text-slate-400 line-through font-bold">₹{prog.originalPriceInr}</span>
+                    )}
+                    <span className="text-lg font-black text-[#E60000]">
+                      {prog.priceInr === 0 ? "FREE" : `₹${prog.priceInr}`}
+                    </span>
+                  </div>
+                </div>
+
+                <h2
+                  onClick={() => setSelectedId(prog.id)}
+                  className="text-lg font-extrabold text-[#0B1B3D] hover:text-[#E60000] cursor-pointer leading-snug"
+                >
+                  {isHi ? prog.titleHi || prog.titleEn : prog.titleEn}
+                </h2>
+
+                <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                  {isHi ? prog.introHi || prog.introEn : prog.introEn}
+                </p>
+
+                {prog.highlights.length > 0 && (
+                  <ul className="space-y-1 pt-1">
+                    {prog.highlights.slice(0, 3).map((h, i) => (
+                      <li key={i} className="text-xs text-slate-700 font-semibold flex items-start gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{h}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(prog.id)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
+                >
+                  {isUnlocked
+                    ? isHi
+                      ? "टेस्ट सीरीज़ खोलें →"
+                      : "Open All Tests →"
+                    : isHi
+                    ? "टेस्ट और डेमो देखें →"
+                    : "View Tests & Free Demo →"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowScheduleModalId(prog.id)}
+                  className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-extrabold px-3.5 py-2.5 rounded-xl transition"
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  {isHi ? "शेड्यूल देखें" : "Schedule"}
+                </button>
+              </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Quick Schedule Modal (Shows exact dates & syllabus before clicking into tests) */}
+      {schedulePreviewProg && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+              <div>
+                <span className="text-[11px] font-extrabold text-[#E60000] uppercase">
+                  {isHi ? "टेस्ट सीरीज़ शेड्यूल" : "Complete Test Schedule"}
+                </span>
+                <h3 className="text-base sm:text-lg font-extrabold text-[#0B1B3D]">
+                  {isHi ? schedulePreviewProg.titleHi || schedulePreviewProg.titleEn : schedulePreviewProg.titleEn}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowScheduleModalId(null)}
+                className="text-xs font-extrabold text-slate-500 hover:text-slate-900 px-2 py-1 rounded-lg bg-slate-100"
+              >
+                ✕ Close
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#0B1B3D] text-white">
+                    <th className="p-2.5 rounded-tl-lg">#</th>
+                    <th className="p-2.5">{isHi ? "तिथि" : "Date"}</th>
+                    <th className="p-2.5">{isHi ? "टेस्ट व सिलेबस" : "Test & Syllabus"}</th>
+                    <th className="p-2.5 rounded-tr-lg">{isHi ? "स्थिति" : "Access"}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {(schedulePreviewProg.tests || [])
+                    .slice()
+                    .sort((a, b) => a.testNumber - b.testNumber)
+                    .map((t) => (
+                      <tr key={t.id} className="hover:bg-slate-50">
+                        <td className="p-2.5 font-extrabold text-[#0B1B3D]">T{t.testNumber}</td>
+                        <td className="p-2.5 font-bold whitespace-nowrap text-slate-700">
+                          {formatIstDateOnly(t.scheduledAtIso)}
+                        </td>
+                        <td className="p-2.5">
+                          <div className="font-extrabold text-[#0B1B3D]">
+                            {isHi ? t.titleHi || t.titleEn : t.titleEn}
+                          </div>
+                          {t.syllabus && <div className="text-[11px] text-slate-500 mt-0.5">{t.syllabus}</div>}
+                        </td>
+                        <td className="p-2.5 whitespace-nowrap">
+                          {t.isDemoFree ? (
+                            <span className="bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                              FREE DEMO
+                            </span>
+                          ) : (
+                            <span className="bg-red-50 text-[#E60000] text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                              PAID
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              {schedulePreviewProg.schedulePdfUrl ? (
+                <button
+                  type="button"
+                  onClick={() => downloadTestPdf(schedulePreviewProg.id, "", "schedule")}
+                  className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs font-extrabold px-3.5 py-2 rounded-xl"
+                >
+                  <Download className="w-3.5 h-3.5" /> {isHi ? "शेड्यूल PDF डाउनलोड करें" : "Download Schedule PDF"}
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const id = schedulePreviewProg.id;
+                  setShowScheduleModalId(null);
+                  setSelectedId(id);
+                }}
+                className="bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2 rounded-xl"
+              >
+                {isHi ? "टेस्ट सीरीज़ खोलें →" : "Open Test Series →"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
