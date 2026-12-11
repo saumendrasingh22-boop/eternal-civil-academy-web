@@ -189,19 +189,52 @@ def process_job(job: dict, release_obj: dict) -> None:
     meta_in = job.get("meta") or {}
 
     try:
-        from app.parsers import parse_single_lang_test_txt, merge_hindi_english_tests
+        from app.parsers import parse_single_lang_test_txt, merge_hindi_english_tests, QuestionItem
         from app.pdf_engine import build_test_question_paper_pdf, build_test_solution_pdf
 
-        en_qs = parse_single_lang_test_txt(en_txt) if en_txt.strip() else []
-        hi_qs = parse_single_lang_test_txt(hi_txt) if hi_txt.strip() else []
-        if not en_qs and not hi_qs:
-            raise ValueError("Could not parse any questions from English or Hindi .txt files.")
-
-        if hi_qs and en_qs:
-            res = merge_hindi_english_tests(hi_qs, en_qs)
-            merged = res[0] if isinstance(res, tuple) else res
+        cbt_questions = job.get("cbtQuestions")
+        has_five = bool(job.get("hasFiveOptions"))
+        if isinstance(cbt_questions, list) and len(cbt_questions) > 0 and not en_txt.strip() and not hi_txt.strip():
+            merged = []
+            for idx, item in enumerate(cbt_questions, start=1):
+                o_en = item.get("optionsEn") or {}
+                o_hi = item.get("optionsHi") or {}
+                en_opts = {
+                    "a": str(o_en.get("A") or ""),
+                    "b": str(o_en.get("B") or ""),
+                    "c": str(o_en.get("C") or ""),
+                    "d": str(o_en.get("D") or ""),
+                }
+                hi_opts = {
+                    "a": str(o_hi.get("A") or ""),
+                    "b": str(o_hi.get("B") or ""),
+                    "c": str(o_hi.get("C") or ""),
+                    "d": str(o_hi.get("D") or ""),
+                }
+                if has_five:
+                    en_opts["e"] = "Not Attempted"
+                    hi_opts["e"] = "प्रयास नहीं किया"
+                merged.append(QuestionItem(
+                    q_no=int(item.get("id") or idx),
+                    hi_body=str(item.get("questionHi") or item.get("questionEn") or ""),
+                    hi_options=hi_opts,
+                    en_body=str(item.get("questionEn") or item.get("questionHi") or ""),
+                    en_options=en_opts,
+                    answer=str(item.get("correct") or "A").strip().lower(),
+                    exp_hi=str(item.get("explanationHi") or item.get("explanationEn") or ""),
+                    exp_en=str(item.get("explanationEn") or item.get("explanationHi") or ""),
+                ))
         else:
-            merged = hi_qs or en_qs
+            en_qs = parse_single_lang_test_txt(en_txt) if en_txt.strip() else []
+            hi_qs = parse_single_lang_test_txt(hi_txt) if hi_txt.strip() else []
+            if not en_qs and not hi_qs:
+                raise ValueError("Could not parse any questions from English or Hindi .txt files.")
+
+            if hi_qs and en_qs:
+                res = merge_hindi_english_tests(hi_qs, en_qs)
+                merged = res[0] if isinstance(res, tuple) else res
+            else:
+                merged = hi_qs or en_qs
 
         if not merged:
             raise ValueError("Merged question list is empty.")

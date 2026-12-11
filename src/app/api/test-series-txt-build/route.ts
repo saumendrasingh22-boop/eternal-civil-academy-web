@@ -16,6 +16,8 @@ interface TxtBuildJob {
   isDemoFree: boolean;
   englishTxt: string;
   hindiTxt: string;
+  cbtQuestions?: any[];
+  hasFiveOptions?: boolean;
   meta: {
     code: string;
     series_title: string;
@@ -156,7 +158,8 @@ export async function POST(req: NextRequest) {
       if (!programId || !testId) {
         return NextResponse.json({ error: "programId and testId are required" }, { status: 400 });
       }
-      if (!englishTxt.trim() && !hindiTxt.trim()) {
+      const cbtQuestions = Array.isArray(body?.cbtQuestions) ? body.cbtQuestions : undefined;
+      if (!englishTxt.trim() && !hindiTxt.trim() && (!cbtQuestions || cbtQuestions.length === 0)) {
         return NextResponse.json({ error: "Please upload English .txt and Hindi .txt files" }, { status: 400 });
       }
 
@@ -169,6 +172,8 @@ export async function POST(req: NextRequest) {
         isDemoFree: Boolean(body?.isDemoFree),
         englishTxt,
         hindiTxt,
+        cbtQuestions,
+        hasFiveOptions: Boolean(body?.hasFiveOptions),
         meta: {
           code: String(meta.code || "ECA-TEST").trim(),
           series_title: String(meta.series_title || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
@@ -216,6 +221,91 @@ export async function POST(req: NextRequest) {
           ),
         };
       });
+      await saveState(PROGRAMS_KEY, nextPrograms);
+
+      const dispatch = await triggerGithubDittoWorkflow(jobId);
+      return NextResponse.json({
+        ok: true,
+        jobId,
+        workflowTriggered: dispatch.triggered,
+        message: dispatch.note,
+      });
+    }
+
+    if (action === "rebuild_from_cbt") {
+      const ok = await isAdminOrBot(req);
+      if (!ok) return NextResponse.json({ error: "Unauthorized admin request" }, { status: 401 });
+
+      const programId = String(body?.programId || "").trim();
+      const testId = String(body?.testId || "").trim();
+      const slug = String(body?.linkedSmartQuizSlug || "").trim();
+      if (!programId || !testId || !slug) {
+        return NextResponse.json({ error: "programId, testId, and linkedSmartQuizSlug are required" }, { status: 400 });
+      }
+
+      const existingQuizzes = await loadState<any[]>(SMART_QUIZZES_KEY, []);
+      const foundQuiz = existingQuizzes.find((q) => q?.slug === slug);
+      if (!foundQuiz || !Array.isArray(foundQuiz.questions) || foundQuiz.questions.length === 0) {
+        return NextResponse.json({ error: "Saved questions not found for this test. Please upload .txt files." }, { status: 404 });
+      }
+
+      const jobId = `ditto-reb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const meta = body?.meta || {};
+      const seriesTitle = String(meta.series_title || "ETERNAL CIVIL ACADEMY TEST SERIES").trim();
+      const isBpsc = /bpsc/i.test(seriesTitle) || /bpsc/i.test(String(meta.code || ""));
+
+      const newJob: TxtBuildJob = {
+        jobId,
+        programId,
+        testId,
+        isDemoFree: Boolean(body?.isDemoFree),
+        englishTxt: "",
+        hindiTxt: "",
+        cbtQuestions: foundQuiz.questions,
+        hasFiveOptions: isBpsc,
+        meta: {
+          code: String(meta.code || "ECA-TEST").trim(),
+          series_title: seriesTitle,
+          subject: String(meta.subject || meta.titleEn || "General Studies").trim(),
+          titleEn: String(meta.titleEn || meta.subject || "Test").trim(),
+          titleHi: String(meta.titleEn || meta.subject || "Test").trim(),
+          series: String(meta.series || "A").trim(),
+          time: String(meta.time || "2 Hours").trim(),
+          marks: String(meta.marks || String(foundQuiz.questions.length)).trim(),
+          durationMinutes: Number(meta.durationMinutes) || 120,
+          negativeMarks: meta.negativeMarks !== undefined ? Number(meta.negativeMarks) : undefined,
+          priceInr: Number(meta.priceInr) || 0,
+        },
+        createdAt: new Date().toISOString(),
+      };
+
+      const existingJobs = await loadState<TxtBuildJob[]>(JOBS_KEY, []);
+      const nextJobs = [
+        newJob,
+        ...existingJobs.filter((j) => !(j.programId === programId && j.testId === testId)),
+      ].slice(0, 15);
+      const jErr = await saveState(JOBS_KEY, nextJobs);
+      if (jErr) return NextResponse.json({ error: jErr }, { status: 500 });
+
+      const programs = await loadState<TestSeriesProgram[]>(PROGRAMS_KEY, []);
+      const nextPrograms = programs.map((p) =>
+        p.id !== programId
+          ? p
+          : {
+              ...p,
+              updatedAt: new Date().toISOString(),
+              tests: (p.tests || []).map((t) =>
+                t.id !== testId
+                  ? t
+                  : {
+                      ...t,
+                      pdfBuildStatus: "queued" as const,
+                      pdfBuildJobId: jobId,
+                      pdfBuildMessage: "Rebuilding 3 Ditto PDFs with updated Title / Subject / Code / Marks...",
+                    }
+              ),
+            }
+      );
       await saveState(PROGRAMS_KEY, nextPrograms);
 
       const dispatch = await triggerGithubDittoWorkflow(jobId);

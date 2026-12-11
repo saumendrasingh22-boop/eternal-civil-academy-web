@@ -115,3 +115,5 @@ export function syncCmsKeyToCloud(key: string, value: unknown, delayMs = 350) {
     syncCmsKeyNow(key, value);
   }, delayMs);
 }
+
+export async function getFreshAdminAccessToken(): Promise<string> { if(typeof window==="undefined") return ""; try { const u=process.env.NEXT_PUBLIC_SUPABASE_URL, a=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY; if(u&&a){ const sb=createClient(u,a); const {data}=await sb.auth.getSession(); let t=data?.session?.access_token||""; const exp=data?.session?.expires_at||0; if(!t||(exp&&exp-Math.floor(Date.now()/1000)<120)){ const {data:r}=await sb.auth.refreshSession(); if(r?.session?.access_token) t=r.session.access_token; } if(t){ saveAdminAccessToken(t); return t; } } } catch {} return getAdminAccessToken(); }

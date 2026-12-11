@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { Globe, ShieldCheck, Upload, X, CheckCircle2, Loader2 } from "lucide-react";
-import { getAdminAccessToken } from "@/lib/adminTokenHelper";
+import { getFreshAdminAccessToken } from "@/lib/adminTokenHelper";
 
 export type CloudUploadChoice = "github" | "supabase_public" | "private";
 
@@ -29,7 +29,7 @@ export default function CloudStorageUploadModal({
   const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
 
   const handleChoose = async (mode: CloudUploadChoice) => {
-    const token = getAdminAccessToken();
+    const token = await getFreshAdminAccessToken();
     if (!token) {
       setErrMsg("Admin session expired. Please refresh and sign in again.");
       return;

@@ -22,7 +22,7 @@ import {
   type TestManualOverride,
   type TestSeriesProgram,
 } from "@/lib/testSeriesProgramsTypes";
-import { getAdminAccessToken } from "@/lib/adminTokenHelper";
+import { getFreshAdminAccessToken } from "@/lib/adminTokenHelper";
 import CloudStorageUploadModal from "./CloudStorageUploadModal";
 import type { SmartQuizItem } from "@/lib/smartQuizzesTypes";
 
@@ -126,7 +126,7 @@ export default function AdminTestSeriesManager() {
   } | null>(null);
 
   const loadAll = async (syncEditingId?: string) => {
-    const token = getAdminAccessToken();
+    const token = await getFreshAdminAccessToken();
     try {
       const r = await fetch("/api/test-series-programs?admin=1&_t=" + Date.now(), {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -207,7 +207,7 @@ export default function AdminTestSeriesManager() {
       setCardMsg(t.id, "error", "Please select both English .txt and Hindi .txt files first.");
       return;
     }
-    const token = getAdminAccessToken();
+    const token = await getFreshAdminAccessToken();
     if (!token) {
       setCardMsg(t.id, "error", "Admin session expired. Please refresh and sign in again.");
       return;
@@ -306,12 +306,99 @@ export default function AdminTestSeriesManager() {
     setPendingUpload({ file, label: keyLabel, onDone });
   };
 
+  const handleSaveAndRebuildPdfs = async (t: ScheduledSeriesTest) => {
+    if (!editing.titleEn.trim()) {
+      setCardMsg(t.id, "error", "Please enter Test Series Name (English) at the top first.");
+      return;
+    }
+    const token = await getFreshAdminAccessToken();
+    if (!token) {
+      setCardMsg(t.id, "error", "Admin session expired. Please log out and sign in once.");
+      return;
+    }
+    setBuildingTestId(t.id);
+    setCardMsg(t.id, "info", "Saving changes & queuing 3 Ditto PDFs rebuild with updated Title / Subject / Code / Marks...");
+    try {
+      const normalizedTests = editing.tests.map((item) => ({
+        ...item,
+        titleHi: item.titleEn,
+        storageMode: "github" as const,
+      }));
+      const saveRes = await fetch("/api/test-series-programs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: "save_program",
+          program: {
+            ...editing,
+            titleHi: editing.titleHi?.trim() || editing.titleEn.trim(),
+            tests: normalizedTests,
+            highlights: highlightsText.split("\n").map((x) => x.trim()).filter(Boolean),
+          },
+        }),
+      });
+      const saveData = await saveRes.json();
+      if (!saveRes.ok || !saveData?.program) {
+        setCardMsg(t.id, "error", `Save failed: ${saveData?.error || saveRes.status}`);
+        return;
+      }
+      const savedProg: TestSeriesProgram = saveData.program;
+      setEditing(savedProg);
+
+      if (!t.linkedSmartQuizSlug) {
+        setCardMsg(t.id, "ok", "Saved! Upload English + Hindi .txt above when ready to generate PDFs.");
+        await loadAll(savedProg.id);
+        return;
+      }
+
+      const hrs = Math.max(0.5, Math.round(((t.durationMinutes || 120) / 60) * 10) / 10);
+      const timeLabel = hrs === 1 ? "1 Hour" : `${hrs} Hours`;
+      const res = await fetch("/api/test-series-txt-build", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: "rebuild_from_cbt",
+          programId: savedProg.id,
+          testId: t.id,
+          linkedSmartQuizSlug: t.linkedSmartQuizSlug,
+          isDemoFree: t.isDemoFree,
+          meta: {
+            code: (t.testCode || `ECA-B26${String(t.testNumber).padStart(2, "0")}`).trim(),
+            series_title: (savedProg.titleEn || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
+            subject: (t.syllabus || t.titleEn || "General Studies-I").trim(),
+            titleEn: t.titleEn.trim() || `Test ${t.testNumber}`,
+            series: (t.bookletSeries || "A").trim(),
+            time: timeLabel,
+            marks: String(t.maxMarks || 150),
+            durationMinutes: t.durationMinutes || 120,
+            negativeFraction: t.negativeFraction || "1/3",
+            negativeMarks: t.negativeMarks !== undefined ? t.negativeMarks : 0.33,
+            priceInr: savedProg.priceInr || 0,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCardMsg(t.id, "error", `PDF rebuild queue failed: ${data?.error || res.status}`);
+        return;
+      }
+      const msg = data.message || "Saved! Rebuilding 3 Ditto PDFs with your updated details (~60-90s)...";
+      updateTest(t.id, { pdfBuildStatus: "queued", pdfBuildJobId: data.jobId, pdfBuildMessage: msg });
+      setCardMsg(t.id, "ok", msg);
+      await loadAll(savedProg.id);
+    } catch (e: any) {
+      setCardMsg(t.id, "error", `Network error: ${e?.message || "request failed"}`);
+    } finally {
+      setBuildingTestId("");
+    }
+  };
+
   const handleSaveProgram = async () => {
     if (!editing.titleEn.trim()) {
       setStatusMsg("Please enter Test Series Title (English).");
       return;
     }
-    const token = getAdminAccessToken();
+    const token = await getFreshAdminAccessToken();
     if (!token) {
       setStatusMsg("Admin session expired. Please sign in again.");
       return;
@@ -347,7 +434,7 @@ export default function AdminTestSeriesManager() {
   };
 
   const handleDeleteProgram = async (id: string) => {
-    const token = getAdminAccessToken();
+    const token = await getFreshAdminAccessToken();
     if (!token) return;
     if (!window.confirm("Delete this entire Test Series Program?")) return;
     await fetch("/api/test-series-programs", {
@@ -452,7 +539,7 @@ export default function AdminTestSeriesManager() {
                       setEditing(p);
                       setHighlightsText((p.highlights || []).join("\n"));
                       setShowSeriesForm(false);
-                      setExpandedTestId(p.tests?.[0]?.id || "");
+                      setExpandedTestId("");
                       setStatusMsg(`Opened "${p.titleEn}" — manage or edit any test below, or click "+ Add Scheduled Test" for Test #${(p.tests?.length || 0) + 1}.`);
                     }}
                     className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg shadow-xs"
@@ -726,7 +813,7 @@ export default function AdminTestSeriesManager() {
             const cMsg = cardMsgMap[t.id];
             const isReady = t.pdfBuildStatus === "ready" || Boolean(t.questionPdfEnUrl && t.solutionPdfHiUrl && t.solutionPdfEnUrl);
             const isQueued = t.pdfBuildStatus === "queued" || t.pdfBuildStatus === "building";
-            const isExpanded = expandedTestId === t.id || editing.tests.length === 1;
+            const isExpanded = expandedTestId === t.id;
             return (
               <div key={t.id} className={`rounded-2xl border bg-white p-4 shadow-xs space-y-3 transition ${isExpanded ? "border-[#0B1B3D]/40 ring-1 ring-[#0B1B3D]/10" : "border-slate-200"}`}>
                 {/* Clear 1-Line Test Summary Row (Test #1, Title, Subject, Unlock Date, Status, Edit/Save/Delete) */}
@@ -792,11 +879,11 @@ export default function AdminTestSeriesManager() {
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
-                      onClick={handleSaveProgram}
+                      disabled={busy || buildingTestId === t.id}
+                      onClick={() => (t.linkedSmartQuizSlug ? handleSaveAndRebuildPdfs(t) : handleSaveProgram())}
                       className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold px-2.5 py-1 rounded-lg transition"
                     >
-                      <Save className="w-3 h-3" /> Save
+                      <Save className="w-3 h-3" /> {t.linkedSmartQuizSlug ? "Save & Update PDFs" : "Save"}
                     </button>
                     <button
                       type="button"
