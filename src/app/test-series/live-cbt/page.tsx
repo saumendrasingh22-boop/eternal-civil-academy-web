@@ -169,7 +169,7 @@ export default function LiveCbtSimulatorPage() {
   const [quizDurationSec, setQuizDurationSec] = useState<number>(600);
   const recordedSubmitRef = React.useRef<boolean>(false);
 
-  // ECA_DITTO_PDF_LOADER: Always resolve the exact 3 Ditto PDFs (Bilingual QP + EN Sol + HI Sol)
+  // ECA_DITTO_PDF_LOADER: Check /api/test-series-programs FIRST so Paid Test Series ALWAYS gets 100% Ditto PDFs!
   useEffect(() => {
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
@@ -179,31 +179,33 @@ export default function LiveCbtSimulatorPage() {
       let question = "";
       let solEn = "";
       let solHi = "";
+      // 1. Priority: Paid Test Series Programs (100% Ditto Bot PDFs)
       try {
-        const r = await fetch("/api/smart-quizzes?slug=" + encodeURIComponent(slug) + "&_t=" + Date.now(), { cache: "no-store" });
-        const d = await r.json();
-        const q = d?.quiz || (Array.isArray(d?.quizzes) ? d.quizzes.find((x: any) => x?.slug === slug) : null);
-        if (q) {
-          question = q.pdfUrls?.questionEn || q.questionPdfEnUrl || q.questionPdfHiUrl || "";
-          solEn = q.pdfUrls?.solutionEn || q.solutionPdfEnUrl || "";
-          solHi = q.pdfUrls?.solutionHi || q.solutionPdfHiUrl || "";
-          if (q.durationMinutes) setQuizDurationSec(Number(q.durationMinutes) * 60);
+        const pr = await fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" });
+        const pd = await pr.json();
+        const progs = Array.isArray(pd?.programs) ? pd.programs : [];
+        for (const prog of progs) {
+          const match = (prog?.tests || []).find((t: any) => t?.linkedSmartQuizSlug === slug);
+          if (match) {
+            question = match.questionPdfEnUrl || match.questionPdfHiUrl || "";
+            solEn = match.solutionPdfEnUrl || "";
+            solHi = match.solutionPdfHiUrl || "";
+            if (match.durationMinutes) setQuizDurationSec(Number(match.durationMinutes) * 60);
+            break;
+          }
         }
       } catch {}
+      // 2. Fallback: Smart Quizzes API (preferring TestSeriesPDFs / top-level questionPdfEnUrl over generic pdfUrls)
       if (!question || !solEn || !solHi) {
         try {
-          const pr = await fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" });
-          const pd = await pr.json();
-          const progs = Array.isArray(pd?.programs) ? pd.programs : [];
-          for (const prog of progs) {
-            const match = (prog?.tests || []).find((t: any) => t?.linkedSmartQuizSlug === slug);
-            if (match) {
-              question = question || match.questionPdfEnUrl || match.questionPdfHiUrl || "";
-              solEn = solEn || match.solutionPdfEnUrl || "";
-              solHi = solHi || match.solutionPdfHiUrl || "";
-              if (match.durationMinutes) setQuizDurationSec(Number(match.durationMinutes) * 60);
-              break;
-            }
+          const r = await fetch("/api/smart-quizzes?slug=" + encodeURIComponent(slug) + "&_t=" + Date.now(), { cache: "no-store" });
+          const d = await r.json();
+          const q = d?.quiz || (Array.isArray(d?.quizzes) ? d.quizzes.find((x: any) => x?.slug === slug) : null);
+          if (q) {
+            question = question || q.questionPdfEnUrl || q.questionPdfHiUrl || q.pdfUrls?.questionEn || "";
+            solEn = solEn || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
+            solHi = solHi || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
+            if (q.durationMinutes) setQuizDurationSec(Number(q.durationMinutes) * 60);
           }
         } catch {}
       }

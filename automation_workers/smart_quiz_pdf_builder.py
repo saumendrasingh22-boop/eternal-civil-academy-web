@@ -756,6 +756,8 @@ def check_only() -> None:
         print("NEEDS_WORK=false")
         return
     for q in quizzes:
+        if str(q.get("id", "")).startswith("ts-cbt-") or str(q.get("slug", "")).startswith("ts-"):
+            continue
         if quiz_needs_translation(q) or quiz_needs_pdfs(q):
             print(f"PENDING_QUIZ={q.get('slug')}")
             print("NEEDS_WORK=true")
