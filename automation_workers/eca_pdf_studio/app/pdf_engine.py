@@ -1,0 +1,2530 @@
+import base64
+import html
+import io
+import logging
+import re
+from pathlib import Path
+from PIL import Image
+from pypdf import PdfReader, PdfWriter
+from weasyprint import HTML
+
+import app.config as _cfg
+from app.config import (
+    ACADEMY_NAME,
+    ASSETS_DIR,
+    CHUNK_SIZE_QUESTIONS,
+    COPYRIGHT_TEXT,
+    LOGO_PATH,
+    MOBILE_NUMBERS,
+    TELEGRAM_URL,
+    TMP_DIR,
+    WATERMARK_OPACITY_SETTING,
+    WEBSITE_URL,
+    WHATSAPP_NUMBER,
+)
+
+EMAIL_ADDRESS: str = getattr(_cfg, "EMAIL_ADDRESS", "eternalcivilacademy@gmail.com")
+QR_PATH: Path = getattr(_cfg, "QR_PATH", ASSETS_DIR / "telegram_qr.png")
+_FOOTER_MOBILES: str = ", ".join(
+    [n.strip() for n in MOBILE_NUMBERS.split(",") if n.strip()][:2]
+)
+from app.parsers import NotesChapter, QuestionItem
+
+logger = logging.getLogger(__name__)
+
+_ASSET_CACHE: dict[str, str] = {}
+
+# Clean inline SVG Telegram icon (100% vector, zero external fetch, works offline & on Render)
+_TELEGRAM_SVG_URI = (
+    "data:image/svg+xml;base64,"
+    + base64.b64encode(
+        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        b'<circle cx="12" cy="12" r="12" fill="#229ED9"/>'
+        b'<path fill="#FFFFFF" d="M5.4 11.8l11.6-4.5c.5-.2 1 .1.8.9l-2 9.3c-.1.6-.5.8-1.1.5l-3-2.2-1.4 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5.1c.2-.2-.1-.3-.4-.1l-6.9 4.4-3-.9c-.6-.2-.6-.6.2-.9z"/>'
+        b"</svg>"
+    ).decode("ascii")
+)
+
+
+def _to_english_meta_value(val: str) -> str:
+    """Converts common Hindi default metadata strings to clean English for English pages."""
+    if not val:
+        return ""
+    s = val.strip()
+    replacements = [
+        ("सामान्य अध्ययन–I", "GENERAL STUDIES–I"),
+        ("सामान्य अध्ययन-I", "GENERAL STUDIES–I"),
+        ("सामान्य अध्ययन–II", "GENERAL STUDIES–II"),
+        ("सामान्य अध्ययन-II", "GENERAL STUDIES–II"),
+        ("सामान्य अध्ययन (GS)", "GENERAL STUDIES (GS)"),
+        ("सामान्य अध्ययन", "GENERAL STUDIES"),
+        ("सीसैट", "CSAT"),
+        ("घंटे", "Hours"),
+        ("घंटा", "Hour"),
+        ("मिनट", "Minutes"),
+    ]
+    for hi_k, en_v in replacements:
+        s = s.replace(hi_k, en_v)
+    return s
+
+
+def _resolve_test_type_label(subject: str) -> str:
+    """Returns 'Full Length Test' for GS-I / GS-II / CSAT / General Studies / General Knowledge, else 'Sectional Test'."""
+    s = (subject or "").strip().lower()
+    if not s:
+        return "Full Length Test"
+    full_length_markers = (
+        "सामान्य अध्ययन",
+        "सीसैट",
+        "general studies",
+        "general knowledge",
+        "csat",
+        "full length",
+        "gs-i",
+        "gs–i",
+        "gs i",
+        "gs-1",
+        "gs 1",
+        "gs-ii",
+        "gs–ii",
+        "gs ii",
+        "gs-2",
+        "gs 2",
+    )
+    if any(m in s for m in full_length_markers):
+        return "Full Length Test"
+    return "Sectional Test"
+
+
+def _get_asset_uris() -> dict[str, str]:
+    if _ASSET_CACHE:
+        return _ASSET_CACHE
+
+    if LOGO_PATH.exists():
+        with Image.open(LOGO_PATH) as im:
+            im_rgb = im.convert("RGB")
+            im_small = im_rgb.copy()
+            im_small.thumbnail((420, 140), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            im_small.save(buf, format="JPEG", quality=82, optimize=True)
+            _ASSET_CACHE["logo"] = "data:image/jpeg;base64," + base64.b64encode(
+                buf.getvalue()
+            ).decode("ascii")
+
+            im_bw = im_small.convert("L").convert("RGB")
+            bw_buf = io.BytesIO()
+            im_bw.save(bw_buf, format="JPEG", quality=85, optimize=True)
+            _ASSET_CACHE["logo_bw"] = "data:image/jpeg;base64," + base64.b64encode(
+                bw_buf.getvalue()
+            ).decode("ascii")
+
+            wm = im_rgb.convert("L").convert("RGB")
+            wm.thumbnail((680, 240), Image.Resampling.LANCZOS)
+            white_bg = Image.new("RGB", wm.size, (255, 255, 255))
+            alpha_strength = min(
+                0.18, max(0.08, (WATERMARK_OPACITY_SETTING / 100.0) * 0.18)
+            )
+            wm_faded = Image.blend(white_bg, wm, alpha_strength)
+            wm_buf = io.BytesIO()
+            wm_faded.save(wm_buf, format="PNG", optimize=True)
+            _ASSET_CACHE["watermark"] = "data:image/png;base64," + base64.b64encode(
+                wm_buf.getvalue()
+            ).decode("ascii")
+    else:
+        _ASSET_CACHE["logo"] = ""
+        _ASSET_CACHE["logo_bw"] = ""
+        _ASSET_CACHE["watermark"] = ""
+
+    qr_uri = ""
+    if QR_PATH.exists():
+        qr_uri = "data:image/png;base64," + base64.b64encode(
+            QR_PATH.read_bytes()
+        ).decode("ascii")
+    else:
+        try:
+            import qrcode
+
+            qr = qrcode.QRCode(box_size=4, border=2)
+            qr.add_data(TELEGRAM_URL)
+            qr.make(fit=True)
+            img = qr.make_image(fill_color="black", back_color="white")
+            qbuf = io.BytesIO()
+            img.save(qbuf, format="PNG")
+            qr_uri = "data:image/png;base64," + base64.b64encode(qbuf.getvalue()).decode(
+                "ascii"
+            )
+        except Exception:
+            qr_uri = ""
+    _ASSET_CACHE["qr"] = qr_uri
+    return _ASSET_CACHE
+
+
+def _common_page_css() -> str:
+    uris = _get_asset_uris()
+    wm_uri = uris["watermark"]
+
+    wm_rule = (
+        f'background-image: url("{wm_uri}"); '
+        "background-repeat: no-repeat; "
+        "background-position: center center; "
+        "background-size: 118mm auto;"
+        if wm_uri
+        else ""
+    )
+
+    return f"""
+    @page {{
+        size: A4;
+        margin: 22.5mm 15mm 21mm 15mm;
+        {wm_rule}
+        @top-center {{
+            content: element(runningHeader);
+            width: 100%;
+            vertical-align: bottom;
+            padding-bottom: 1.5mm;
+        }}
+        @bottom-center {{
+            content: element(runningFooter);
+            width: 100%;
+            vertical-align: top;
+            padding-top: 1.5mm;
+        }}
+        @bottom-right {{
+            content: "";
+            width: 6.5mm;
+            height: 6.5mm;
+            margin-bottom: 5.5mm;
+            margin-right: 0.5mm;
+        }}
+    }}
+    body {{
+        font-family: "Noto Sans", "Noto Sans Devanagari", "DejaVu Sans", sans-serif;
+        color: #111111;
+        margin: 0;
+        padding: 0;
+    }}
+    /* === RUNNING HEADER (ALL INNER PAGES):
+       Left: Name + Tagline | Center: Dead-Center Logo | Right: Empty === */
+    .running-header {{
+        position: running(runningHeader);
+        width: 100%;
+        border-bottom: 1.1pt solid #111111;
+        padding-bottom: 1.5mm;
+        box-sizing: border-box;
+    }}
+    .hdr-table {{
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+    }}
+    .hdr-left-cell {{
+        width: 39%;
+        vertical-align: middle;
+        text-align: left;
+        line-height: 1.3;
+        padding-right: 2mm;
+    }}
+    .hdr-center-logo {{
+        width: 22%;
+        vertical-align: middle;
+        text-align: center;
+    }}
+    .hdr-center-logo img {{
+        height: 10.6mm;
+        width: auto;
+        display: block;
+        margin: 0 auto;
+        border: 0.45pt solid #111111;
+    }}
+    .hdr-right-cell {{
+        width: 39%;
+        vertical-align: middle;
+        text-align: right;
+    }}
+    .hdr-brand {{
+        font-size: 9.4pt;
+        font-weight: 800;
+        letter-spacing: 0.2pt;
+        color: #111111;
+        white-space: nowrap;
+    }}
+    .hdr-tagline {{
+        font-size: 8.4pt;
+        font-style: italic;
+        font-weight: 500;
+        color: #222222;
+        white-space: nowrap;
+        margin-top: 0.4mm;
+    }}
+
+    /* === RUNNING FOOTER: Black Bar (White Text) + Website & Copyright Below === */
+    .running-footer {{
+        position: running(runningFooter);
+        width: 100%;
+        box-sizing: border-box;
+    }}
+    .footer-bar-wrap {{
+        position: relative;
+        width: 100%;
+        height: 10.2mm;
+        display: table;
+        border-collapse: collapse;
+    }}
+    .fb-logo-cell {{
+        display: table-cell;
+        width: 1%;
+        vertical-align: middle;
+        padding: 0;
+        white-space: nowrap;
+    }}
+    .fb-logo-cell img {{
+        height: 10.2mm;
+        width: auto;
+        display: block;
+        border: 0.7pt solid #111111;
+        border-radius: 1.2mm;
+        box-sizing: border-box;
+    }}
+    .fb-bar-cell {{
+        display: table-cell;
+        vertical-align: middle;
+        padding: 0;
+    }}
+    .footer-black-bar {{
+        background: #111111;
+        color: #ffffff;
+        padding: 1.6mm 9mm 1.6mm 2.2mm;
+        border-radius: 0 1.5mm 1.5mm 0;
+        font-size: 6.9pt;
+        font-weight: 700;
+        line-height: 1.25;
+        text-align: center;
+        white-space: nowrap;
+        margin-left: -0.4mm;
+    }}
+    .footer-black-bar a {{
+        color: #ffffff;
+        font-weight: 700;
+        text-decoration: none;
+    }}
+    .footer-copy-web {{
+        text-align: center;
+        margin-top: 0.2mm;
+        font-size: 7.6pt;
+        font-weight: 700;
+        color: #111111;
+    }}
+    .footer-copy-web a {{
+        color: #111111;
+        text-decoration: none;
+    }}
+    """
+
+
+def _running_chrome_html(right_title: str = "") -> str:
+    uris = _get_asset_uris()
+    hdr_logo_uri = uris.get("logo", "")
+    ftr_logo_uri = uris.get("logo_bw") or hdr_logo_uri
+    hdr_logo_img = (
+        f'<img src="{hdr_logo_uri}" alt="{html.escape(ACADEMY_NAME)}" />'
+        if hdr_logo_uri
+        else ""
+    )
+    ftr_logo_cell = (
+        f'<div class="fb-logo-cell"><img src="{ftr_logo_uri}" alt="{html.escape(ACADEMY_NAME)}" /></div>'
+        if ftr_logo_uri
+        else ""
+    )
+    web_href = WEBSITE_URL if WEBSITE_URL.startswith("http") else f"https://{WEBSITE_URL}"
+
+    return f"""
+    <div class="running-header">
+        <table class="hdr-table">
+            <tr>
+                <td class="hdr-left-cell">&nbsp;</td>
+                <td class="hdr-center-logo">
+                    {hdr_logo_img}
+                </td>
+                <td class="hdr-right-cell">&nbsp;</td>
+            </tr>
+        </table>
+    </div>
+    <div class="running-footer">
+        <div class="footer-bar-wrap">
+            {ftr_logo_cell}
+            <div class="fb-bar-cell">
+                <div class="footer-black-bar">
+                    <b>Mob:</b> {html.escape(_FOOTER_MOBILES)} &nbsp;|&nbsp;
+                    <b>WhatsApp:</b> {html.escape(WHATSAPP_NUMBER)} &nbsp;|&nbsp;
+                    <b>Email:</b> <a href="mailto:{html.escape(EMAIL_ADDRESS)}">{html.escape(EMAIL_ADDRESS)}</a>
+                </div>
+            </div>
+        </div>
+        <div class="footer-copy-web">&copy; <a href="{html.escape(web_href)}">{html.escape(WEBSITE_URL)}</a></div>
+    </div>
+    """
+
+
+def _merge_pdfs(
+    pdf_paths: list[Path],
+    out_path: Path,
+    stamp_numbers: bool = True,
+    skip_first: int = 0,
+    skip_last: int = 0,
+    start_num: int = 1,
+) -> Path:
+    writer = PdfWriter()
+    for p in pdf_paths:
+        reader = PdfReader(str(p))
+        for page in reader.pages:
+            writer.add_page(page)
+
+    total = len(writer.pages)
+    if stamp_numbers and total > (skip_first + skip_last):
+        stamp_indices = list(range(skip_first, total - skip_last))
+        divs = []
+        for idx, _ in enumerate(stamp_indices):
+            num = start_num + idx
+            pb = "page-break-before: always;" if idx > 0 else ""
+            divs.append(f'<div style="{pb} string-set: pgno \'{num}\';">&nbsp;</div>')
+        ov_html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
+        @page {{
+            size: A4;
+            margin: 22.5mm 15mm 21mm 15mm;
+            @bottom-right {{
+                content: string(pgno);
+                font-family: "Noto Sans", "Noto Sans Devanagari", sans-serif;
+                font-size: 7.8pt;
+                font-weight: 700;
+                color: #111111;
+                background: #ffffff;
+                border: 0.9pt solid #111111;
+                border-radius: 50%;
+                width: 6mm;
+                height: 6mm;
+                line-height: 6mm;
+                text-align: center;
+                margin-bottom: 9.0mm;
+                margin-right: 1.5mm;
+            }}
+        }}
+        body {{ margin: 0; color: transparent; font-size: 1pt; }}
+        </style></head><body>{"".join(divs)}</body></html>"""
+        ov_path = TMP_DIR / f"{out_path.stem}_pg_overlay.pdf"
+        HTML(string=ov_html).write_pdf(str(ov_path))
+        ov_reader = PdfReader(str(ov_path))
+        for i, target_idx in enumerate(stamp_indices):
+            if i < len(ov_reader.pages):
+                writer.pages[target_idx].merge_page(ov_reader.pages[i])
+        ov_path.unlink(missing_ok=True)
+
+    with open(out_path, "wb") as f:
+        writer.write(f)
+    return out_path
+
+
+_STMT_LINE_RE = re.compile(r"^(\d+\.)\s+(.+)$")
+_AR_LABEL_RE = re.compile(
+    r"^(Assertion\s*\(A\)\s*:|Reason\s*\(R\)\s*:|अभिकथन\s*\(A\)\s*:|कारण\s*\(R\)\s*:|कथन\s*\(A\)\s*:)\s*(.+)$",
+    flags=re.IGNORECASE,
+)
+_CODE_LINE_RE = re.compile(r"^(Codes?\s*[:\-–—]?|कूट\s*[:\-–—]?)\s*$", flags=re.IGNORECASE)
+
+
+def _format_question_body(text: str) -> str:
+    """
+    Formats question body to authentic UPSC/BPSC/Drishti exam-paper standards:
+      - Pipe-delimited Match List-I / List-II -> crisp aligned 2-column table
+      - Numbered statements (1., 2., 3.) -> clean left-indented statement blocks
+      - Assertion (A): / Reason (R): / अभिकथन (A): / कारण (R): -> bold labels
+      - Code: / कूट: -> bold sub-label
+    """
+    if not text:
+        return ""
+    lines = text.strip().split("\n")
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        ln = lines[i].strip()
+        if not ln:
+            i += 1
+            continue
+
+        # Match List table
+        if ln.startswith("|") and "|" in ln[1:]:
+            t_lines = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                t_lines.append(lines[i].strip())
+                i += 1
+            rows_html = []
+            for r_idx, tl in enumerate(t_lines):
+                if all(ch in "|-: " for ch in tl):
+                    continue
+                cells = [html.escape(c.strip()) for c in tl.strip("|").split("|")]
+                cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
+                row_divs = "".join(f'<div class="{cls}">{c}</div>' for c in cells)
+                rows_html.append(f'<div class="match-row">{row_divs}</div>')
+            if rows_html:
+                out.append(
+                    f'<div class="match-table">{"".join(rows_html)}</div>'
+                )
+            continue
+
+        # Numbered statements inside question (1. ..., 2. ..., 3. ...)
+        sm = _STMT_LINE_RE.match(ln)
+        if sm and i > 0:
+            out.append(
+                f'<div class="q-stmt"><span class="stmt-num">{html.escape(sm.group(1))}</span> {html.escape(sm.group(2))}</div>'
+            )
+            i += 1
+            continue
+
+        # Assertion (A) / Reason (R) lines
+        arm = _AR_LABEL_RE.match(ln)
+        if arm:
+            out.append(
+                f'<div class="q-ar"><b>{html.escape(arm.group(1))}</b> {html.escape(arm.group(2))}</div>'
+            )
+            i += 1
+            continue
+
+        # Standalone Code: / कूट: line
+        if _CODE_LINE_RE.match(ln):
+            out.append(f'<div class="q-code-lbl"><b>{html.escape(ln)}</b></div>')
+            i += 1
+            continue
+
+        # Regular question line
+        if i == 0:
+            out.append(f'<div class="q-stem">{html.escape(ln)}</div>')
+        else:
+            out.append(f'<div class="q-cont">{html.escape(ln)}</div>')
+        i += 1
+
+    return "".join(out)
+
+
+def _format_question_body_blocks(text: str) -> list[str]:
+    """Splits a question body into atomic 1-3 line HTML blocks (stem, each match row, each statement, A/R, closing line) for zero-gap micro-row pagination."""
+    if not text:
+        return [""]
+    lines = text.strip().split("\n")
+    blocks: list[str] = []
+    i = 0
+    while i < len(lines):
+        ln = lines[i].strip()
+        if not ln:
+            i += 1
+            continue
+
+        # Match List table -> emit EACH row as its own atomic micro-block
+        if ln.startswith("|") and "|" in ln[1:]:
+            t_lines = []
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                t_lines.append(lines[i].strip())
+                i += 1
+            for r_idx, tl in enumerate(t_lines):
+                if all(ch in "|-: " for ch in tl):
+                    continue
+                cells = [html.escape(c.strip()) for c in tl.strip("|").split("|")]
+                cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
+                row_divs = "".join(f'<div class="{cls}">{c}</div>' for c in cells)
+                blocks.append(f'<div class="match-table-row"><div class="match-row">{row_divs}</div></div>')
+            continue
+
+        # Numbered statements (1., 2., 3.) -> each statement is its own micro-block
+        sm = _STMT_LINE_RE.match(ln)
+        if sm and i > 0:
+            blocks.append(
+                f'<div class="q-stmt"><span class="stmt-num">{html.escape(sm.group(1))}</span> {html.escape(sm.group(2))}</div>'
+            )
+            i += 1
+            continue
+
+        # Assertion (A) / Reason (R) -> each is its own micro-block
+        arm = _AR_LABEL_RE.match(ln)
+        if arm:
+            blocks.append(
+                f'<div class="q-ar"><b>{html.escape(arm.group(1))}</b> {html.escape(arm.group(2))}</div>'
+            )
+            i += 1
+            continue
+
+        # Standalone Code: / कूट:
+        if _CODE_LINE_RE.match(ln):
+            blocks.append(f'<div class="q-code-lbl"><b>{html.escape(ln)}</b></div>')
+            i += 1
+            continue
+
+        # Regular question line
+        if i == 0:
+            blocks.append(f'<div class="q-stem">{html.escape(ln)}</div>')
+        else:
+            blocks.append(f'<div class="q-cont">{html.escape(ln)}</div>')
+        i += 1
+
+    return blocks or [""]
+
+
+def _fmt_multiline(text: str) -> str:
+    if not text:
+        return ""
+    return html.escape(text.strip()).replace("\n", "<br/>")
+
+
+_PAIR_OPT_SPLIT_RE = re.compile(r"\s+(—|–)\s+")
+_DEVANAGARI_COMBINING_RE = re.compile(r"[\u0901-\u0903\u093a-\u094f\u0951-\u0957\u0962-\u0963]")
+
+
+def _visual_char_len(text: str) -> int:
+    """Approximates rendered width in characters by excluding zero-width Devanagari combining marks."""
+    return len(_DEVANAGARI_COMBINING_RE.sub("", text or ""))
+
+
+def _render_options_html(options: dict[str, str]) -> str:
+    """
+    Renders options to authentic exam-paper standards:
+      1. Paired options (all a-d follow "Left — Right"): straight vertically aligned columns!
+      2. Short options (all a-d <= 14 chars at 12pt): compact 2x2 exam-paper grid (+ (e) row if present).
+      3. Standard options: clean 1 per line with hanging indent (splits cleanly across pages if needed).
+    """
+    if not options:
+        return ""
+    base_keys = ["a", "b", "c", "d"]
+    has_all_four = all(k in options for k in base_keys)
+
+    # 1. Paired options ("Left — Right") -> crisp aligned 4-column table
+    if has_all_four:
+        parsed_pairs = []
+        for k in base_keys:
+            val = options[k]
+            if "\n" not in val:
+                m = _PAIR_OPT_SPLIT_RE.split(val, maxsplit=1)
+                if len(m) == 3 and m[0].strip() and m[2].strip():
+                    parsed_pairs.append((k, m[0].strip(), m[1], m[2].strip()))
+        if len(parsed_pairs) == 4:
+            max_l_vis = max(_visual_char_len(r[1]) for r in parsed_pairs)
+            l_pct = max(18, min(38, int(max_l_vis * 1.9 + 4)))
+            rows = []
+            for k, left_t, dash_ch, right_t in parsed_pairs:
+                rows.append(
+                    f'<div class="pair-row">'
+                    f'<div class="pair-lbl">({k})</div>'
+                    f'<div class="pair-left" style="width:{l_pct}%;">{html.escape(left_t)}</div>'
+                    f'<div class="pair-dash">{html.escape(dash_ch)}</div>'
+                    f'<div class="pair-right">{html.escape(right_t)}</div>'
+                    f'</div>'
+                )
+            if "e" in options:
+                rows.append(
+                    f'<div class="pair-row">'
+                    f'<div class="pair-lbl">(e)</div>'
+                    f'<div class="pair-e">{html.escape(options["e"])}</div>'
+                    f'</div>'
+                )
+            return f'<div class="opt-pair-table">{"".join(rows)}</div>'
+
+    # 2. Short options -> compact 2x2 grid (pure flex divs, zero nested table!)
+    if has_all_four and all(
+        len(options[k]) <= 14 and "\n" not in options[k] for k in base_keys
+    ):
+        extra_row = ""
+        if "e" in options:
+            extra_row = (
+                f'<div class="opt-grid-row"><div class="opt-grid-full">'
+                f'<span class="opt-lbl">(e)</span> {html.escape(options["e"])}</div></div>'
+            )
+        return (
+            '<div class="opt-grid">'
+            f'<div class="opt-grid-row">'
+            f'<div class="opt-grid-cell"><span class="opt-lbl">(a)</span> {html.escape(options["a"])}</div>'
+            f'<div class="opt-grid-cell"><span class="opt-lbl">(b)</span> {html.escape(options["b"])}</div>'
+            f'</div>'
+            f'<div class="opt-grid-row">'
+            f'<div class="opt-grid-cell"><span class="opt-lbl">(c)</span> {html.escape(options["c"])}</div>'
+            f'<div class="opt-grid-cell"><span class="opt-lbl">(d)</span> {html.escape(options["d"])}</div>'
+            f'</div>'
+            f"{extra_row}"
+            "</div>"
+        )
+
+    # 3. Standard single-column options with hanging indent
+    return "".join(
+        f'<div class="opt-row"><span class="opt-lbl">({k})</span> {_fmt_multiline(v)}</div>'
+        for k, v in sorted(options.items())
+    )
+
+
+def _is_short_grid_eligible(options: dict[str, str]) -> bool:
+    base_keys = ["a", "b", "c", "d"]
+    return all(k in options for k in base_keys) and all(
+        len(options[k]) <= 14 and "\n" not in options[k] for k in base_keys
+    )
+
+
+def _render_option_blocks(options: dict[str, str], allow_grid: bool = True) -> list[str]:
+    """Splits options into atomic 1-line micro-blocks so WeasyPrint never pushes an entire question to the next page."""
+    if not options:
+        return []
+    base_keys = ["a", "b", "c", "d"]
+    has_all_four = all(k in options for k in base_keys)
+
+    # 1. Paired options ("Left — Right") -> each option is its own aligned flex row
+    if has_all_four:
+        parsed_pairs = []
+        for k in base_keys:
+            val = options[k]
+            if "\n" not in val:
+                m = _PAIR_OPT_SPLIT_RE.split(val, maxsplit=1)
+                if len(m) == 3 and m[0].strip() and m[2].strip():
+                    parsed_pairs.append((k, m[0].strip(), m[1], m[2].strip()))
+        if len(parsed_pairs) == 4:
+            max_l_vis = max(_visual_char_len(r[1]) for r in parsed_pairs)
+            l_pct = max(28, min(46, int(max_l_vis * 3.3 + 5)))
+            rows = []
+            for k, left_t, dash_ch, right_t in parsed_pairs:
+                rows.append(
+                    f'<div class="pair-row">'
+                    f'<div class="pair-lbl">({k})</div>'
+                    f'<div class="pair-left" style="width:{l_pct}%;">{html.escape(left_t)}</div>'
+                    f'<div class="pair-dash">{html.escape(dash_ch)}</div>'
+                    f'<div class="pair-right">{html.escape(right_t)}</div>'
+                    f'</div>'
+                )
+            if "e" in options:
+                rows.append(
+                    f'<div class="pair-row">'
+                    f'<div class="pair-lbl">(e)</div>'
+                    f'<div class="pair-e">{html.escape(options["e"])}</div>'
+                    f'</div>'
+                )
+            return rows
+
+    # 2. Short options -> 2x2 grid emitted as 2-3 separate micro-rows
+    if allow_grid and _is_short_grid_eligible(options):
+        rows = [
+            (
+                '<div class="opt-grid-row">'
+                f'<div class="opt-grid-cell"><span class="opt-lbl">(a)</span> {html.escape(options["a"])}</div>'
+                f'<div class="opt-grid-cell"><span class="opt-lbl">(b)</span> {html.escape(options["b"])}</div>'
+                '</div>'
+            ),
+            (
+                '<div class="opt-grid-row">'
+                f'<div class="opt-grid-cell"><span class="opt-lbl">(c)</span> {html.escape(options["c"])}</div>'
+                f'<div class="opt-grid-cell"><span class="opt-lbl">(d)</span> {html.escape(options["d"])}</div>'
+                '</div>'
+            ),
+        ]
+        if "e" in options:
+            rows.append(
+                f'<div class="opt-grid-row"><div class="opt-grid-full">'
+                f'<span class="opt-lbl">(e)</span> {html.escape(options["e"])}</div></div>'
+            )
+        return rows
+
+    # 3. Standard single-column options -> each option is its own micro-row
+    return [
+        f'<div class="opt-row"><span class="opt-lbl">({k})</span> {_fmt_multiline(v)}</div>'
+        for k, v in sorted(options.items())
+    ]
+
+
+# ==============================================================================
+# 1. TEST SERIES: BILINGUAL QUESTION PAPER PDF (Left=Hindi, Right=English)
+# ==============================================================================
+def _build_hindi_cover_html(
+    meta: dict, total_q: int, has_five_opts: bool = False
+) -> str:
+    uris = _get_asset_uris()
+    logo_uri = uris["logo"]
+    logo_bw_uri = uris.get("logo_bw") or logo_uri
+    qr_uri = uris["qr"]
+    logo_tag = (
+        f'<img src="{logo_uri}" style="height:10.5mm; width:auto; border:0.5pt solid #111;" />'
+        if logo_uri
+        else ""
+    )
+    qr_block = (
+        f'<div style="text-align:center; line-height:1.1;"><img src="{qr_uri}" style="width:19mm; height:19mm; display:block; margin:0 auto;" />'
+        f'<div style="font-size:6.5pt; font-weight:700; margin-top:0.5mm;">SCAN FOR TELEGRAM</div></div>'
+        if qr_uri
+        else f'<div style="font-size:7pt; border:0.6pt solid #111; padding:1.5mm; text-align:center;">{html.escape(TELEGRAM_URL)}</div>'
+    )
+
+    series_title = html.escape(meta.get("series_title", "UP-PCS Prelims Test Series–2026"))
+    code = html.escape(meta.get("code", "ECA-TS-01"))
+    raw_subject = meta.get("subject", "सामान्य अध्ययन–I")
+    subject = html.escape(raw_subject)
+    test_type_label = html.escape(_resolve_test_type_label(raw_subject))
+    series = html.escape(meta.get("series", "A"))
+    time_str = html.escape(meta.get("time", "2 घंटे"))
+    marks = html.escape(meta.get("marks", "200"))
+    bottom_note = "Note: English version of the instructions is printed on the back cover of this Booklet."
+    web_href = WEBSITE_URL if WEBSITE_URL.startswith("http") else f"https://{WEBSITE_URL}"
+
+    opt_cnt_hi = "(5) वैकल्पिक उत्तर (जिनमें (e) 'प्रयास नहीं किया' शामिल है)" if has_five_opts else "(4) वैकल्पिक उत्तर"
+    opt_word_hi = "पाँचों" if has_five_opts else "चारों"
+    pen_opt_hi = "चार मुख्य वैकल्पिक उत्तर तथा एक पाँचवाँ विकल्प" if has_five_opts else "चार वैकल्पिक उत्तर"
+
+    return f"""<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<style>
+@page {{
+    size: A4;
+    margin: 9mm 15mm 9mm 15mm;
+}}
+body {{
+    font-family: "Noto Sans Devanagari", "Noto Sans", sans-serif;
+    color: #111111;
+    margin: 0;
+    padding: 0;
+}}
+.cover-top {{
+    display: table;
+    width: 100%;
+    margin-bottom: 1.8mm;
+}}
+.cover-top-cell {{
+    display: table-cell;
+    vertical-align: middle;
+}}
+.cover-box {{
+    border: 1.2pt solid #111111;
+    padding: 2.8mm 4mm;
+    box-sizing: border-box;
+}}
+.meta-table {{
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1mm;
+}}
+.series-box {{
+    border: 1pt solid #111111;
+    width: 20mm;
+    text-align: center;
+    margin: 0 auto;
+}}
+.roll-row {{
+    border-top: 0.9pt solid #111111;
+    border-bottom: 0.9pt solid #111111;
+    padding: 2mm 0;
+    margin: 1.8mm 0;
+}}
+.roll-digit-box {{
+    display: inline-block;
+    width: 6.4mm;
+    height: 6.2mm;
+    border: 0.8pt solid #111111;
+    margin-right: -0.8pt;
+}}
+.pen-invig-table {{
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1.5mm;
+}}
+.invig-box {{
+    border: 0.8pt solid #111111;
+    height: 14mm;
+    text-align: center;
+    vertical-align: bottom;
+    font-size: 8pt;
+    font-weight: 700;
+    padding-bottom: 1mm;
+}}
+.inst-title {{
+    text-align: center;
+    font-weight: 700;
+    font-size: 12.2pt;
+    margin: 1.5mm 0 1.2mm 0;
+    text-decoration: underline;
+}}
+.inst-list {{
+    font-size: 11.0pt;
+    line-height: 1.26;
+    padding-left: 5mm;
+    margin: 0;
+}}
+.inst-list li {{
+    margin-bottom: 0.85mm;
+    text-align: left;
+}}
+.note-strip {{
+    font-size: 9.8pt;
+    line-height: 1.24;
+    margin-top: 1mm;
+    padding-top: 1mm;
+    border-top: 0.6pt dashed #666666;
+}}
+.bottom-bar {{
+    border: 1.1pt solid #111111;
+    text-align: center;
+    font-size: 8.8pt;
+    margin-top: 1.8mm;
+}}
+.bottom-bar-top {{
+    font-weight: 700;
+    padding: 1.1mm;
+    border-bottom: 0.8pt solid #111111;
+}}
+.bottom-bar-sub {{
+    padding: 0.9mm;
+    font-size: 8.2pt;
+}}
+.cover-footer-wrap {{
+    margin-top: 1.4mm;
+    width: 100%;
+    height: 9.4mm;
+    display: table;
+    border-collapse: collapse;
+}}
+.cover-fb-logo {{
+    display: table-cell;
+    width: 1%;
+    vertical-align: middle;
+    padding: 0;
+    white-space: nowrap;
+}}
+.cover-fb-logo img {{
+    height: 9.4mm;
+    width: auto;
+    display: block;
+    border: 0.7pt solid #111111;
+    border-radius: 1.2mm;
+    box-sizing: border-box;
+}}
+.cover-fb-bar {{
+    display: table-cell;
+    vertical-align: middle;
+    padding: 0;
+}}
+.cover-black-footer {{
+    background: #111111;
+    color: #ffffff;
+    border-radius: 0 1.5mm 1.5mm 0;
+    padding: 1.5mm 2.5mm;
+    text-align: center;
+    font-size: 7.0pt;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    margin-left: -0.4mm;
+}}
+</style>
+</head>
+<body>
+<div class="cover-top">
+    <div class="cover-top-cell" style="width: 44mm;">{logo_tag}</div>
+    <div class="cover-top-cell" style="text-align: center; font-size: 14pt; font-weight: 700;">{series_title}</div>
+    <div class="cover-top-cell" style="width: 44mm; text-align: right; line-height: 1.25;">
+        <div style="font-size: 8.6pt; font-weight: 800; letter-spacing: 0.15pt; white-space: nowrap;">{html.escape(ACADEMY_NAME)}</div>
+        <div style="font-size: 7.5pt; font-style: italic; font-weight: 600; white-space: nowrap; margin-top: 0.3mm;">Your Success, Our Commitment</div>
+    </div>
+</div>
+
+<div class="cover-box">
+    <div style="text-align:center; font-size:10pt; font-weight:700; margin-bottom:1.2mm;">{test_type_label}</div>
+    <table class="meta-table">
+        <tr>
+            <td style="width:38%; vertical-align:top; font-size:10.5pt; font-weight:700; line-height:1.48;">
+                <div>कोड: {code}</div>
+                <div>विषय: {subject}</div>
+            </td>
+            <td style="width:28%; vertical-align:middle; text-align:center;">
+                <div class="series-box">
+                    <div style="font-size:8.5pt; font-weight:700; border-bottom:0.8pt solid #111; padding:0.5mm;">सीरीज़</div>
+                    <div style="font-size:14.5pt; font-weight:700; padding:0.8mm;">{series}</div>
+                </div>
+            </td>
+            <td style="width:34%; vertical-align:top; text-align:right; font-size:8.6pt; font-weight:700;">
+                <div>प्रश्न पुस्तिका संख्या</div>
+                <div style="margin-top:1mm; border:0.8pt solid #111; display:inline-block; width:28mm; height:6.5mm;"></div>
+            </td>
+        </tr>
+    </table>
+    <div style="display:table; width:100%; font-size:10.2pt; font-weight:700; margin-top:0.8mm;">
+        <div style="display:table-cell;">समय: {time_str}</div>
+        <div style="display:table-cell; text-align:right;">पूर्णांक: {marks}</div>
+    </div>
+
+    <div class="roll-row">
+        <table style="width:100%; border-collapse:collapse; font-size:8.6pt;">
+            <tr>
+                <td style="width:30%;">अपना अनुक्रमांक सामने बॉक्स में<br/>अंदर लिखें</td>
+                <td style="width:18%; text-align:right; padding-right:2.5mm;">अंकों में &rarr;<br/>शब्दों में</td>
+                <td style="width:52%;">
+                    <div>{"".join('<span class="roll-digit-box"></span>' for _ in range(8))}</div>
+                    <div style="border:0.8pt solid #111; height:5.8mm; width:51.2mm; margin-top:1mm;"></div>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <table class="pen-invig-table">
+        <tr>
+            <td style="width:74%; vertical-align:top; font-size:9.9pt; line-height:1.28; padding-right:2.5mm;">
+                प्रश्नों के उत्तर के लिये केवल काले बॉल-प्वॉइंट पेन का प्रयोग करें।<br/>
+                अभ्यर्थी ओ.एम.आर. उत्तर-पत्रक पर उत्तर देने से पहले सभी अनुदेशों को सावधानीपूर्वक पढ़ लें।<br/>
+                आपको अपने सभी उत्तर केवल ओ.एम.आर. उत्तर-पत्रक पर ही देने हैं। परीक्षा के उपरांत मूल प्रति निरीक्षक को सौंप दें तथा अभ्यर्थी प्रति प्राप्त कर लें।
+            </td>
+            <td style="width:26%; vertical-align:middle;">
+                <table style="width:100%; border-collapse:collapse;">
+                    <tr><td class="invig-box">अन्तरीक्षक के हस्ताक्षर</td></tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <div class="inst-title">महत्त्वपूर्ण अनुदेश</div>
+    <ol class="inst-list">
+        <li><b>सभी प्रश्नों के उत्तर दें।</b> सभी प्रश्नों के अंक समान हैं। ओ.एम.आर. उत्तर-पत्रक और प्रश्न-पुस्तिका की क्रम संख्या एकसमान होनी चाहिए।</li>
+        <li>उत्तर-पत्रक पर अभ्यर्थी अपना अनुक्रमांक, विषय, प्रश्न-पत्र का सही कोड एवं सीरीज़ निर्धारित स्थान पर अंकित करें अन्यथा उत्तर-पत्रक का मूल्यांकन नहीं किया जाएगा और उसकी ज़िम्मेदारी स्वयं अभ्यर्थी की होगी।</li>
+        <li>इस परीक्षण पुस्तिका में <b>{total_q} प्रश्न</b> हैं। प्रत्येक प्रश्न के {opt_cnt_hi} प्रश्न के नीचे दिये गए हैं। इन {opt_word_hi} में से केवल एक ही सही उत्तर है। जिस उत्तर को आप सही या सबसे उचित समझते हैं, उत्तर-पत्रक में उसके अक्षर वाले वृत्त को काले बॉल-प्वॉइंट पेन से पूरा काला कर दें।</li>
+        <li>अनुक्रमांक के अलावा परीक्षण पुस्तिका के कवर पेज पर कुछ न लिखें। रफ कार्य के लिये परीक्षण पुस्तिका के अंत में दिये गए दो पृष्ठों का प्रयोग करें।</li>
+        <li>परीक्षण पुस्तिका खोलने के तुरंत बाद जाँच करके देख लें कि सभी पृष्ठ भली-भाँति छपे हुए हैं। यदि पुस्तिका में कोई कमी या विसंगति हो, तो निरीक्षक को दिखाकर उसी सीरीज़ व कोड की दूसरी पुस्तिका प्राप्त कर लें।</li>
+        <li>इस प्रश्न-पुस्तिका में सभी प्रश्न अंग्रेजी व हिन्दी दोनों भाषाओं में मुद्रित हैं। <b>द्विभाषी (अंग्रेजी/हिन्दी) में किसी भी प्रश्न में अस्पष्टता के मामले में प्रश्न का अंग्रेजी संस्करण प्रभावी होगा।</b></li>
+        <li>
+            <b>गलत उत्तरों के लिये दण्ड:</b> ओ.एम.आर. उत्तर-पत्रक में उम्मीदवार द्वारा दिये गए गलत उत्तरों के लिये दण्ड दिया जाएगा।
+            <table style="width:100%; margin-top:0.6mm;">
+                <tr>
+                    <td style="width:76%; vertical-align:top; font-size:10.0pt; line-height:1.24;">
+                        (i) प्रत्येक प्रश्न के लिये {pen_opt_hi} हैं। उम्मीदवार द्वारा प्रत्येक गलत उत्तर के लिये प्रश्न हेतु नियत किये गए अंकों का <b>एक-तिहाई दण्ड</b> के रूप में काटा जाएगा।<br/>
+                        (ii) यदि कोई उम्मीदवार एक से अधिक उत्तर देता है, तो इसे गलत उत्तर माना जाएगा, यद्यपि दिये गए उत्तरों में से एक उत्तर सही होता है, फिर भी उस प्रश्न के लिये उपर्युक्तानुसार ही दण्ड दिया जाएगा।<br/>
+                        (iii) यदि उम्मीदवार द्वारा कोई प्रश्न हल नहीं किया जाता है अर्थात् उत्तर नहीं दिया जाता है, तो उस प्रश्न के लिये कोई दण्ड नहीं दिया जाएगा।
+                    </td>
+                    <td style="width:24%; vertical-align:middle; text-align:center;">
+                        {qr_block}
+                    </td>
+                </tr>
+            </table>
+        </li>
+    </ol>
+    <div class="note-strip">
+        <b>नोट:</b> कृपया प्रश्न-पुस्तिका एवं ओ.एम.आर. उत्तर-पत्रक पर मुद्रित क्रम संख्या के एकसमान होने की जाँच कर लें तथा विसंगति की दशा में निरीक्षक से दूसरी पुस्तिका प्राप्त कर लें।
+    </div>
+</div>
+
+<div class="bottom-bar">
+    <div class="bottom-bar-top">जब तक आपको यह परीक्षण पुस्तिका खोलने को न कहा जाए तब तक न खोलें</div>
+    <div class="bottom-bar-sub">{bottom_note}</div>
+</div>
+
+<div class="cover-footer-wrap">
+    <div class="cover-fb-logo">{f'<img src="{logo_bw_uri}" alt="{html.escape(ACADEMY_NAME)}" />' if logo_bw_uri else ""}</div>
+    <div class="cover-fb-bar">
+        <div class="cover-black-footer">
+            <b>Mob:</b> {html.escape(_FOOTER_MOBILES)} &nbsp;|&nbsp; <b>WhatsApp:</b> {html.escape(WHATSAPP_NUMBER)} &nbsp;|&nbsp;
+            <b>Email:</b> {html.escape(EMAIL_ADDRESS)}
+        </div>
+    </div>
+</div>
+<div style="text-align:center; margin-top:0.3mm; font-size:7.6pt; font-weight:700; color:#111111;">&copy; <a href="{html.escape(web_href)}" style="color:#111111; text-decoration:none;">{html.escape(WEBSITE_URL)}</a></div>
+</body>
+</html>"""
+
+
+def _build_english_back_cover_html(
+    meta: dict, total_q: int, has_five_opts: bool = False
+) -> str:
+    uris = _get_asset_uris()
+    logo_uri = uris["logo"]
+    logo_bw_uri = uris.get("logo_bw") or logo_uri
+    qr_uri = uris["qr"]
+    logo_tag = (
+        f'<img src="{logo_uri}" style="height:10.5mm; width:auto; border:0.5pt solid #111;" />'
+        if logo_uri
+        else ""
+    )
+    qr_block = (
+        f'<div style="text-align:center; line-height:1.1;"><img src="{qr_uri}" style="width:19mm; height:19mm; display:block; margin:0 auto;" />'
+        f'<div style="font-size:6.5pt; font-weight:700; margin-top:0.5mm;">SCAN FOR TELEGRAM</div></div>'
+        if qr_uri
+        else ""
+    )
+
+    series_title = html.escape(meta.get("series_title", "UP-PCS Prelims Test Series–2026"))
+    code = html.escape(meta.get("code", "ECA-TS-01"))
+    raw_subject_en = meta.get("subject", "GENERAL STUDIES–I")
+    subject_en = html.escape(_to_english_meta_value(raw_subject_en))
+    test_type_label = html.escape(_resolve_test_type_label(raw_subject_en))
+    series = html.escape(meta.get("series", "A"))
+    time_en = html.escape(_to_english_meta_value(meta.get("time", "2 Hours")))
+    marks = html.escape(meta.get("marks", "200"))
+    web_href = WEBSITE_URL if WEBSITE_URL.startswith("http") else f"https://{WEBSITE_URL}"
+
+    opt_cnt_en = "five (5) options (including (e) Not Attempted)" if has_five_opts else "four (4) options"
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+@page {{
+    size: A4;
+    margin: 9mm 15mm 9mm 15mm;
+}}
+body {{
+    font-family: "Noto Sans", "Noto Sans Devanagari", sans-serif;
+    color: #111111;
+    margin: 0;
+    padding: 0;
+}}
+.cover-top {{
+    display: table;
+    width: 100%;
+    margin-bottom: 1.8mm;
+}}
+.cover-top-cell {{
+    display: table-cell;
+    vertical-align: middle;
+}}
+.cover-box {{
+    border: 1.2pt solid #111111;
+    padding: 2.8mm 4mm;
+    box-sizing: border-box;
+}}
+.meta-table {{
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1mm;
+}}
+.series-box {{
+    border: 1pt solid #111111;
+    width: 20mm;
+    text-align: center;
+    margin: 0 auto;
+}}
+.roll-row {{
+    border-top: 0.9pt solid #111111;
+    border-bottom: 0.9pt solid #111111;
+    padding: 2mm 0;
+    margin: 1.8mm 0;
+}}
+.roll-digit-box {{
+    display: inline-block;
+    width: 6.4mm;
+    height: 6.2mm;
+    border: 0.8pt solid #111111;
+    margin-right: -0.8pt;
+}}
+.pen-invig-table {{
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1.5mm;
+}}
+.invig-box {{
+    border: 0.8pt solid #111111;
+    height: 14mm;
+    text-align: center;
+    vertical-align: bottom;
+    font-size: 7.8pt;
+    font-weight: 700;
+    padding-bottom: 1mm;
+}}
+.inst-title {{
+    text-align: center;
+    font-weight: 700;
+    font-size: 11.2pt;
+    margin: 1.6mm 0 1.3mm 0;
+    text-decoration: underline;
+}}
+.inst-list {{
+    font-size: 10.0pt;
+    line-height: 1.28;
+    padding-left: 5mm;
+    margin: 0;
+}}
+.inst-list li {{
+    margin-bottom: 0.9mm;
+    text-align: left;
+}}
+.note-strip {{
+    font-size: 8.8pt;
+    line-height: 1.24;
+    margin-top: 1.1mm;
+    padding-top: 1.1mm;
+    border-top: 0.6pt dashed #666666;
+}}
+.bottom-bar {{
+    border: 1.1pt solid #111111;
+    text-align: center;
+    font-size: 8.6pt;
+    margin-top: 1.8mm;
+}}
+.bottom-bar-top {{
+    font-weight: 700;
+    padding: 1.1mm;
+    border-bottom: 0.8pt solid #111111;
+}}
+.bottom-bar-sub {{
+    padding: 0.9mm;
+    font-size: 8.2pt;
+}}
+.cover-footer-wrap {{
+    margin-top: 1.4mm;
+    width: 100%;
+    height: 9.4mm;
+    display: table;
+    border-collapse: collapse;
+}}
+.cover-fb-logo {{
+    display: table-cell;
+    width: 1%;
+    vertical-align: middle;
+    padding: 0;
+    white-space: nowrap;
+}}
+.cover-fb-logo img {{
+    height: 9.4mm;
+    width: auto;
+    display: block;
+    border: 0.7pt solid #111111;
+    border-radius: 1.2mm;
+    box-sizing: border-box;
+}}
+.cover-fb-bar {{
+    display: table-cell;
+    vertical-align: middle;
+    padding: 0;
+}}
+.cover-black-footer {{
+    background: #111111;
+    color: #ffffff;
+    border-radius: 0 1.5mm 1.5mm 0;
+    padding: 1.5mm 2.5mm;
+    text-align: center;
+    font-size: 7.0pt;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    margin-left: -0.4mm;
+}}
+</style>
+</head>
+<body>
+<div class="cover-top">
+    <div class="cover-top-cell" style="width: 44mm;">{logo_tag}</div>
+    <div class="cover-top-cell" style="text-align: center; font-size: 14pt; font-weight: 700;">{series_title}</div>
+    <div class="cover-top-cell" style="width: 44mm; text-align: right; line-height: 1.25;">
+        <div style="font-size: 8.6pt; font-weight: 800; letter-spacing: 0.15pt; white-space: nowrap;">{html.escape(ACADEMY_NAME)}</div>
+        <div style="font-size: 7.5pt; font-style: italic; font-weight: 600; white-space: nowrap; margin-top: 0.3mm;">Your Success, Our Commitment</div>
+    </div>
+</div>
+
+<div class="cover-box">
+    <div style="text-align:center; font-size:10pt; font-weight:700; margin-bottom:1.2mm;">{test_type_label}</div>
+    <table class="meta-table">
+        <tr>
+            <td style="width:38%; vertical-align:top; font-size:10.4pt; font-weight:700; line-height:1.48;">
+                <div>CODE: {code}</div>
+                <div>SUB: {subject_en}</div>
+            </td>
+            <td style="width:28%; vertical-align:middle; text-align:center;">
+                <div class="series-box">
+                    <div style="font-size:8.5pt; font-weight:700; border-bottom:0.8pt solid #111; padding:0.5mm;">Series</div>
+                    <div style="font-size:14.5pt; font-weight:700; padding:0.8mm;">{series}</div>
+                </div>
+            </td>
+            <td style="width:34%; vertical-align:top; text-align:right; font-size:8.6pt; font-weight:700;">
+                <div>Question Booklet No.</div>
+                <div style="margin-top:1mm; border:0.8pt solid #111; display:inline-block; width:28mm; height:6.5mm;"></div>
+            </td>
+        </tr>
+    </table>
+    <div style="display:table; width:100%; font-size:10pt; font-weight:700; margin-top:0.8mm;">
+        <div style="display:table-cell;">Time: {time_en}</div>
+        <div style="display:table-cell; text-align:right;">Max. Marks: {marks}</div>
+    </div>
+
+    <div class="roll-row">
+        <table style="width:100%; border-collapse:collapse; font-size:8.6pt;">
+            <tr>
+                <td style="width:30%;">Write your Roll Number<br/>in the box</td>
+                <td style="width:18%; text-align:right; padding-right:2.5mm;">In Numbers &rarr;<br/>In Words</td>
+                <td style="width:52%;">
+                    <div>{"".join('<span class="roll-digit-box"></span>' for _ in range(8))}</div>
+                    <div style="border:0.8pt solid #111; height:5.8mm; width:51.2mm; margin-top:1mm;"></div>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <table class="pen-invig-table">
+        <tr>
+            <td style="width:74%; vertical-align:top; font-size:8.9pt; line-height:1.28; padding-right:2.5mm;">
+                To mark answers use Black Ball-point Pen only.<br/>
+                Candidate must read all instructions carefully before marking answers on the OMR Answer-Sheet.<br/>
+                Mark all answers on the OMR Answer-Sheet only. After the examination, handover the original OMR Answer-Sheet to the invigilator and collect the candidate copy.
+            </td>
+            <td style="width:26%; vertical-align:middle;">
+                <table style="width:100%; border-collapse:collapse;">
+                    <tr><td class="invig-box">Invigilator's Signature</td></tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <div class="inst-title">IMPORTANT INSTRUCTIONS</div>
+    <ol class="inst-list">
+        <li><b>Answer all questions.</b> All questions carry equal marks. Ensure the Question Booklet and OMR Answer-Sheet bear identical serial numbers.</li>
+        <li>The candidate must enter the correct Roll Number, Subject, Paper Code and Series at the designated place on the OMR Answer-Sheet, failing which the Answer-Sheet will not be evaluated and the candidate will be solely responsible.</li>
+        <li>This Test Booklet contains <b>{total_q} questions</b>. Each question has {opt_cnt_en} printed below it. Only one option is correct. Darken the circle corresponding to the most appropriate option completely with a Black Ball-point Pen.</li>
+        <li>Do not write anything on the cover page of the Test Booklet except Roll Number. Use the two pages provided at the end of this Booklet for rough work.</li>
+        <li>Immediately after opening the Booklet, verify that all pages are properly printed. In case of any defect or discrepancy, report immediately to the invigilator for replacement with another Booklet of the same Series and Code.</li>
+        <li>All questions in this Booklet are printed in both English and Hindi. <b>In case of any ambiguity or discrepancy in any bilingual question, the English version shall prevail.</b></li>
+        <li>
+            <b>Penalty for wrong answers:</b> THERE WILL BE PENALTY FOR WRONG ANSWERS MARKED ON THE OMR ANSWER-SHEET.
+            <table style="width:100%; margin-top:0.5mm;">
+                <tr>
+                    <td style="width:76%; vertical-align:top; font-size:9.0pt; line-height:1.25;">
+                        (i) For each question for which a wrong answer has been given by the candidate, <b>one-third</b> of the marks assigned to that question will be deducted as penalty.<br/>
+                        (ii) If a candidate marks more than one answer, it will be treated as a wrong answer even if one of the given answers happens to be correct, and the same penalty will apply.<br/>
+                        (iii) If a question is left blank (or marked Not Attempted), there will be <b>no penalty</b> for that question.
+                    </td>
+                    <td style="width:24%; vertical-align:middle; text-align:center;">
+                        {qr_block}
+                    </td>
+                </tr>
+            </table>
+        </li>
+    </ol>
+    <div class="note-strip">
+        <b>Note:</b> Please verify that the serial number printed on the Question Booklet matches the OMR Answer-Sheet before starting the test; report any mismatch immediately to the invigilator.
+    </div>
+</div>
+
+<div class="bottom-bar">
+    <div class="bottom-bar-top">DO NOT OPEN THIS TEST BOOKLET UNTIL YOU ARE TOLD TO DO SO.</div>
+    <div class="bottom-bar-sub">ध्यान दें: अनुदेशों का हिन्दी रूपांतर इस पुस्तिका के प्रथम पृष्ठ पर छपा है।</div>
+</div>
+
+<div class="cover-footer-wrap">
+    <div class="cover-fb-logo">{f'<img src="{logo_bw_uri}" alt="{html.escape(ACADEMY_NAME)}" />' if logo_bw_uri else ""}</div>
+    <div class="cover-fb-bar">
+        <div class="cover-black-footer">
+            <b>Mob:</b> {html.escape(_FOOTER_MOBILES)} &nbsp;|&nbsp; <b>WhatsApp:</b> {html.escape(WHATSAPP_NUMBER)} &nbsp;|&nbsp;
+            <b>Email:</b> {html.escape(EMAIL_ADDRESS)}
+        </div>
+    </div>
+</div>
+<div style="text-align:center; margin-top:0.3mm; font-size:7.6pt; font-weight:700; color:#111111;">&copy; <a href="{html.escape(web_href)}" style="color:#111111; text-decoration:none;">{html.escape(WEBSITE_URL)}</a></div>
+</body>
+</html>"""
+
+
+def _build_rough_pages_html(right_title: str, count: int = 2) -> str:
+    pages = []
+    for idx in range(count):
+        pb = 'style="page-break-before: always;"' if idx > 0 else ""
+        pages.append(
+            f'<div {pb}><div style="text-align:center; font-size:11pt; font-weight:700; margin-top:2mm; letter-spacing:0.3pt;">रफ कार्य हेतु / SPACE FOR ROUGH WORK</div></div>'
+        )
+    return f"""<!DOCTYPE html>
+<html lang="hi">
+<head><meta charset="utf-8" /><style>{_common_page_css()}</style></head>
+<body>{_running_chrome_html(right_title)}{"".join(pages)}</body>
+</html>"""
+
+
+def _est_lines(body: str, options: dict[str, str], chars_per_line: int) -> float:
+    """Accurately estimates visual line height (including paired-option & match-list wraps) to equalize HI/EN heights."""
+    lines = 0.0
+    for ln in (body or "").strip().split("\n"):
+        s = ln.strip()
+        if not s:
+            continue
+        if s.startswith("|"):
+            cells = [c.strip() for c in s.strip("|").split("|")]
+            half_c = max(10, chars_per_line // 2)
+            lines += max(1.0, max((len(c) + half_c - 1) // half_c for c in cells))
+        else:
+            lines += max(1.0, (len(s) + chars_per_line - 1) // chars_per_line)
+    if options:
+        base_keys = ["a", "b", "c", "d"]
+        has_four = all(k in options for k in base_keys)
+        # Check paired options ("Left — Right")
+        pairs = []
+        if has_four:
+            for k in base_keys:
+                if "\n" not in options[k]:
+                    m = _PAIR_OPT_SPLIT_RE.split(options[k], maxsplit=1)
+                    if len(m) == 3 and m[0].strip() and m[2].strip():
+                        pairs.append((m[0].strip(), m[2].strip()))
+        if len(pairs) == 4:
+            half_c = max(9, int(chars_per_line * 0.42))
+            for lt, rt in pairs:
+                l_lns = max(1, (len(lt) + half_c - 1) // half_c)
+                r_lns = 1 if len(rt) <= 15 else max(1, (len(rt) + half_c - 1) // half_c)
+                lines += max(l_lns, r_lns)
+            if "e" in options:
+                lines += 1.0
+        elif has_four and all(
+            len(options[k]) <= 14 and "\n" not in options[k] for k in base_keys
+        ):
+            lines += 2.0 + (1.0 if "e" in options else 0.0)
+        else:
+            opt_c = max(10, chars_per_line - 4)
+            for v in options.values():
+                lines += max(1.0, (len(v) + opt_c - 1) // opt_c)
+    return max(1.0, lines)
+
+
+def _render_question_chunk_html(questions: list[QuestionItem], right_title: str) -> str:
+    rows_html = []
+    for q in questions:
+        # Base rule: Hindi is +1pt larger than English (13pt HI vs 12pt EN) + subtle line-height equalizer
+        hi_est = _est_lines(q.hi_body, q.hi_options, chars_per_line=26)
+        en_est = _est_lines(q.en_body, q.en_options, chars_per_line=29)
+        ratio = en_est / hi_est
+        if ratio > 1.22:
+            en_fs, en_lh = 11.4, 1.26
+            hi_fs, hi_lh = 13.0, 1.52
+        elif ratio > 1.08:
+            en_fs, en_lh = 11.7, 1.30
+            hi_fs, hi_lh = 13.0, 1.46
+        elif ratio < 0.85:
+            en_fs, en_lh = 12.0, 1.44
+            hi_fs, hi_lh = 12.8, 1.32
+        else:
+            en_fs, en_lh = 12.0, 1.34
+            hi_fs, hi_lh = 13.0, 1.42
+
+        # Decompose every question into 6-10+ atomic micro-rows (Stem, each Statement/Match row, each Option)
+        # so WeasyPrint can NEVER push a tall question to the next page and leave blank space!
+        en_body_blks = _format_question_body_blocks(q.en_body)
+        hi_body_blks = _format_question_body_blocks(q.hi_body)
+        max_b = max(len(en_body_blks), len(hi_body_blks))
+        paired_micro: list[tuple[str, str, str]] = []
+        for idx in range(max_b):
+            eb = en_body_blks[idx] if idx < len(en_body_blks) else ""
+            hb = hi_body_blks[idx] if idx < len(hi_body_blks) else ""
+            paired_micro.append((eb, hb, "body"))
+
+        both_grid = _is_short_grid_eligible(q.en_options) and _is_short_grid_eligible(q.hi_options)
+        en_opt_blks = _render_option_blocks(q.en_options, allow_grid=both_grid)
+        hi_opt_blks = _render_option_blocks(q.hi_options, allow_grid=both_grid)
+        max_o = max(len(en_opt_blks), len(hi_opt_blks))
+        for idx in range(max_o):
+            eo = en_opt_blks[idx] if idx < len(en_opt_blks) else ""
+            ho = hi_opt_blks[idx] if idx < len(hi_opt_blks) else ""
+            paired_micro.append((eo, ho, "opt_first" if idx == 0 else "opt"))
+
+        total_m = len(paired_micro)
+        for m_idx, (en_part, hi_part, kind) in enumerate(paired_micro):
+            is_first = m_idx == 0
+            is_last = m_idx == total_m - 1
+            extra_cls = " q-row-last" if is_last else ""
+            if kind == "opt_first":
+                extra_cls += " q-row-optfirst"
+            num_en = f'<div class="q-num-col">{q.q_no}.</div>' if is_first else ""
+            num_hi = f'<div class="q-num-col">{q.q_no}.</div>' if is_first else ""
+            rows_html.append(
+                f"""
+                <tr class="q-row{extra_cls}">
+                    <td class="col-en" style="font-size:{en_fs}pt; line-height:{en_lh};">
+                        <div class="q-wrap">{num_en}<div class="q-content-col">{en_part}</div></div>
+                    </td>
+                    <td class="col-hi" style="font-size:{hi_fs}pt; line-height:{hi_lh};">
+                        <div class="q-wrap">{num_hi}<div class="q-content-col">{hi_part}</div></div>
+                    </td>
+                </tr>
+                """
+            )
+
+    return f"""<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<style>
+{_common_page_css()}
+table.bilingual-grid {{
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    margin: 0;
+    padding: 0;
+    break-inside: auto;
+    page-break-inside: auto;
+}}
+tr.q-row {{
+    break-inside: auto;
+    page-break-inside: auto;
+}}
+td.col-en {{
+    width: 50%;
+    orphans: 1;
+    widows: 1;
+    vertical-align: top;
+    padding: 0 2.8mm 0.45mm 0;
+    border-right: 0.75pt solid #222222;
+    font-size: 12pt;
+    line-height: 1.34;
+    word-wrap: break-word;
+    text-align: left;
+    box-sizing: border-box;
+    break-inside: auto;
+}}
+td.col-hi {{
+    width: 50%;
+    orphans: 1;
+    widows: 1;
+    vertical-align: top;
+    padding: 0 0 0.45mm 2.8mm;
+    font-size: 13pt;
+    line-height: 1.42;
+    word-wrap: break-word;
+    text-align: left;
+    box-sizing: border-box;
+    break-inside: auto;
+}}
+tr.q-row-optfirst td.col-en,
+tr.q-row-optfirst td.col-hi {{
+    padding-top: 0.9mm;
+}}
+tr.q-row-last td.col-en,
+tr.q-row-last td.col-hi {{
+    padding-bottom: 2.8mm;
+}}
+.match-table-row {{
+    width: 100%;
+    font-size: 0.90em;
+    line-height: 1.3;
+    text-align: left;
+    break-inside: auto;
+}}
+.q-wrap {{
+    padding-left: 8.8mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.q-num-col {{
+    float: left;
+    margin-left: -8.8mm;
+    width: 8.2mm;
+    font-weight: 700;
+    text-align: left;
+    white-space: nowrap;
+}}
+.q-content-col {{
+    padding: 0;
+    break-inside: auto;
+}}
+.q-body {{
+    margin-bottom: 1.1mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.q-stem {{
+    margin: 0;
+}}
+.q-cont {{
+    margin-top: 0.7mm;
+}}
+.q-stmt {{
+    margin: 0.55mm 0 0.55mm 1mm;
+    padding-left: 4.5mm;
+    text-indent: -4.5mm;
+    break-inside: auto;
+}}
+.stmt-num {{
+    font-weight: 600;
+}}
+.q-ar {{
+    margin: 0.65mm 0;
+    break-inside: auto;
+}}
+.q-code-lbl {{
+    margin-top: 0.7mm;
+}}
+.match-table {{
+    width: 100%;
+    margin: 1.1mm 0 1.1mm 0;
+    font-size: 0.90em;
+    line-height: 1.3;
+    text-align: left;
+    break-inside: auto;
+}}
+.match-row {{
+    display: block;
+    width: 100%;
+    break-inside: auto;
+}}
+.match-cell {{
+    display: inline-block;
+    vertical-align: top;
+    width: 49%;
+    padding: 0.4mm 1mm 0.4mm 0;
+    box-sizing: border-box;
+    text-align: left;
+}}
+.match-hdr {{
+    font-weight: 700;
+    padding-bottom: 0.6mm;
+}}
+.q-opts {{
+    margin-top: 0.7mm;
+    text-align: left;
+    break-inside: auto;
+}}
+.opt-grid {{
+    width: 100%;
+    break-inside: auto;
+}}
+.opt-grid-row {{
+    display: block;
+    width: 100%;
+    break-inside: auto;
+}}
+.opt-grid-cell {{
+    display: inline-block;
+    vertical-align: top;
+    width: 49%;
+    padding: 0.35mm 1mm 0.35mm 0;
+    box-sizing: border-box;
+}}
+.opt-grid-full {{
+    width: 100%;
+    padding: 0.35mm 0;
+}}
+.opt-pair-table {{
+    width: 100%;
+    break-inside: auto;
+}}
+.pair-row {{
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+    padding: 0.35mm 0;
+    break-inside: auto;
+}}
+.pair-lbl {{
+    width: 6.8mm;
+    flex-shrink: 0;
+    font-weight: 700;
+    white-space: nowrap;
+    padding-right: 1mm;
+    box-sizing: border-box;
+}}
+.pair-left {{
+    flex-shrink: 0;
+    padding-right: 1.5mm;
+    box-sizing: border-box;
+}}
+.pair-dash {{
+    width: 10mm;
+    flex-shrink: 0;
+    text-align: center;
+    padding: 0 1.5mm;
+    white-space: nowrap;
+    box-sizing: border-box;
+}}
+.pair-right {{
+    flex: 1;
+    padding-left: 1.5mm;
+    box-sizing: border-box;
+}}
+.pair-nowrap {{
+    white-space: nowrap;
+}}
+.pair-e {{
+    flex: 1;
+}}
+.opt-row {{
+    margin-bottom: 0.55mm;
+    padding-left: 6.8mm;
+    text-indent: -6.8mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.opt-lbl {{
+    font-weight: 700;
+    margin-right: 0.6mm;
+}}
+</style>
+</head>
+<body>
+{_running_chrome_html(right_title)}
+<table class="bilingual-grid">
+    <tbody>
+        {"".join(rows_html)}
+    </tbody>
+</table>
+</body>
+</html>"""
+
+
+def build_test_question_paper_pdf(
+    questions: list[QuestionItem], meta: dict, out_path: Path
+) -> Path:
+    right_title = meta.get("series_title", "UP-PCS Prelims Test Series–2026")
+    has_five_opts = any(
+        "e" in q.hi_options or "e" in q.en_options for q in questions
+    )
+    part_files: list[Path] = []
+
+    p_front = TMP_DIR / f"{out_path.stem}_front.pdf"
+    HTML(
+        string=_build_hindi_cover_html(meta, len(questions), has_five_opts=has_five_opts)
+    ).write_pdf(str(p_front))
+    part_files.append(p_front)
+
+    for idx in range(0, len(questions), CHUNK_SIZE_QUESTIONS):
+        chunk = questions[idx : idx + CHUNK_SIZE_QUESTIONS]
+        p_chunk = TMP_DIR / f"{out_path.stem}_chunk_{idx}.pdf"
+        HTML(string=_render_question_chunk_html(chunk, right_title)).write_pdf(
+            str(p_chunk)
+        )
+        part_files.append(p_chunk)
+
+    p_rough = TMP_DIR / f"{out_path.stem}_rough.pdf"
+    HTML(string=_build_rough_pages_html(right_title, count=2)).write_pdf(str(p_rough))
+    part_files.append(p_rough)
+
+    p_back = TMP_DIR / f"{out_path.stem}_back.pdf"
+    HTML(
+        string=_build_english_back_cover_html(
+            meta, len(questions), has_five_opts=has_five_opts
+        )
+    ).write_pdf(str(p_back))
+    part_files.append(p_back)
+
+    _merge_pdfs(
+        part_files, out_path, stamp_numbers=True, skip_first=1, skip_last=1, start_num=2
+    )
+    for pf in part_files:
+        pf.unlink(missing_ok=True)
+    return out_path
+
+
+# ==============================================================================
+# 2. TEST SERIES: SINGLE-COLUMN SOLUTION PDF (Hindi OR English)
+# ==============================================================================
+_SUBHEAD_PATTERNS = [
+    (
+        re.compile(
+            r"^(?:Option-by-Option Analysis|विकल्प-दर-विकल्प विश्लेषण)\s*[:\-–—]?\s*$",
+            re.IGNORECASE,
+        ),
+        "opt_analysis",
+    ),
+    (
+        re.compile(
+            r"^(?:Key Additional Facts(?:\s*\(Value-Add\))?|महत्वपूर्ण अतिरिक्त तथ्य(?:\s*\(Value-Add\))?)\s*[:\-–—]?\s*$",
+            re.IGNORECASE,
+        ),
+        "value_add",
+    ),
+    (
+        re.compile(
+            r"^(?:Authentic Sources(?:\s*\(References\))?|प्रामाणिक स्रोत(?:\s*\(References\))?)\s*[:\-–—]?\s*$",
+            re.IGNORECASE,
+        ),
+        "references",
+    ),
+]
+
+
+_STMT_SPLIT_RE = re.compile(
+    r"(?<=\S)\s+(?=(?:कथन\s*\d+[^:।]{0,28}:|अभिकथन\s*\(A\)[^:।]{0,18}:|कारण\s*\(R\)[^:।]{0,18}:|Statement\s*\d+[^:.]{0,28}:|Assertion\s*\(A\)[^:.]{0,18}:|Reason\s*\(R\)[^:.]{0,18}:))",
+    flags=re.IGNORECASE,
+)
+_LEAD_BOLD_RE = re.compile(
+    r"^((?:कथन\s*\d+[^:।]{0,28}:|अभिकथन\s*\(A\)[^:।]{0,18}:|कारण\s*\(R\)[^:।]{0,18}:|Statement\s*\d+[^:.]{0,28}:|Assertion\s*\(A\)[^:.]{0,18}:|Reason\s*\(R\)[^:.]{0,18}:))\s*(.*)$",
+    flags=re.IGNORECASE,
+)
+_OPT_VERDICT_PREFIX_RE = re.compile(
+    r"^(?:\([A-Ea-e]\)\s*)?(?:"
+    r"(?:सही\s+सुमेलित\s+है|बेमेल\s+युग्म\s+है(?:\s*\([^)]*\))?|सही\s+है|गलत\s+है|असत्य\s+है|सत्य\s+है)"
+    r"|(?:Correctly\s+matched(?:\s+pair)?(?:\s*\([^)]*\))?|Incorrectly\s+matched(?:\s+pair)?(?:\s*\([^)]*\))?|Correct|Incorrect)"
+    r")\s*[;:,—–-]+\s*",
+    flags=re.IGNORECASE,
+)
+_TAUTOLOGY_OPT_RE = re.compile(
+    r"^(?:(?:क्योंकि\s+)?(?:कथन|दोनों\s+कथन|तीनों\s+कथन|केवल\s+कथन|अभिकथन|कारण|\([AR]\))|(?:because\s+)?(?:statement|both\s+statement|all\s+statement|only\s+statement|assertion|reason|\([AR]\)))",
+    flags=re.IGNORECASE,
+)
+
+
+def _format_exp_para(text: str) -> str:
+    """Bolds structured lead-in labels like 'कथन 1 सही है:' or 'Statement 1 is correct:'."""
+    m = _LEAD_BOLD_RE.match(text.strip())
+    if m:
+        return f"<b>{html.escape(m.group(1))}</b> {html.escape(m.group(2))}"
+    return html.escape(text.strip())
+
+
+def _format_explanation_html(exp_text: str, is_hi: bool) -> str:
+    """
+    Renders book-quality structured explanation inside the rounded explanation box:
+      - Breaks distinct important points (Statement 1/2/3, Assertion/Reason, paragraphs) onto clean new lines with bold lead-ins
+      - Extracts substantive factual insights from option analysis as crisp bullet points (stripping robotic (A)/(B) and tautological filler)
+      - Renders Key Additional Facts as clean bullets and Authentic Sources cleanly below
+    """
+    if not exp_text or not exp_text.strip():
+        return ""
+
+    lines = [ln.strip() for ln in exp_text.strip().split("\n")]
+    main_paras: list[str] = []
+    opt_facts: list[str] = []
+    value_items: list[str] = []
+    ref_lines: list[str] = []
+    cur_kind = "main"
+
+    for ln in lines:
+        if not ln:
+            continue
+        matched_kind = None
+        for pat, kind in _SUBHEAD_PATTERNS:
+            if pat.match(ln):
+                matched_kind = kind
+                break
+        if matched_kind:
+            cur_kind = matched_kind
+            continue
+
+        if cur_kind == "main":
+            # Split inline multi-statement explanations onto clean separate lines
+            sub_chunks = _STMT_SPLIT_RE.split(ln)
+            for sc in sub_chunks:
+                sc = sc.strip()
+                if sc:
+                    main_paras.append(sc)
+        elif cur_kind == "opt_analysis":
+            # Strip (A)-(E) and robotic 'गलत है;' / 'Incorrect;' prefixes; keep only substantive facts
+            no_lbl = re.sub(r"^\([A-Ea-e]\)\s*", "", ln).strip()
+            cleaned = _OPT_VERDICT_PREFIX_RE.sub("", no_lbl).strip()
+            if not cleaned or _TAUTOLOGY_OPT_RE.match(cleaned):
+                continue
+            cleaned = re.sub(r"^(?:क्योंकि|because)\s+", "", cleaned, flags=re.IGNORECASE).strip()
+            if not cleaned or len(cleaned) < 20:
+                continue
+            # Skip short purely meta summaries like "both statements are authentic"
+            if re.search(r"(?:दोनों कथन|तीनों कथन|both statements|all statements).{0,25}(?:सही|सत्य|प्रामाणिक|सत्यापित|correct|true|accurate|authentic|verified)", cleaned, re.IGNORECASE) and len(cleaned) < 95:
+                continue
+            # Capitalize first letter for English if needed
+            if not is_hi and cleaned and cleaned[0].islower():
+                cleaned = cleaned[0].upper() + cleaned[1:]
+            opt_facts.append(cleaned)
+        elif cur_kind == "value_add":
+            cleaned_v = re.sub(r"^[-*•]\s*", "", ln).strip()
+            if cleaned_v:
+                value_items.append(cleaned_v)
+        elif cur_kind == "references":
+            ref_lines.append(ln)
+
+    exp_word = "व्याख्या:" if is_hi else "Explanation:"
+    val_heading = "महत्वपूर्ण अतिरिक्त तथ्य:" if is_hi else "Key Additional Facts:"
+    ref_heading = "प्रामाणिक स्रोत:" if is_hi else "Authentic Sources:"
+
+    parts: list[str] = []
+    if main_paras:
+        first_p = _format_exp_para(main_paras[0])
+        parts.append(
+            f'<div class="sol-exp-main"><span class="sol-lbl">{exp_word}</span> {first_p}</div>'
+        )
+        for extra_p in main_paras[1:]:
+            parts.append(f'<div class="sol-exp-para">{_format_exp_para(extra_p)}</div>')
+    if opt_facts:
+        lis = "".join(f"<li>{html.escape(f)}</li>" for f in opt_facts)
+        parts.append(f'<ul class="sol-fact-list">{lis}</ul>')
+    if value_items:
+        lis = "".join(f"<li>{html.escape(item)}</li>" for item in value_items)
+        parts.append(
+            f'<div class="sol-val-title">{val_heading}</div>'
+            f'<ul class="sol-value-list">{lis}</ul>'
+        )
+    if ref_lines:
+        refs = "<br/>".join(html.escape(r) for r in ref_lines)
+        parts.append(
+            f'<div class="sol-refs"><b>{ref_heading}</b><br/>{refs}</div>'
+        )
+
+    return "".join(parts)
+
+
+def _render_solution_chunk_html(
+    questions: list[QuestionItem],
+    lang: str,
+    meta: dict,
+    include_header_key: bool,
+    all_questions: list[QuestionItem],
+) -> str:
+    is_hi = lang == "hi"
+    sol_fs = 13.0 if is_hi else 12.0
+    title = meta.get("series_title", "UP-PCS Prelims Test Series–2026")
+    raw_subject = meta.get("subject", "सामान्य अध्ययन–I")
+    subject = html.escape(raw_subject if is_hi else _to_english_meta_value(raw_subject))
+    code = html.escape(meta.get("code", "ECA-TS-01"))
+    sub_heading = (
+        "उत्तर कुंजी एवं विस्तृत व्याख्या (हिन्दी)"
+        if is_hi
+        else "Answer Key & Detailed Explanations (English)"
+    )
+    code_lbl = "कोड" if is_hi else "Code"
+    sub_lbl = "विषय" if is_hi else "Subject"
+
+    header_block = ""
+    if include_header_key:
+        key_cells = []
+        for q in all_questions:
+            ans = html.escape(q.answer.upper() if q.answer else "-")
+            key_cells.append(f"<td><b>{q.q_no}.</b> ({ans})</td>")
+        key_rows = []
+        for r_idx in range(0, len(key_cells), 10):
+            row_slice = key_cells[r_idx : r_idx + 10]
+            while len(row_slice) < 10:
+                row_slice.append("<td></td>")
+            key_rows.append("<tr>" + "".join(row_slice) + "</tr>")
+
+        key_title = "उत्तर कुंजी (Answer Key)" if is_hi else "Answer Key"
+        header_block = f"""
+        <div class="sol-banner">
+            <div class="sol-title">{html.escape(title)}</div>
+            <div class="sol-meta">{code_lbl}: {code} &nbsp;|&nbsp; {sub_lbl}: {subject} &nbsp;|&nbsp; {sub_heading}</div>
+        </div>
+        <div class="key-heading">{key_title}</div>
+        <table class="key-table">
+            <tbody>{"".join(key_rows)}</tbody>
+        </table>
+        """
+
+    sol_items = []
+    for q in questions:
+        q_text = q.hi_body if is_hi else q.en_body
+        q_opts = q.hi_options if is_hi else q.en_options
+        exp_text = q.exp_hi if is_hi else q.exp_en
+        ans_lbl = q.answer.upper() if q.answer else "-"
+        ans_word = "सही विकल्प" if is_hi else "Correct Option"
+        opts_html = _render_options_html(q_opts)
+        exp_html = _format_explanation_html(exp_text, is_hi=is_hi)
+        sol_items.append(
+            f"""
+            <div class="sol-item">
+                <div class="sol-q-wrap">
+                    <div class="sol-qnum-col">{q.q_no}.</div>
+                    <div class="sol-qbody-col">
+                        <div class="sol-q-body">{_format_question_body(q_text)}</div>
+                        <div class="sol-q-opts">{opts_html}</div>
+                    </div>
+                </div>
+                <div class="sol-exp-box">
+                    <div class="sol-ans"><b>{ans_word}: ({ans_lbl})</b></div>
+                    {exp_html}
+                </div>
+            </div>
+            """
+        )
+
+    return f"""<!DOCTYPE html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8" />
+<style>
+{_common_page_css()}
+.sol-banner {{
+    border: 1.1pt solid #111111;
+    padding: 2.2mm 4mm;
+    text-align: center;
+    margin-bottom: 3mm;
+}}
+.sol-title {{
+    font-size: 13pt;
+    font-weight: 700;
+}}
+.sol-meta {{
+    font-size: 9pt;
+    margin-top: 0.8mm;
+}}
+.key-heading {{
+    font-size: 10.5pt;
+    font-weight: 700;
+    margin-bottom: 1.5mm;
+    border-bottom: 0.8pt solid #111111;
+    padding-bottom: 0.8mm;
+    break-after: avoid;
+}}
+table.key-table {{
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 4mm;
+    font-size: 8.2pt;
+}}
+table.key-table td {{
+    border: 0.5pt solid #444444;
+    padding: 0.9mm 1mm;
+    text-align: center;
+}}
+.match-table {{
+    width: 100%;
+    margin: 1mm 0;
+    font-size: {sol_fs - 0.8}pt;
+    break-inside: auto;
+}}
+.match-row {{
+    display: block;
+    width: 100%;
+    break-inside: auto;
+}}
+.match-cell {{
+    display: inline-block;
+    vertical-align: top;
+    width: 49%;
+    padding: 0.4mm 2mm 0.4mm 0;
+    box-sizing: border-box;
+    text-align: left;
+}}
+.match-hdr {{
+    font-weight: 700;
+    padding-bottom: 0.6mm;
+}}
+.sol-item {{
+    margin-bottom: 3.2mm;
+    padding-bottom: 0.5mm;
+    font-size: {sol_fs}pt;
+    line-height: 1.42;
+    break-inside: auto;
+    page-break-inside: auto;
+}}
+.sol-q-opts {{
+    margin-top: 1mm;
+    font-weight: 400;
+    break-inside: auto;
+}}
+.opt-grid {{
+    width: 100%;
+    break-inside: auto;
+}}
+.opt-grid-row {{
+    display: block;
+    width: 100%;
+    break-inside: auto;
+}}
+.opt-grid-cell {{
+    display: inline-block;
+    vertical-align: top;
+    width: 49%;
+    padding: 0.35mm 1.5mm 0.35mm 0;
+    box-sizing: border-box;
+}}
+.opt-grid-full {{
+    width: 100%;
+    padding: 0.35mm 0;
+}}
+.opt-pair-table {{
+    width: 100%;
+    break-inside: auto;
+}}
+.pair-row {{
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+    padding: 0.35mm 0;
+    break-inside: auto;
+}}
+.pair-lbl {{
+    width: 6.8mm;
+    flex-shrink: 0;
+    font-weight: 700;
+    white-space: nowrap;
+    padding-right: 1mm;
+    box-sizing: border-box;
+}}
+.pair-left {{
+    flex-shrink: 0;
+    padding-right: 1.5mm;
+    box-sizing: border-box;
+}}
+.pair-dash {{
+    width: 10mm;
+    flex-shrink: 0;
+    text-align: center;
+    padding: 0 1.5mm;
+    white-space: nowrap;
+    box-sizing: border-box;
+}}
+.pair-right {{
+    flex: 1;
+    padding-left: 1.5mm;
+    box-sizing: border-box;
+}}
+.pair-nowrap {{
+    white-space: nowrap;
+}}
+.pair-e {{
+    flex: 1;
+}}
+.opt-row {{
+    margin-bottom: 0.55mm;
+    padding-left: 6.8mm;
+    text-indent: -6.8mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.opt-lbl {{
+    font-weight: 700;
+    margin-right: 0.6mm;
+}}
+.sol-exp-box {{
+    border: 0.9pt solid #222222;
+    border-radius: 3mm;
+    padding: 2.4mm 3.4mm;
+    margin-top: 1.8mm;
+    background: #ffffff;
+    break-inside: auto;
+}}
+.sol-val-title {{
+    font-weight: 700;
+    font-size: {sol_fs - 0.5}pt;
+    margin: 1.5mm 0 0.6mm 0;
+    break-after: avoid;
+}}
+.sol-q-wrap {{
+    position: relative;
+    padding-left: 9mm;
+    margin-bottom: 1mm;
+    break-inside: auto;
+}}
+.sol-qnum-col {{
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 8.5mm;
+    font-weight: 700;
+    text-align: left;
+    white-space: nowrap;
+}}
+.sol-qbody-col {{
+    font-weight: 600;
+    padding: 0;
+    text-align: left;
+    break-inside: auto;
+}}
+.q-stem {{
+    margin: 0;
+}}
+.q-cont {{
+    margin-top: 0.6mm;
+}}
+.q-stmt {{
+    font-weight: 400;
+    margin: 0.45mm 0 0.45mm 1.2mm;
+    padding-left: 4.5mm;
+    text-indent: -4.5mm;
+}}
+.q-ar {{
+    font-weight: 400;
+    margin: 0.5mm 0;
+}}
+.q-code-lbl {{
+    margin-top: 0.5mm;
+}}
+.sol-ans {{
+    margin-bottom: 1mm;
+    font-size: {sol_fs}pt;
+    color: #111111;
+    break-after: avoid;
+}}
+.sol-lbl {{
+    font-weight: 700;
+}}
+.sol-exp-main {{
+    text-align: left;
+    margin-bottom: 1.2mm;
+    orphans: 1;
+    widows: 1;
+    break-inside: auto;
+}}
+.sol-exp-para {{
+    text-align: left;
+    margin-bottom: 1.2mm;
+    orphans: 1;
+    widows: 1;
+    break-inside: auto;
+}}
+.sol-fact-list {{
+    margin: 0.6mm 0 1.4mm 0;
+    padding-left: 5mm;
+    line-height: 1.38;
+    break-inside: auto;
+}}
+.sol-fact-list li {{
+    margin-bottom: 0.6mm;
+}}
+.sol-subhead {{
+    font-weight: 700;
+    font-size: 11.5pt;
+    margin: 1.2mm 0 0.6mm 0;
+    break-after: avoid;
+}}
+.sol-opt-wrap {{
+    margin-bottom: 1.4mm;
+    padding-left: 1.5mm;
+    break-inside: auto;
+}}
+.sol-opt-line {{
+    margin-bottom: 0.5mm;
+    padding-left: 6.5mm;
+    text-indent: -6.5mm;
+    text-align: left;
+    font-size: 11.5pt;
+    line-height: 1.38;
+    break-inside: auto;
+}}
+.sol-value-box {{
+    background: #f5f5f5;
+    border-left: 2pt solid #222222;
+    padding: 1.3mm 2.5mm;
+    margin: 1.4mm 0;
+    break-inside: auto;
+}}
+.sol-box-title {{
+    font-weight: 700;
+    font-size: 11pt;
+    margin-bottom: 0.5mm;
+    break-after: avoid;
+}}
+.sol-value-list {{
+    margin: 0;
+    padding-left: 5mm;
+    font-size: {sol_fs - 1.0}pt;
+    line-height: 1.36;
+    break-inside: auto;
+}}
+.sol-value-list li {{
+    margin-bottom: 0.4mm;
+}}
+.sol-refs {{
+    font-size: {sol_fs - 2.0}pt;
+    color: #333333;
+    margin-top: 1mm;
+    line-height: 1.34;
+    break-inside: auto;
+}}
+</style>
+</head>
+<body>
+{_running_chrome_html(title)}
+{header_block}
+{"".join(sol_items)}
+</body>
+</html>"""
+
+
+def build_test_solution_pdf(
+    questions: list[QuestionItem], lang: str, meta: dict, out_path: Path
+) -> Path:
+    part_files: list[Path] = []
+    for idx in range(0, len(questions), CHUNK_SIZE_QUESTIONS):
+        chunk = questions[idx : idx + CHUNK_SIZE_QUESTIONS]
+        p_chunk = TMP_DIR / f"{out_path.stem}_{lang}_chunk_{idx}.pdf"
+        html_str = _render_solution_chunk_html(
+            questions=chunk,
+            lang=lang,
+            meta=meta,
+            include_header_key=(idx == 0),
+            all_questions=questions,
+        )
+        HTML(string=html_str).write_pdf(str(p_chunk))
+        part_files.append(p_chunk)
+
+    _merge_pdfs(part_files, out_path, stamp_numbers=True, start_num=1)
+    for pf in part_files:
+        pf.unlink(missing_ok=True)
+    return out_path
+
+
+# ==============================================================================
+# 3. NOTES PDF (Book Style: No Cover, Branding + Note + Exact Index + Chapters)
+# ==============================================================================
+def _render_notes_front_matter_html(
+    subject_title: str,
+    note_text: str,
+    index_entries: list[tuple[int, str, int]],
+    lang: str,
+) -> str:
+    uris = _get_asset_uris()
+    logo_uri = uris["logo"]
+    logo_img = (
+        f'<img src="{logo_uri}" style="height:16mm; width:auto; border:0.6pt solid #111;" />'
+        if logo_uri
+        else ""
+    )
+    tg_short = TELEGRAM_URL.replace("https://", "").replace("http://", "")
+
+    is_hi = lang == "hi"
+    pub_note_heading = "प्रकाशकीय एवं अध्ययन नोट" if is_hi else "Editorial & Study Note"
+    index_heading = "विषय-सूची (INDEX)" if is_hi else "TABLE OF CONTENTS (INDEX)"
+    col_sr = "क्र." if is_hi else "Sr."
+    col_ch = "अध्याय / विषय" if is_hi else "Chapter / Topic"
+    col_pg = "पृष्ठ सं." if is_hi else "Page No."
+
+    idx_rows = []
+    for sr, ch_title, pg_no in index_entries:
+        idx_rows.append(
+            f"""
+            <tr>
+                <td style="width:10%; text-align:center;">{sr}</td>
+                <td style="width:76%;">{html.escape(ch_title)}</td>
+                <td style="width:14%; text-align:center; font-weight:700;">{pg_no}</td>
+            </tr>
+            """
+        )
+
+    return f"""<!DOCTYPE html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8" />
+<style>
+{_common_page_css()}
+.brand-card {{
+    border: 1pt solid #111111;
+    padding: 5mm;
+    text-align: center;
+    margin-bottom: 5mm;
+}}
+.book-subject {{
+    font-size: 16pt;
+    font-weight: 700;
+    margin: 3mm 0 1.5mm 0;
+}}
+.contact-strip {{
+    font-size: 8.8pt;
+    line-height: 1.5;
+    border-top: 0.6pt solid #555555;
+    padding-top: 2.5mm;
+    margin-top: 2.5mm;
+}}
+.note-box {{
+    border: 0.8pt solid #222222;
+    padding: 4mm 5mm;
+    font-size: 11pt;
+    line-height: 1.54;
+    text-align: justify;
+}}
+.note-title {{
+    font-size: 12pt;
+    font-weight: 700;
+    margin-bottom: 2mm;
+    border-bottom: 0.7pt solid #222222;
+    padding-bottom: 1mm;
+}}
+.index-page {{
+    page-break-before: always;
+}}
+.index-title {{
+    font-size: 14pt;
+    font-weight: 700;
+    text-align: center;
+    border-bottom: 1.2pt solid #111111;
+    padding-bottom: 2mm;
+    margin-bottom: 4mm;
+}}
+table.index-table {{
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11pt;
+}}
+table.index-table th {{
+    background: #111111;
+    color: #ffffff;
+    padding: 2mm 2.5mm;
+    text-align: left;
+    border: 0.6pt solid #111111;
+}}
+table.index-table td {{
+    padding: 2mm 2.5mm;
+    border: 0.6pt solid #555555;
+    line-height: 1.4;
+}}
+</style>
+</head>
+<body>
+{_running_chrome_html(subject_title)}
+<div class="brand-card">
+    <div>{logo_img}</div>
+    <div class="book-subject">{html.escape(subject_title)}</div>
+    <div style="font-size:9.5pt; font-weight:700;">{html.escape(ACADEMY_NAME)}</div>
+    <div class="contact-strip">
+        <div><b>Mobile:</b> {html.escape(MOBILE_NUMBERS)} &nbsp;|&nbsp; <b>WhatsApp:</b> {html.escape(WHATSAPP_NUMBER)}</div>
+        <div><b>Website:</b> {html.escape(WEBSITE_URL)} &nbsp;|&nbsp; <b>Telegram:</b> {html.escape(tg_short)}</div>
+    </div>
+</div>
+
+{(f'<div class="note-box"><div class="note-title">{pub_note_heading}</div><div>{_fmt_multiline(note_text)}</div></div>') if note_text.strip() else ""}
+
+<div class="index-page">
+    <div class="index-title">{index_heading}</div>
+    <table class="index-table">
+        <thead>
+            <tr>
+                <th style="text-align:center;">{col_sr}</th>
+                <th>{col_ch}</th>
+                <th style="text-align:center;">{col_pg}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {"".join(idx_rows)}
+        </tbody>
+    </table>
+</div>
+</body>
+</html>"""
+
+
+def _render_chapter_html(chapter: NotesChapter, subject_title: str, lang: str) -> str:
+    notes_fs = 13.0 if lang == "hi" else 12.0
+    blocks_html = [f'<h1 class="chap-title">{html.escape(chapter.title)}</h1>']
+    for blk in chapter.blocks:
+        btype = blk["type"]
+        if btype == "h2":
+            blocks_html.append(f'<h2 class="sec-h2">{html.escape(blk["text"])}</h2>')
+        elif btype == "h3":
+            blocks_html.append(f'<h3 class="sec-h3">{html.escape(blk["text"])}</h3>')
+        elif btype == "p":
+            blocks_html.append(f'<p class="book-p">{html.escape(blk["text"])}</p>')
+        elif btype == "ul":
+            lis = "".join(f"<li>{html.escape(it)}</li>" for it in blk["items"])
+            blocks_html.append(f'<ul class="book-list">{lis}</ul>')
+        elif btype == "ol":
+            lis = "".join(f"<li>{html.escape(it)}</li>" for it in blk["items"])
+            blocks_html.append(f'<ol class="book-list">{lis}</ol>')
+        elif btype == "table":
+            rows = blk["rows"]
+            if not rows:
+                continue
+            ths = "".join(f"<th>{html.escape(c)}</th>" for c in rows[0])
+            trs = []
+            for r in rows[1:]:
+                tds = "".join(f"<td>{html.escape(c)}</td>" for c in r)
+                trs.append(f"<tr>{tds}</tr>")
+            blocks_html.append(
+                f'<table class="book-table"><thead><tr>{ths}</tr></thead><tbody>{"".join(trs)}</tbody></table>'
+            )
+
+    return f"""<!DOCTYPE html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8" />
+<style>
+{_common_page_css()}
+.chap-title {{
+    font-size: 14.5pt;
+    font-weight: 700;
+    text-align: center;
+    border-top: 1.2pt solid #111111;
+    border-bottom: 1.2pt solid #111111;
+    padding: 2mm 3mm;
+    margin: 0 0 3.5mm 0;
+    break-after: avoid;
+}}
+.sec-h2 {{
+    font-size: 13pt;
+    font-weight: 700;
+    border-bottom: 0.7pt solid #444444;
+    padding-bottom: 0.8mm;
+    margin: 3mm 0 1.6mm 0;
+    break-after: avoid;
+}}
+.sec-h3 {{
+    font-size: 12.2pt;
+    font-weight: 700;
+    margin: 2.2mm 0 1mm 0;
+    break-after: avoid;
+}}
+.book-p {{
+    font-size: {notes_fs}pt;
+    line-height: 1.48;
+    text-align: left;
+    margin: 0 0 2mm 0;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.book-list {{
+    font-size: {notes_fs}pt;
+    line-height: 1.46;
+    margin: 0 0 2mm 0;
+    padding-left: 5.5mm;
+    break-inside: auto;
+}}
+.book-list li {{
+    margin-bottom: 0.8mm;
+    break-inside: auto;
+}}
+table.book-table {{
+    width: 100%;
+    border-collapse: collapse;
+    margin: 2mm 0 3mm 0;
+    font-size: 10.5pt;
+    break-inside: auto;
+}}
+table.book-table th {{
+    background: #eeeeee;
+    font-weight: 700;
+    border: 0.6pt solid #333333;
+    padding: 1.4mm 1.8mm;
+    text-align: left;
+}}
+table.book-table td {{
+    border: 0.6pt solid #555555;
+    padding: 1.3mm 1.8mm;
+    vertical-align: top;
+}}
+table.book-table tr {{
+    break-inside: avoid;
+}}
+</style>
+</head>
+<body>
+{_running_chrome_html(subject_title)}
+{"".join(blocks_html)}
+</body>
+</html>"""
+
+
+def build_notes_pdf(
+    chapters: list[NotesChapter],
+    subject_title: str,
+    note_text: str,
+    lang: str,
+    out_path: Path,
+) -> Path:
+    dummy_index = [(i + 1, ch.title, 0) for i, ch in enumerate(chapters)]
+    p_front_dummy = TMP_DIR / f"{out_path.stem}_front_dummy.pdf"
+    HTML(
+        string=_render_notes_front_matter_html(
+            subject_title, note_text, dummy_index, lang
+        )
+    ).write_pdf(str(p_front_dummy))
+    front_pages = len(PdfReader(str(p_front_dummy)).pages)
+    p_front_dummy.unlink(missing_ok=True)
+
+    current_page = front_pages + 1
+    index_entries: list[tuple[int, str, int]] = []
+    chapter_pdfs: list[Path] = []
+
+    for idx, ch in enumerate(chapters, start=1):
+        index_entries.append((idx, ch.title, current_page))
+        p_ch = TMP_DIR / f"{out_path.stem}_ch_{idx}.pdf"
+        HTML(string=_render_chapter_html(ch, subject_title, lang)).write_pdf(str(p_ch))
+        chapter_pdfs.append(p_ch)
+        current_page += len(PdfReader(str(p_ch)).pages)
+
+    p_front_final = TMP_DIR / f"{out_path.stem}_front_final.pdf"
+    HTML(
+        string=_render_notes_front_matter_html(
+            subject_title, note_text, index_entries, lang
+        )
+    ).write_pdf(str(p_front_final))
+
+    all_parts = [p_front_final] + chapter_pdfs
+    _merge_pdfs(all_parts, out_path, stamp_numbers=True, start_num=1)
+    for pf in all_parts:
+        pf.unlink(missing_ok=True)
+    return out_path

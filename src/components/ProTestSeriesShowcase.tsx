@@ -328,7 +328,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                             onClick={() => downloadTestPdf(activeProgram.id, t.id, "qEn", unlockState.utr)}
                             className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[11px] font-extrabold px-3 py-2 rounded-xl"
                           >
-                            <Download className="w-3.5 h-3.5" /> Q-PDF (EN)
+                            <Download className="w-3.5 h-3.5" /> {!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Question Paper PDF" : "Q-PDF (EN)"}
                           </button>
                         )}
                         {(t.hasQuestionPdfHi || t.questionPdfHiUrl) && (

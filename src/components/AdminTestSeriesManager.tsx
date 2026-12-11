@@ -61,7 +61,7 @@ function emptyTest(nextNum: number): ScheduledSeriesTest {
     scheduledAtIso: new Date().toISOString(),
     isDemoFree: nextNum === 1,
     manualOverride: "auto",
-    storageMode: "private",
+    storageMode: "github",
     durationMinutes: 120,
     totalQuestions: 100,
     linkedSmartQuizSlug: "",
@@ -91,6 +91,92 @@ export default function AdminTestSeriesManager() {
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [uploadingKey, setUploadingKey] = useState("");
+  const [txtFilesMap, setTxtFilesMap] = useState<Record<string, { en?: File; hi?: File }>>({});
+  const [buildingTestId, setBuildingTestId] = useState("");
+
+  const handleBuildDittoFromTxt = async (t: ScheduledSeriesTest) => {
+    const pair = txtFilesMap[t.id] || {};
+    if (!pair.en && !pair.hi) {
+      setStatusMsg("Please select both English .txt and Hindi .txt files first.");
+      return;
+    }
+    const token = getAdminAccessToken();
+    if (!token) {
+      setStatusMsg("Admin session expired. Please sign in again.");
+      return;
+    }
+    setBuildingTestId(t.id);
+    setStatusMsg("Saving test & queuing 100% Ditto PDF + Live CBT build on GitHub Actions (Zero AI)...");
+    try {
+      // Ensure program & test are saved in DB first so worker can attach URLs cleanly
+      const saveRes = await fetch("/api/test-series-programs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: "save_program",
+          program: {
+            ...editing,
+            highlights: highlightsText.split("\n").map((x) => x.trim()).filter(Boolean),
+          },
+        }),
+      });
+      const saveData = await saveRes.json();
+      if (!saveRes.ok || !saveData?.program) {
+        setStatusMsg(`Save before build failed: ${saveData?.error || saveRes.status}`);
+        return;
+      }
+      const savedProg: TestSeriesProgram = saveData.program;
+      setEditing(savedProg);
+
+      const englishTxt = pair.en ? await pair.en.text() : "";
+      const hindiTxt = pair.hi ? await pair.hi.text() : "";
+      const hrs = Math.max(1, Math.round(((t.durationMinutes || 120) / 60) * 10) / 10);
+      const timeLabel = hrs === 1 ? "1 Hour" : `${hrs} Hours`;
+
+      const res = await fetch("/api/test-series-txt-build", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: "queue_build",
+          programId: savedProg.id,
+          testId: t.id,
+          isDemoFree: t.isDemoFree,
+          englishTxt,
+          hindiTxt,
+          meta: {
+            code: (t.testCode || `ECA-T${String(t.testNumber).padStart(2, "0")}`).trim(),
+            series_title: (savedProg.titleEn || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
+            subject: (t.titleEn || "General Studies").trim(),
+            titleEn: t.titleEn,
+            titleHi: t.titleHi || t.titleEn,
+            series: (t.bookletSeries || "A").trim(),
+            time: timeLabel,
+            marks: String(t.maxMarks || t.totalQuestions || 150),
+            durationMinutes: t.durationMinutes || 120,
+            negativeMarks: t.negativeMarks !== undefined ? t.negativeMarks : 0.33,
+            priceInr: savedProg.priceInr || 0,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatusMsg(`Ditto PDF build queue failed: ${data?.error || res.status}`);
+        return;
+      }
+      updateTest(t.id, {
+        storageMode: "github",
+        pdfBuildStatus: "queued",
+        pdfBuildJobId: data.jobId,
+        pdfBuildMessage: data.message || "Building 3 Ditto PDFs + Live CBT on GitHub Actions...",
+      });
+      setStatusMsg(data.message || "Queued! Refresh in ~60-90 seconds to see all 3 Ditto PDFs + Live CBT ready.");
+      await loadAll();
+    } catch (e: any) {
+      setStatusMsg(`Build trigger error: ${e?.message || "network error"}`);
+    } finally {
+      setBuildingTestId("");
+    }
+  };
 
   const loadAll = async () => {
     const token = getAdminAccessToken();
@@ -564,7 +650,7 @@ export default function AdminTestSeriesManager() {
                   <div className="inline-flex rounded-lg border border-slate-300 overflow-hidden text-[11px] font-extrabold">
                     <button
                       type="button"
-                      onClick={() => updateTest(t.id, { storageMode: "private" })}
+                      onClick={() => updateTest(t.id, { storageMode: "github" })}
                       className={`inline-flex items-center gap-1 px-2.5 py-1 ${
                         t.storageMode === "private" ? "bg-[#0B1B3D] text-white" : "bg-white text-slate-600"
                       }`}
@@ -658,6 +744,134 @@ export default function AdminTestSeriesManager() {
                     ))}
                   </select>
                 </div>
+              </div>
+
+              {/* 2-File .TXT -> 100% Ditto PDFs + Live CBT (Zero AI, GitHub Storage) */}
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-black text-indigo-950 uppercase tracking-wide">
+                    2-File .TXT Auto Builder → 100% Ditto Question Paper + HI/EN Solutions + Live CBT (Zero AI • GitHub)
+                  </div>
+                  {t.pdfBuildStatus && t.pdfBuildStatus !== "idle" && (
+                    <span
+                      className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                        t.pdfBuildStatus === "ready"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : t.pdfBuildStatus === "error"
+                          ? "bg-red-100 text-red-700"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {t.pdfBuildStatus === "ready"
+                        ? "✓ 3 Ditto PDFs + Live CBT Ready"
+                        : t.pdfBuildStatus === "error"
+                        ? "Build Error"
+                        : "Building on GitHub (~60-90s)..."}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-indigo-900 mb-0.5">Test Code (Cover)</label>
+                    <input
+                      type="text"
+                      value={t.testCode || ""}
+                      onChange={(e) => updateTest(t.id, { testCode: e.target.value })}
+                      placeholder={`ECA-T${String(t.testNumber).padStart(2, "0")}`}
+                      className="w-full rounded-lg border border-indigo-200 bg-white px-2 py-1 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-indigo-900 mb-0.5">Booklet Series</label>
+                    <input
+                      type="text"
+                      value={t.bookletSeries || "A"}
+                      onChange={(e) => updateTest(t.id, { bookletSeries: e.target.value })}
+                      placeholder="A"
+                      className="w-full rounded-lg border border-indigo-200 bg-white px-2 py-1 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-indigo-900 mb-0.5">Max Marks</label>
+                    <input
+                      type="number"
+                      value={t.maxMarks ?? 150}
+                      onChange={(e) => updateTest(t.id, { maxMarks: Number(e.target.value) || 150 })}
+                      className="w-full rounded-lg border border-indigo-200 bg-white px-2 py-1 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-indigo-900 mb-0.5">Negative Marks</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={t.negativeMarks ?? 0.33}
+                      onChange={(e) => updateTest(t.id, { negativeMarks: Number(e.target.value) })}
+                      className="w-full rounded-lg border border-indigo-200 bg-white px-2 py-1 text-xs font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 items-center">
+                  <label className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-indigo-300 bg-white px-2.5 py-2 text-[11px] font-bold text-indigo-950 cursor-pointer hover:border-indigo-500">
+                    <span className="truncate">
+                      {txtFilesMap[t.id]?.en ? `✓ EN: ${txtFilesMap[t.id]?.en?.name}` : "1. Select English .txt"}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".txt,text/plain"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          setTxtFilesMap((prev) => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), en: f } }));
+                        }
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-indigo-300 bg-white px-2.5 py-2 text-[11px] font-bold text-indigo-950 cursor-pointer hover:border-indigo-500">
+                    <span className="truncate">
+                      {txtFilesMap[t.id]?.hi ? `✓ HI: ${txtFilesMap[t.id]?.hi?.name}` : "2. Select Hindi .txt"}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".txt,text/plain"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          setTxtFilesMap((prev) => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), hi: f } }));
+                        }
+                        e.currentTarget.value = "";
+                      }}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={buildingTestId === t.id || (!txtFilesMap[t.id]?.en && !txtFilesMap[t.id]?.hi)}
+                    onClick={() => handleBuildDittoFromTxt(t)}
+                    className="rounded-lg bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 text-white text-[11px] font-extrabold px-3 py-2 transition"
+                  >
+                    {buildingTestId === t.id ? "Queuing Build..." : "Generate 3 Ditto PDFs + Live CBT"}
+                  </button>
+                </div>
+
+                {t.pdfBuildMessage && (
+                  <div className="text-[10px] font-semibold text-indigo-900 flex items-center justify-between gap-2">
+                    <span>{t.pdfBuildMessage}</span>
+                    <button
+                      type="button"
+                      onClick={() => loadAll()}
+                      className="underline font-extrabold text-indigo-700 shrink-0"
+                    >
+                      Refresh Status
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* 4 PDF Upload Slots (Private or GitHub depending on toggle) */}

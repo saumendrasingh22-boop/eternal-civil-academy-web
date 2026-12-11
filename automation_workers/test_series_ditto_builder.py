@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""
+Zero-AI 100% Ditto Paid Test Series PDF + Live CBT Builder.
+Uses the exact verbatim ECA PDF Studio Bot parser & WeasyPrint engine.
+Uploads all 3 PDFs (Bilingual Question Paper, Hindi Solution, English Solution)
+directly to GitHub Releases (0 MB Supabase Storage) and syncs Live CBT JSON.
+"""
+import argparse
+import json
+import os
+import re
+import secrets
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+import requests
+
+THIS_DIR = Path(__file__).resolve().parent
+STUDIO_DIR = THIS_DIR / "eca_pdf_studio"
+sys.path.insert(0, str(STUDIO_DIR))
+
+from app.parsers import parse_single_lang_test_txt, merge_hindi_english_tests, QuestionItem
+from app.pdf_engine import build_test_question_paper_pdf, build_test_solution_pdf
+
+WEBSITE_URL = os.getenv("WEBSITE_URL", "https://www.eternalcivilacademy.com").rstrip("/")
+BOT_API_SECRET = os.getenv("BOT_API_SECRET", "").strip()
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+GITHUB_REPO = os.getenv("GITHUB_REPOSITORY", "saumendrasingh22-boop/eternal-civil-academy-web").strip()
+RELEASE_TAG = os.getenv("TS_RELEASE_TAG", "TestSeriesPDFs").strip()
+
+
+def _api_headers() -> dict:
+    return {
+        "Authorization": f"Bearer {BOT_API_SECRET}",
+        "Content-Type": "application/json",
+        "User-Agent": "ECA-Ditto-Builder/1.0",
+    }
+
+
+def fetch_pending_jobs(job_id: str = "") -> list[dict]:
+    url = f"{WEBSITE_URL}/api/test-series-txt-build?action=pending_jobs"
+    if job_id:
+        url += f"&jobId={job_id}"
+    r = requests.get(url, headers=_api_headers(), timeout=30)
+    r.raise_for_status()
+    data = r.json()
+    return data.get("jobs", []) if isinstance(data, dict) else []
+
+
+def ensure_github_release() -> dict:
+    headers = {
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "ECA-Ditto-Builder/1.0",
+    }
+    rel_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/tags/{RELEASE_TAG}"
+    r = requests.get(rel_url, headers=headers, timeout=30)
+    if r.status_code == 404:
+        r = requests.post(
+            f"https://api.github.com/repos/{GITHUB_REPO}/releases",
+            headers=headers,
+            json={
+                "tag_name": RELEASE_TAG,
+                "name": "ECA Paid Test Series PDFs",
+                "body": "Automated 100% Ditto Question Papers & Solutions generated via ECA PDF Studio Engine.",
+                "draft": False,
+                "prerelease": False,
+            },
+            timeout=30,
+        )
+    r.raise_for_status()
+    return r.json()
+
+
+def upload_pdf_to_github(release_obj: dict, pdf_path: Path, asset_name: str) -> str:
+    headers = {
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "ECA-Ditto-Builder/1.0",
+    }
+    # Remove same-name asset if exists
+    for asset in release_obj.get("assets", []):
+        if asset.get("name") == asset_name:
+            requests.delete(
+                f"https://api.github.com/repos/{GITHUB_REPO}/releases/assets/{asset['id']}",
+                headers=headers,
+                timeout=30,
+            )
+
+    upload_base = str(release_obj.get("upload_url", "")).split("{")[0]
+    with open(pdf_path, "rb") as f:
+        data = f.read()
+    up = requests.post(
+        f"{upload_base}?name={asset_name}",
+        headers={
+            "Authorization": f"Bearer {GITHUB_TOKEN}",
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/pdf",
+            "User-Agent": "ECA-Ditto-Builder/1.0",
+        },
+        data=data,
+        timeout=120,
+    )
+    up.raise_for_status()
+    return str(up.json().get("browser_download_url", ""))
+
+
+def build_cbt_quiz_payload(job: dict, merged: list[QuestionItem]) -> dict:
+    meta = job.get("meta") or {}
+    code_raw = str(meta.get("code") or job.get("testId") or "ECA-TEST").strip()
+    safe_slug = re.sub(r"[^a-z0-9]+", "-", f"ts-{code_raw}-{job.get('testId', '')}".lower()).strip("-")[:64]
+
+    questions_json = []
+    for idx, q in enumerate(merged, start=1):
+        ans_letter = (q.answer or "a").strip().upper()
+        if ans_letter not in ("A", "B", "C", "D"):
+            ans_letter = "A"
+        questions_json.append({
+            "id": q.q_no or idx,
+            "subject": str(meta.get("subject") or "General Studies"),
+            "questionEn": (q.en_body or q.hi_body or "").strip(),
+            "questionHi": (q.hi_body or q.en_body or "").strip(),
+            "optionsEn": {
+                "A": (q.en_options.get("a") or q.hi_options.get("a") or "").strip(),
+                "B": (q.en_options.get("b") or q.hi_options.get("b") or "").strip(),
+                "C": (q.en_options.get("c") or q.hi_options.get("c") or "").strip(),
+                "D": (q.en_options.get("d") or q.hi_options.get("d") or "").strip(),
+            },
+            "optionsHi": {
+                "A": (q.hi_options.get("a") or q.en_options.get("a") or "").strip(),
+                "B": (q.hi_options.get("b") or q.en_options.get("b") or "").strip(),
+                "C": (q.hi_options.get("c") or q.en_options.get("c") or "").strip(),
+                "D": (q.hi_options.get("d") or q.en_options.get("d") or "").strip(),
+            },
+            "correct": ans_letter,
+            "explanationEn": (q.exp_en or q.exp_hi or "").strip(),
+            "explanationHi": (q.exp_hi or q.exp_en or "").strip(),
+        })
+
+    total_q = max(1, len(questions_json))
+    marks_val = float(meta.get("marks") or total_q)
+    pos_marks = float(meta.get("positiveMarks") or round(marks_val / total_q, 2))
+    neg_marks = float(meta.get("negativeMarks") if meta.get("negativeMarks") is not None else round(pos_marks / 3.0, 2))
+    duration_min = int(meta.get("durationMinutes") or 120)
+
+    return {
+        "id": f"ts-cbt-{job.get('testId', safe_slug)}",
+        "slug": safe_slug,
+        "titleEn": str(meta.get("titleEn") or meta.get("subject") or code_raw),
+        "titleHi": str(meta.get("titleHi") or meta.get("titleEn") or code_raw),
+        "targetSection": "test_series",
+        "commissionOrExam": str(meta.get("series_title") or "Paid Test Series"),
+        "yearOrTag": code_raw,
+        "pricingType": "free" if job.get("isDemoFree") else "paid",
+        "priceInr": int(meta.get("priceInr") or 0),
+        "publishMode": "live_now",
+        "durationMinutes": duration_min,
+        "positiveMarks": pos_marks,
+        "negativeMarks": neg_marks,
+        "sourceLang": "hi",
+        "questions": questions_json,
+        "createdAt": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def report_job_result(payload: dict) -> None:
+    url = f"{WEBSITE_URL}/api/test-series-txt-build"
+    r = requests.post(url, headers=_api_headers(), json=payload, timeout=60)
+    r.raise_for_status()
+
+
+def process_job(job: dict, release_obj: dict) -> None:
+    job_id = str(job.get("jobId") or "")
+    program_id = str(job.get("programId") or "")
+    test_id = str(job.get("testId") or "")
+    en_txt = str(job.get("englishTxt") or "")
+    hi_txt = str(job.get("hindiTxt") or "")
+    meta_in = job.get("meta") or {}
+
+    try:
+        en_qs = parse_single_lang_test_txt(en_txt) if en_txt.strip() else []
+        hi_qs = parse_single_lang_test_txt(hi_txt) if hi_txt.strip() else []
+        if not en_qs and not hi_qs:
+            raise ValueError("Could not parse any questions from English or Hindi .txt files.")
+
+        if hi_qs and en_qs:
+            res = merge_hindi_english_tests(hi_qs, en_qs)
+            merged = res[0] if isinstance(res, tuple) else res
+        else:
+            merged = hi_qs or en_qs
+
+        if not merged:
+            raise ValueError("Merged question list is empty.")
+
+        meta = {
+            "code": str(meta_in.get("code") or "ECA-TEST").strip(),
+            "series_title": str(meta_in.get("series_title") or "ETERNAL CIVIL ACADEMY TEST SERIES").strip(),
+            "subject": str(meta_in.get("subject") or meta_in.get("titleEn") or "General Studies").strip(),
+            "series": str(meta_in.get("series") or "A").strip(),
+            "time": str(meta_in.get("time") or "2 Hours").strip(),
+            "marks": str(meta_in.get("marks") or len(merged)).strip(),
+        }
+
+        safe_code = re.sub(r"[^A-Za-z0-9_-]+", "_", meta["code"]).strip("_") or "ECA_TEST"
+        rand_hex = secrets.token_hex(4)
+
+        with tempfile.TemporaryDirectory(prefix="eca_ditto_") as tmpdir:
+            tdir = Path(tmpdir)
+            qp_path = tdir / f"{safe_code}_Question_Paper_{rand_hex}.pdf"
+            sol_hi_path = tdir / f"{safe_code}_Solution_Hindi_{rand_hex}.pdf"
+            sol_en_path = tdir / f"{safe_code}_Solution_English_{rand_hex}.pdf"
+
+            print(f"[{job_id}] Building 100% Ditto Question Paper PDF ({len(merged)} Qs)...")
+            build_test_question_paper_pdf(merged, meta, qp_path)
+
+            print(f"[{job_id}] Building Hindi Solution PDF...")
+            build_test_solution_pdf(merged, "hi", meta, sol_hi_path)
+
+            print(f"[{job_id}] Building English Solution PDF...")
+            build_test_solution_pdf(merged, "en", meta, sol_en_path)
+
+            print(f"[{job_id}] Uploading 3 PDFs to GitHub Releases ({RELEASE_TAG})...")
+            qp_url = upload_pdf_to_github(release_obj, qp_path, qp_path.name)
+            sol_hi_url = upload_pdf_to_github(release_obj, sol_hi_path, sol_hi_path.name)
+            sol_en_url = upload_pdf_to_github(release_obj, sol_en_path, sol_en_path.name)
+
+            cbt_quiz = build_cbt_quiz_payload(job, merged)
+            cbt_quiz["questionPdfEnUrl"] = qp_url
+            cbt_quiz["questionPdfHiUrl"] = qp_url
+            cbt_quiz["solutionPdfEnUrl"] = sol_en_url
+            cbt_quiz["solutionPdfHiUrl"] = sol_hi_url
+
+            report_job_result({
+                "action": "complete_job",
+                "jobId": job_id,
+                "programId": program_id,
+                "testId": test_id,
+                "questionPdfUrl": qp_url,
+                "solutionPdfHiUrl": sol_hi_url,
+                "solutionPdfEnUrl": sol_en_url,
+                "totalQuestions": len(merged),
+                "cbtQuiz": cbt_quiz,
+            })
+            print(f"[{job_id}] SUCCESS: 3 Ditto PDFs + Live CBT synced!")
+    except Exception as exc:
+        print(f"[{job_id}] ERROR: {exc}", file=sys.stderr)
+        try:
+            report_job_result({
+                "action": "complete_job",
+                "jobId": job_id,
+                "programId": program_id,
+                "testId": test_id,
+                "errorMessage": str(exc)[:300],
+            })
+        except Exception as rep_err:
+            print(f"[{job_id}] Failed to report error: {rep_err}", file=sys.stderr)
+        raise
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check-only", action="store_true")
+    args = parser.parse_args()
+
+    if not BOT_API_SECRET:
+        print("Missing BOT_API_SECRET", file=sys.stderr)
+        sys.exit(1)
+
+    job_id = os.getenv("JOB_ID", "").strip()
+    jobs = fetch_pending_jobs(job_id)
+
+    if args.check_only:
+        print(f"PENDING_JOBS={len(jobs)}")
+        print(f"NEEDS_WORK={'true' if jobs else 'false'}")
+        return
+
+    if not jobs:
+        print("No pending Test Series Ditto PDF jobs.")
+        return
+
+    if not GITHUB_TOKEN:
+        print("Missing GITHUB_TOKEN", file=sys.stderr)
+        sys.exit(1)
+
+    release_obj = ensure_github_release()
+    for job in jobs:
+        process_job(job, release_obj)
+
+
+if __name__ == "__main__":
+    main()

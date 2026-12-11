@@ -14,6 +14,13 @@ export interface ScheduledSeriesTest {
   durationMinutes: number;
   totalQuestions: number;
   linkedSmartQuizSlug?: string;
+  testCode?: string;
+  bookletSeries?: string;
+  maxMarks?: number;
+  negativeMarks?: number;
+  pdfBuildStatus?: "idle" | "queued" | "building" | "ready" | "error";
+  pdfBuildMessage?: string;
+  pdfBuildJobId?: string;
   questionPdfEnUrl?: string;
   questionPdfHiUrl?: string;
   solutionPdfEnUrl?: string;

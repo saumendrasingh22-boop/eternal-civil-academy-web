@@ -1,0 +1,69 @@
+name: Paid Test Series 100% Ditto PDF + Live CBT Builder (Zero AI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Specific TXT build job ID (leave empty to process all pending jobs)"
+        required: false
+        default: ""
+  schedule:
+    - cron: "3,13,23,33,43,53 * * * *"
+
+concurrency:
+  group: test-series-ditto-pdf-builder
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-ditto-pdfs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Quick 2s Check for Pending TXT Jobs
+        id: check
+        env:
+          WEBSITE_URL: https://www.eternalcivilacademy.com
+          BOT_API_SECRET: ${{ secrets.BOT_API_SECRET }}
+          JOB_ID: ${{ github.event.inputs.job_id }}
+        run: |
+          pip install -q requests
+          OUT=$(python3 automation_workers/test_series_ditto_builder.py --check-only)
+          echo "$OUT"
+          if echo "$OUT" | grep -q "NEEDS_WORK=true"; then
+            echo "needs_work=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_work=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Exact ECA PDF Studio WeasyPrint & Noto Fonts
+        if: github.event_name != 'schedule' || steps.check.outputs.needs_work == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpango-1.0-0 libpangoft2-1.0-0 libpangocairo-1.0-0 libcairo2 libgdk-pixbuf-2.0-0 libffi-dev libharfbuzz-subset0 shared-mime-info fonts-noto-core fonts-noto-extra
+          fc-cache -fv > /dev/null 2>&1 || true
+
+      - name: Install Python PDF Dependencies (Zero AI)
+        if: github.event_name != 'schedule' || steps.check.outputs.needs_work == 'true'
+        run: |
+          pip install -q weasyprint pypdf Pillow qrcode requests
+
+      - name: Build 3 Ditto PDFs (QP + HI Sol + EN Sol) & Sync Live CBT to GitHub Releases
+        if: github.event_name != 'schedule' || steps.check.outputs.needs_work == 'true'
+        env:
+          WEBSITE_URL: https://www.eternalcivilacademy.com
+          BOT_API_SECRET: ${{ secrets.BOT_API_SECRET }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JOB_ID: ${{ github.event.inputs.job_id }}
+        run: python3 automation_workers/test_series_ditto_builder.py
