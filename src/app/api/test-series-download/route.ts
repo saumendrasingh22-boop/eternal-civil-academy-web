@@ -31,6 +31,96 @@ async function isAdminToken(req: NextRequest): Promise<boolean> {
   }
 }
 
+/**
+ * Resolves a GitHub Release PDF URL cleanly for BOTH public and private repos,
+ * AND auto-heals if an old filename was superseded by a newer rebuilt asset on the same release!
+ * Always returns a direct CDN / signed S3 URL so Vercel's 4.5 MB limit & 10s timeout are NEVER hit.
+ */
+async function resolveGithubReleasePdfUrl(targetUrl: string): Promise<string | null> {
+  const m = targetUrl.match(
+    /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/releases\/download\/([^/]+)\/([^?#]+)/i
+  );
+  if (!m) return targetUrl;
+
+  const [, owner, repo, tag, rawFilename] = m;
+  const filename = decodeURIComponent(rawFilename);
+
+  // Fast path: check if public URL is live (HEAD only, no PDF bytes downloaded)
+  try {
+    const head = await fetch(targetUrl, { method: "HEAD", redirect: "follow", cache: "no-store" });
+    if (head.ok) {
+      return targetUrl;
+    }
+  } catch {}
+
+  // Fallback / Private Repo / Auto-Heal path via GitHub Releases API
+  const ghToken = (process.env.GITHUB_PAT || process.env.GITHUB_TOKEN || "").trim();
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "ECA-PDF-Downloader/2.0",
+  };
+  if (ghToken) headers["Authorization"] = `Bearer ${ghToken}`;
+
+  try {
+    const relRes = await fetch(
+      `https://api.github.com/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(tag)}`,
+      { headers, cache: "no-store" }
+    );
+    if (!relRes.ok) return null;
+    const relData = await relRes.json();
+    const assets: any[] = Array.isArray(relData?.assets) ? relData.assets : [];
+
+    // 1. Exact filename match
+    let matched = assets.find((a) => String(a?.name || "") === filename);
+
+    // 2. Auto-heal: if old random-hex filename was deleted/superseded, pick the newest asset with same prefix
+    // Example: ECA-B2601_Question_Paper_a1b2c3d4.pdf -> prefix "ECA-B2601_Question_Paper_"
+    if (!matched) {
+      const prefixMatch = filename.match(/^(.+_(?:Question_Paper|Solution_Hindi|Solution_English)_)[a-f0-9]+\.pdf$/i);
+      if (prefixMatch) {
+        const prefix = prefixMatch[1].toLowerCase();
+        const candidates = assets
+          .filter((a) => String(a?.name || "").toLowerCase().startsWith(prefix))
+          .sort((a, b) => String(b?.updated_at || b?.created_at || "").localeCompare(String(a?.updated_at || a?.created_at || "")));
+        if (candidates.length > 0) {
+          matched = candidates[0];
+        }
+      }
+    }
+
+    if (!matched) return null;
+
+    // If public browser_download_url works, return it directly
+    const dlUrl = String(matched.browser_download_url || "");
+    if (dlUrl) {
+      try {
+        const h2 = await fetch(dlUrl, { method: "HEAD", redirect: "follow", cache: "no-store" });
+        if (h2.ok) return dlUrl;
+      } catch {}
+    }
+
+    // Private repo: ask GitHub API for a temporary signed S3 redirect URL (works in any student browser!)
+    if (ghToken && matched.id) {
+      const assetRes = await fetch(
+        `https://api.github.com/repos/${owner}/${repo}/releases/assets/${matched.id}`,
+        {
+          headers: {
+            Authorization: `Bearer ${ghToken}`,
+            Accept: "application/octet-stream",
+            "User-Agent": "ECA-PDF-Downloader/2.0",
+          },
+          redirect: "manual",
+          cache: "no-store",
+        }
+      );
+      const signedLoc = assetRes.headers.get("location");
+      if (signedLoc) return signedLoc;
+    }
+  } catch {}
+
+  return null;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
@@ -70,7 +160,6 @@ export async function GET(req: NextRequest) {
       const admin = await isAdminToken(req);
 
       if (!admin) {
-        // 1. Enforce exact scheduled date/time lock
         if (!isTestTimeReached(test, Date.now())) {
           return NextResponse.json(
             { error: "This test is scheduled for a future date and has not opened yet." },
@@ -78,7 +167,6 @@ export async function GET(req: NextRequest) {
           );
         }
 
-        // 2. Enforce Demo vs Paid lock
         const freeOpen = test.isDemoFree || test.manualOverride === "force_unlocked";
         if (!freeOpen) {
           let paidVerified = false;
@@ -112,7 +200,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "PDF not uploaded yet for this test." }, { status: 404 });
     }
 
-    // Serve Private Supabase Storage file via short-lived 60s Signed URL redirect (bypasses Vercel 4.5 MB limit & 10s timeout)
+    // Private Supabase Storage file via 60s signed download URL
     if (targetUrl.startsWith("private://")) {
       const withoutScheme = targetUrl.slice("private://".length);
       const slashIdx = withoutScheme.indexOf("/");
@@ -129,8 +217,19 @@ export async function GET(req: NextRequest) {
       return res;
     }
 
-    // Direct 302 redirect to GitHub Releases CDN (0 MB Vercel bandwidth, bypasses Vercel 4.5 MB payload cap & 10s timeout!)
-    const res = NextResponse.redirect(targetUrl, 302);
+    // Resolve GitHub Release PDF (supports Public, Private via signed S3 URL, AND auto-heals superseded filenames!)
+    const resolvedUrl = await resolveGithubReleasePdfUrl(targetUrl);
+    if (!resolvedUrl) {
+      return NextResponse.json(
+        {
+          error:
+            "PDF file was not found on GitHub Releases. Please click 'Rebuild PDFs' once for this test in Admin Panel (takes ~60s).",
+        },
+        { status: 404 }
+      );
+    }
+
+    const res = NextResponse.redirect(resolvedUrl, 302);
     res.headers.set("Cache-Control", "private, no-store");
     return res;
   } catch (e: any) {
