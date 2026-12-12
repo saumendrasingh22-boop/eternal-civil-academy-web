@@ -562,7 +562,7 @@ export default function AdminTestSeriesManager() {
                         {p.titleEn || p.titleHi}
                       </div>
                       <div className="text-xs text-slate-600 font-semibold mt-1">
-                        {p.examTag} • ₹{p.priceInr} • {p.tests.length} Test{p.tests.length === 1 ? "" : "s"}
+                        {p.examTag} • ₹{p.priceInr} • {p.totalPlannedTests || ((p.sectionalTestsCount || 0) + (p.fullLengthTestsCount || 0)) || p.tests.length} Total Tests ({p.tests.length} Uploaded)
                       </div>
                     </div>
                   </div>
@@ -679,6 +679,70 @@ export default function AdminTestSeriesManager() {
                   value={editing.originalPriceInr || 0}
                   onChange={(e) => setEditing({ ...editing, originalPriceInr: Number(e.target.value) || undefined })}
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Planned Test Counts (Total / Sectional / Full Length) */}
+            <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white border border-slate-200 rounded-xl p-3">
+              <div>
+                <label className="block text-xs font-extrabold text-[#0B1B3D] mb-1">
+                  Total Tests (फ्रंट कार्ड पर दिखेगा)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editing.totalPlannedTests ?? ""}
+                  onChange={(e) => {
+                    const v = e.target.value === "" ? undefined : Math.max(0, Number(e.target.value) || 0);
+                    setEditing({ ...editing, totalPlannedTests: v });
+                  }}
+                  placeholder="e.g., 25"
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-extrabold text-[#0B1B3D]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-extrabold text-[#0B1B3D] mb-1">
+                  Sectional Tests
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editing.sectionalTestsCount ?? ""}
+                  onChange={(e) => {
+                    const sec = e.target.value === "" ? undefined : Math.max(0, Number(e.target.value) || 0);
+                    const full = editing.fullLengthTestsCount || 0;
+                    const autoTotal = (sec || 0) + full;
+                    setEditing({
+                      ...editing,
+                      sectionalTestsCount: sec,
+                      totalPlannedTests: autoTotal > 0 ? autoTotal : editing.totalPlannedTests,
+                    });
+                  }}
+                  placeholder="e.g., 15"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-extrabold text-[#0B1B3D] mb-1">
+                  Full Length Tests
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editing.fullLengthTestsCount ?? ""}
+                  onChange={(e) => {
+                    const full = e.target.value === "" ? undefined : Math.max(0, Number(e.target.value) || 0);
+                    const sec = editing.sectionalTestsCount || 0;
+                    const autoTotal = sec + (full || 0);
+                    setEditing({
+                      ...editing,
+                      fullLengthTestsCount: full,
+                      totalPlannedTests: autoTotal > 0 ? autoTotal : editing.totalPlannedTests,
+                    });
+                  }}
+                  placeholder="e.g., 10"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
                 />
               </div>
             </div>

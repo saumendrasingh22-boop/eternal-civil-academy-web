@@ -45,6 +45,9 @@ export interface TestSeriesProgram {
   highlights: string[];
   priceInr: number;
   originalPriceInr?: number;
+  totalPlannedTests?: number;
+  sectionalTestsCount?: number;
+  fullLengthTestsCount?: number;
   customPaymentUrl?: string;
   schedulePdfUrl?: string;
   scheduleStorage?: PdfStorageMode;

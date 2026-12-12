@@ -435,6 +435,9 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           const unlockState = getItemUnlockState(prog.id);
           const isUnlocked = unlockState.status === "approved" || prog.priceInr === 0;
           const demoCount = (prog.tests || []).filter((t) => t.isDemoFree).length;
+          const secCount = Number(prog.sectionalTestsCount) || 0;
+          const fullCount = Number(prog.fullLengthTestsCount) || 0;
+          const plannedTotal = Number(prog.totalPlannedTests) || (secCount + fullCount) || (prog.tests || []).length;
 
           return (
             <div
@@ -460,8 +463,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                     <span className="bg-[#0B1B3D] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-md">
                       {prog.examTag}
                     </span>
-                    <span className="bg-slate-100 text-slate-700 text-[11px] font-bold px-2.5 py-0.5 rounded-md">
-                      {(prog.tests || []).length} {isHi ? "टेस्ट" : "Tests"}
+                    <span className="bg-slate-100 text-slate-800 text-[11px] font-extrabold px-2.5 py-0.5 rounded-md">
+                      {plannedTotal} {isHi ? "कुल टेस्ट" : "Total Tests"}
                     </span>
                     {demoCount > 0 && (
                       <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold px-2 py-0.5 rounded-md">
@@ -490,8 +493,20 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   {isHi ? prog.introHi || prog.introEn : prog.introEn}
                 </p>
 
-                {prog.highlights.length > 0 && (
+                {(prog.highlights.length > 0 || secCount > 0 || fullCount > 0) && (
                   <ul className="space-y-1 pt-1">
+                    {(secCount > 0 || fullCount > 0) && (
+                      <li className="text-xs text-[#0B1B3D] font-extrabold flex items-start gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#E60000] shrink-0 mt-0.5" />
+                        <span>
+                          {secCount > 0 && fullCount > 0
+                            ? `${secCount} Sectional Tests + ${fullCount} Full Length Tests (Bilingual)`
+                            : secCount > 0
+                            ? `${secCount} Sectional Tests (Bilingual)`
+                            : `${fullCount} Full Length Tests (Bilingual)`}
+                        </span>
+                      </li>
+                    )}
                     {prog.highlights.slice(0, 3).map((h, i) => (
                       <li key={i} className="text-xs text-slate-700 font-semibold flex items-start gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
