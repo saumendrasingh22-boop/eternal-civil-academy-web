@@ -155,8 +155,8 @@ function formatExamExplanation(text: string): string {
 }
 
 export default function LiveCbtSimulatorPage() {
-  const [testTitle, setTestTitle] = useState("Daily GS & Current Affairs Live Mock Test");
-  const [questions, setQuestions] = useState<BilingualCbtQuestion[]>(CBT_QUESTIONS);
+  const [testTitle, setTestTitle] = useState("Loading Test...");
+  const [questions, setQuestions] = useState<BilingualCbtQuestion[]>([]);
   const [smartPdfUrls, setSmartPdfUrls] = useState<Record<string, string>>({});
   const [lang, setLang] = useState<"en" | "hi">("en");
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -169,6 +169,10 @@ export default function LiveCbtSimulatorPage() {
   const [quizDurationSec, setQuizDurationSec] = useState<number>(600);
   const [markingScheme, setMarkingScheme] = useState<{ maxMarks?: number; negativeFraction?: string; positiveMarks?: number; negativeMarks?: number }>({});
   const recordedSubmitRef = React.useRef<boolean>(false);
+  const resumedOnceRef = React.useRef<boolean>(false);
+  const [showExitModal, setShowExitModal] = useState<boolean>(false);
+  const [showPaletteDrawer, setShowPaletteDrawer] = useState<boolean>(false);
+  const [resumedBanner, setResumedBanner] = useState<string>("");
 
   // ECA_DITTO_PDF_LOADER: Check /api/test-series-programs FIRST so Paid Test Series ALWAYS gets 100% Ditto PDFs!
   useEffect(() => {
@@ -243,7 +247,7 @@ export default function LiveCbtSimulatorPage() {
       const merged = Array.from(new Set([...(Array.isArray(prev) ? prev : []), ...keys]));
       window.localStorage.setItem("eca_submitted_tests_v1", JSON.stringify(merged));
     } catch {}
-  }, [submitted]);
+  }, [submitted, questions.length, showExitModal]);
 
   // Result Review Filter: all | mistakes | skipped | correct
   const [reviewFilter, setReviewFilter] = useState<"all" | "mistakes" | "skipped" | "correct">("all");
@@ -269,6 +273,12 @@ export default function LiveCbtSimulatorPage() {
       return;
     }
     const quizId = params.get("quiz");
+    // ECA_NO_DUMMY_FLASH_GUARD: Skip local default dummy test when loading a remote/paid quiz
+    if (params.get("smartQuiz") || params.get("dailyTest") || params.get("dailyCa") || params.get("slug")) {
+      const initLangOnly = params.get("lang");
+      if (initLangOnly === "hi" || initLangOnly === "en") setLang(initLangOnly);
+      return;
+    }
     const initLang = params.get("lang");
     if (initLang === "hi" || initLang === "en") setLang(initLang);
 
@@ -285,7 +295,7 @@ export default function LiveCbtSimulatorPage() {
   }, []);
 
   useEffect(() => {
-    if (submitted) return;
+    if (submitted || questions.length === 0 || showExitModal) return;
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -298,6 +308,78 @@ export default function LiveCbtSimulatorPage() {
     }, 1000);
     return () => clearInterval(timer);
   }, [submitted]);
+
+  
+  // ECA_PAUSE_RESUME_ENGINE: Auto-restore paused test progress & clear on submit
+  const getCbtSlugKey = () => {
+    if (typeof window === "undefined") return "default";
+    const sp = new URLSearchParams(window.location.search);
+    return (sp.get("smartQuiz") || sp.get("dailyTest") || sp.get("dailyCa") || sp.get("testId") || sp.get("slug") || sp.get("quiz") || "default").trim();
+  };
+
+  useEffect(() => {
+    if (questions.length === 0 || resumedOnceRef.current || typeof window === "undefined") return;
+    resumedOnceRef.current = true;
+    try {
+      const slugKey = getCbtSlugKey();
+      const raw = window.localStorage.getItem("eca_cbt_paused_v1");
+      if (!raw) return;
+      const all = JSON.parse(raw);
+      const saved = all?.[slugKey];
+      if (saved && typeof saved === "object") {
+        if (saved.answers && typeof saved.answers === "object") setAnswers(saved.answers);
+        if (saved.markedReview && typeof saved.markedReview === "object") setMarkedReview(saved.markedReview);
+        if (typeof saved.currentIdx === "number" && saved.currentIdx >= 0) {
+          setCurrentIdx(Math.min(questions.length - 1, saved.currentIdx));
+        }
+        if (typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
+          setTimeLeft(saved.timeLeft);
+        }
+        setResumedBanner(`Resumed from Q#${Math.min(questions.length, (saved.currentIdx || 0) + 1)}`);
+        setTimeout(() => setResumedBanner(""), 4500);
+      }
+    } catch {}
+  }, [questions.length]);
+
+  const clearPausedState = () => {
+    try {
+      if (typeof window === "undefined") return;
+      const slugKey = getCbtSlugKey();
+      const raw = window.localStorage.getItem("eca_cbt_paused_v1");
+      if (!raw) return;
+      const all = JSON.parse(raw);
+      if (all && all[slugKey]) {
+        delete all[slugKey];
+        window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
+      }
+    } catch {}
+  };
+
+  const handlePauseAndExit = () => {
+    try {
+      if (typeof window !== "undefined") {
+        const slugKey = getCbtSlugKey();
+        const raw = window.localStorage.getItem("eca_cbt_paused_v1");
+        const all = raw ? JSON.parse(raw) : {};
+        all[slugKey] = {
+          currentIdx,
+          answers,
+          markedReview,
+          timeLeft,
+          totalQuestions: questions.length,
+          pausedAt: new Date().toISOString(),
+        };
+        window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
+      }
+    } catch {}
+    window.location.href = "/test-series";
+  };
+
+  const handleSubmitFinal = () => {
+    clearPausedState();
+    setShowExitModal(false);
+    setSubmitted(true);
+  };
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -773,8 +855,8 @@ export default function LiveCbtSimulatorPage() {
     );
   }
 
-  const questionText = formatExamStem(lang === "hi" ? currentQ.questionHi : currentQ.questionEn);
-  const optionsMap = lang === "hi" ? currentQ.optionsHi : currentQ.optionsEn;
+  const questionText = formatExamStem(lang === "hi" ? (currentQ?.questionHi||'') : (currentQ?.questionEn||''));
+  const optionsMap = lang === "hi" ? (currentQ?.optionsHi||{A:'',B:'',C:'',D:''}) : (currentQ?.optionsEn||{A:'',B:'',C:'',D:''});
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
@@ -808,23 +890,44 @@ export default function LiveCbtSimulatorPage() {
             <Clock className="w-4 h-4" /> {formatTime(timeLeft)}
           </div>
           <button
-            onClick={() => setSubmitted(true)}
-            className="bg-[#E60000] hover:bg-red-700 text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-xl"
+            type="button"
+            onClick={() => setShowPaletteDrawer(true)}
+            className="bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs sm:text-sm font-extrabold px-3.5 py-2 rounded-xl transition"
+          >
+            Palette ({Object.keys(answers).length}/{questions.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowExitModal(true)}
+            className="bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold px-3.5 py-2 rounded-xl transition"
+          >
+            Pause / Exit
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowExitModal(true)}
+            className="bg-[#E60000] hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold px-4 py-2 rounded-xl transition"
           >
             Submit
           </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+      {resumedBanner && (
+        <div className="mt-4 bg-amber-50 border border-amber-300 text-amber-950 text-xs font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-between">
+          <span>▶ {resumedBanner} — Your previous answers &amp; timer were restored!</span>
+        </div>
+      )}
+
+      <div className="max-w-4xl mx-auto mt-6">
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <span className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">
                 Question {currentIdx + 1} / {questions.length}
               </span>
               <span className="bg-blue-50 text-[#0B1B3D] text-xs font-bold px-2.5 py-0.5 rounded">
-                {currentQ.subject}
+                {(currentQ?.subject||'')}
               </span>
             </div>
 
@@ -832,11 +935,11 @@ export default function LiveCbtSimulatorPage() {
 
             <div className="mt-5 space-y-3">
               {(["A", "B", "C", "D"] as const).map((opt) => {
-                const selected = answers[currentQ.id] === opt;
+                const selected = answers[(currentQ?.id??0)] === opt;
                 return (
                   <button
                     key={opt}
-                    onClick={() => setAnswers((p) => ({ ...p, [currentQ.id]: opt }))}
+                    onClick={() => setAnswers((p) => ({ ...p, [(currentQ?.id??0)]: opt }))}
                     className={`w-full text-left p-3.5 rounded-xl border-2 flex items-center gap-3 transition ${
                       selected
                         ? "border-[#0B1B3D] bg-blue-50/70 font-bold"
@@ -861,10 +964,10 @@ export default function LiveCbtSimulatorPage() {
             <div className="flex gap-2">
               <button
                 onClick={() =>
-                  setMarkedReview((p) => ({ ...p, [currentQ.id]: !p[currentQ.id] }))
+                  setMarkedReview((p) => ({ ...p, [(currentQ?.id??0)]: !p[(currentQ?.id??0)] }))
                 }
                 className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1 ${
-                  markedReview[currentQ.id]
+                  markedReview[(currentQ?.id??0)]
                     ? "bg-purple-600 text-white border-purple-600"
                     : "bg-purple-50 text-purple-800 border-purple-200"
                 }`}
@@ -875,7 +978,7 @@ export default function LiveCbtSimulatorPage() {
                 onClick={() =>
                   setAnswers((p) => {
                     const copy = { ...p };
-                    delete copy[currentQ.id];
+                    delete copy[(currentQ?.id??0)];
                     return copy;
                   })
                 }
@@ -912,32 +1015,138 @@ export default function LiveCbtSimulatorPage() {
           </div>
         </div>
 
-        <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-          <h2 className="font-extrabold text-[#0B1B3D] text-sm border-b border-slate-100 pb-3 mb-4">
-            Question Palette
-          </h2>
-          <div className="grid grid-cols-5 gap-2.5">
-            {questions.map((q, idx) => {
-              const isAns = !!answers[q.id];
-              const isRev = !!markedReview[q.id];
-              let bg = "bg-slate-100 text-slate-700";
-              if (isRev) bg = "bg-purple-600 text-white";
-              else if (isAns) bg = "bg-emerald-600 text-white";
-              return (
-                <button
-                  key={q.id}
-                  onClick={() => setCurrentIdx(idx)}
-                  className={`h-10 rounded-xl text-xs font-bold ${bg} ${
-                    idx === currentIdx ? "ring-2 ring-offset-2 ring-[#E60000]" : ""
-                  }`}
-                >
-                  {idx + 1}
-                </button>
-              );
-            })}
+        </div>
+
+      {/* Top-Right Slide-Over Question Palette Drawer */}
+      {showPaletteDrawer && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex justify-end"
+          onClick={() => setShowPaletteDrawer(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-white h-full shadow-2xl flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center justify-between">
+              <div>
+                <h2 className="font-extrabold text-sm">Question Palette</h2>
+                <div className="text-[11px] text-slate-300 font-semibold mt-0.5">
+                  Answered: {Object.keys(answers).length} • Marked: {Object.values(markedReview).filter(Boolean).length} • Left: {questions.length - Object.keys(answers).length}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPaletteDrawer(false)}
+                className="bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg"
+              >
+                Close ✕
+              </button>
+            </div>
+
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-3 text-[11px] font-bold text-slate-700">
+              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-emerald-600 inline-block" /> Answered</span>
+              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-purple-600 inline-block" /> Review</span>
+              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-slate-200 inline-block" /> Unvisited</span>
+            </div>
+
+            <div className="p-4 overflow-y-auto flex-1">
+              <div className="grid grid-cols-5 gap-2">
+                {questions.map((q, idx) => {
+                  const isAns = !!answers[q.id];
+                  const isRev = !!markedReview[q.id];
+                  let bg = "bg-slate-100 text-slate-700 hover:bg-slate-200";
+                  if (isRev) bg = "bg-purple-600 text-white";
+                  else if (isAns) bg = "bg-emerald-600 text-white";
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => {
+                        setCurrentIdx(idx);
+                        setShowPaletteDrawer(false);
+                      }}
+                      className={`h-10 rounded-xl text-xs font-extrabold transition ${bg} ${
+                        idx === currentIdx ? "ring-2 ring-offset-2 ring-[#E60000]" : ""
+                      }`}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-slate-200 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPaletteDrawer(false);
+                  setShowExitModal(true);
+                }}
+                className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold py-2.5 rounded-xl"
+              >
+                Pause / Exit
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPaletteDrawer(false);
+                  setShowExitModal(true);
+                }}
+                className="flex-1 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold py-2.5 rounded-xl"
+              >
+                Submit Test
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Pause / Submit Confirmation Modal */}
+      {showExitModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setShowExitModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3 className="text-lg font-extrabold text-[#0B1B3D]">
+                {lang === "hi" ? "टेस्ट पॉज़ करें या सबमिट करें?" : "Pause or Submit Test?"}
+              </h3>
+              <p className="text-xs text-slate-600 mt-1">
+                Answered <strong>{Object.keys(answers).length}</strong> / {questions.length} questions • Time Left: <strong>{formatTime(timeLeft)}</strong>
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                onClick={handlePauseAndExit}
+                className="w-full bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold py-3 px-4 rounded-xl shadow-xs transition"
+              >
+                ⏸ {lang === "hi" ? "टेस्ट पॉज़ करें और बाहर आएं (बाद में यहीं से रिज़्यूम करें)" : "Pause & Exit (Resume Later from Here)"}
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmitFinal}
+                className="w-full bg-[#E60000] hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold py-3 px-4 rounded-xl shadow-xs transition"
+              >
+                ✓ {lang === "hi" ? "टेस्ट सबमिट करें और रिज़ल्ट देखें" : "Submit Test Now & View Result"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowExitModal(false)}
+                className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs sm:text-sm font-extrabold py-2.5 px-4 rounded-xl transition"
+              >
+                {lang === "hi" ? "वापस टेस्ट जारी रखें" : "Continue Test"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -29,9 +29,12 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
   const [loading, setLoading] = useState(true);
   const [attemptStats, setAttemptStats] = useState<Record<string, { attempts: number; firstScore: number; firstMax: number }>>({});
+  const [pausedStats, setPausedStats] = useState<Record<string, { currentIdx: number; timeLeft: number; totalQuestions?: number }>>({});
 
   useEffect(() => {
     try {
+      const rawPaused = window.localStorage.getItem("eca_cbt_paused_v1");
+      if (rawPaused) setPausedStats(JSON.parse(rawPaused));
       const raw = window.localStorage.getItem("eca_cbt_attempts_v1");
       if (raw) {
         const parsed = JSON.parse(raw);
@@ -330,9 +333,16 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       <>
                         {t.linkedSmartQuizSlug && (() => {
                           const st = attemptStats[t.linkedSmartQuizSlug];
+                          const pz = pausedStats[t.linkedSmartQuizSlug];
+                          const isPaused = Boolean(pz && pz.timeLeft > 0);
                           const isAttempted = Boolean(st && st.attempts > 0);
                           return (
                             <>
+                              {isPaused && (
+                                <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-950 border border-amber-300 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl">
+                                  ⏸ {isHi ? `पॉज़ किया गया (Q#${(pz.currentIdx || 0) + 1})` : `Paused (Q#${(pz.currentIdx || 0) + 1})`}
+                                </span>
+                              )}
                               {isAttempted && (
                                 <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl">
                                   ✓ {isHi ? `अटेम्प्टेड (${st.attempts}x)` : `Attempted (${st.attempts}x)`} • {isHi ? "स्कोर" : "Official Score"}: {st.firstScore}/{st.firstMax}
@@ -341,11 +351,19 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                               <Link
                                 href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(t.linkedSmartQuizSlug)}&lang=${lang}`}
                                 className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition ${
-                                  isAttempted ? "bg-indigo-700 hover:bg-indigo-800" : "bg-[#E60000] hover:bg-red-700"
+                                  isPaused
+                                    ? "bg-amber-600 hover:bg-amber-700"
+                                    : isAttempted
+                                    ? "bg-indigo-700 hover:bg-indigo-800"
+                                    : "bg-[#E60000] hover:bg-red-700"
                                 }`}
                               >
                                 <Play className="w-3.5 h-3.5" />
-                                {isAttempted
+                                {isPaused
+                                  ? isHi
+                                    ? "रिज़्यूम करें (Resume)"
+                                    : "Resume Test"
+                                  : isAttempted
                                   ? isHi
                                     ? "री-अटेम्प्ट करें"
                                     : "Re-Attempt Test"
