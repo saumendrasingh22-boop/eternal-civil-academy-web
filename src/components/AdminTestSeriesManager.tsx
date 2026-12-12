@@ -13,6 +13,7 @@ import {
   Edit3,
   ArrowLeft,
   FolderOpen,
+  X,
 } from "lucide-react";
 import {
   formatIstDateTime,
@@ -253,6 +254,7 @@ export default function AdminTestSeriesManager() {
       titleHi: title,
       introEn: intro,
       introHi: intro,
+      bannerUrl: (prog.bannerUrl || "").trim() || "",
       tests: prog.tests.map((item, idx) => {
         const tTitle = (item.titleEn || item.titleHi || `Test ${idx + 1}`).trim();
         return {
@@ -836,6 +838,14 @@ export default function AdminTestSeriesManager() {
               {editing.bannerUrl && (
                 <div className="relative w-full max-w-sm aspect-video rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
                   <img src={editing.bannerUrl} alt="Banner Preview" className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setEditing((prev) => ({ ...prev, bannerUrl: "" }))}
+                    title="Remove Banner"
+                    className="absolute top-2 right-2 bg-[#E60000] hover:bg-red-700 text-white rounded-full p-1.5 shadow-md transition"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
               )}
             </div>
