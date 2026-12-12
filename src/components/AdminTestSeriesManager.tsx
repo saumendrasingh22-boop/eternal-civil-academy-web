@@ -196,19 +196,19 @@ export default function AdminTestSeriesManager() {
               tests: prev.tests.map((localT) => {
                 const remoteT = (fresh.tests || []).find((rt: ScheduledSeriesTest) => rt.id === localT.id);
                 if (!remoteT) return localT;
-                if (remoteT.pdfBuildStatus === "ready" || remoteT.pdfBuildStatus === "error") {
-                  return {
-                    ...localT,
-                    questionPdfEnUrl: remoteT.questionPdfEnUrl,
-                    solutionPdfEnUrl: remoteT.solutionPdfEnUrl,
-                    solutionPdfHiUrl: remoteT.solutionPdfHiUrl,
-                    linkedSmartQuizSlug: remoteT.linkedSmartQuizSlug,
-                    totalQuestions: remoteT.totalQuestions,
-                    pdfBuildStatus: remoteT.pdfBuildStatus,
-                    pdfBuildMessage: remoteT.pdfBuildMessage,
-                  };
-                }
-                return localT;
+                return {
+                  ...localT,
+                  questionPdfEnUrl: remoteT.questionPdfEnUrl ?? localT.questionPdfEnUrl,
+                  solutionPdfEnUrl: remoteT.solutionPdfEnUrl ?? localT.solutionPdfEnUrl,
+                  solutionPdfHiUrl: remoteT.solutionPdfHiUrl ?? localT.solutionPdfHiUrl,
+                  linkedSmartQuizSlug: remoteT.linkedSmartQuizSlug ?? localT.linkedSmartQuizSlug,
+                  totalQuestions: remoteT.totalQuestions ?? localT.totalQuestions,
+                  maxMarks: remoteT.maxMarks ?? localT.maxMarks,
+                  negativeFraction: remoteT.negativeFraction ?? localT.negativeFraction,
+                  negativeMarks: remoteT.negativeMarks ?? localT.negativeMarks,
+                  pdfBuildStatus: remoteT.pdfBuildStatus ?? localT.pdfBuildStatus,
+                  pdfBuildMessage: remoteT.pdfBuildMessage ?? localT.pdfBuildMessage,
+                };
               }),
             }));
           }

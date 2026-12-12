@@ -121,10 +121,17 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   };
 
   const downloadTestPdf = (programId: string, testId: string, variant: "qEn" | "qHi" | "sEn" | "sHi" | "schedule", utr?: string) => {
-    const params = new URLSearchParams({ programId, variant });
+    const params = new URLSearchParams({ programId, variant, _t: String(Date.now()) });
     if (testId) params.set("testId", testId);
     if (utr) params.set("utr", utr);
-    window.location.href = `/api/test-series-download?${params.toString()}`;
+    const url = `/api/test-series-download?${params.toString()}`;
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   };
 
   if (loading) {

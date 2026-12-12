@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { isTestTimeReached, type TestSeriesProgram } from "@/lib/testSeriesProgramsTypes";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 const STATE_KEY = "test_series_programs_v1";
 
@@ -111,41 +112,27 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "PDF not uploaded yet for this test." }, { status: 404 });
     }
 
-    // Serve Private Supabase Storage file securely
+    // Serve Private Supabase Storage file via short-lived 60s Signed URL redirect (bypasses Vercel 4.5 MB limit & 10s timeout)
     if (targetUrl.startsWith("private://")) {
       const withoutScheme = targetUrl.slice("private://".length);
       const slashIdx = withoutScheme.indexOf("/");
       const bucket = withoutScheme.slice(0, slashIdx);
       const filePath = withoutScheme.slice(slashIdx + 1);
-      const { data: blob, error } = await sb.storage.from(bucket).download(filePath);
-      if (error || !blob) {
+      const { data: signed, error } = await sb.storage
+        .from(bucket)
+        .createSignedUrl(filePath, 60, { download: downloadName });
+      if (error || !signed?.signedUrl) {
         return NextResponse.json({ error: "Private PDF could not be fetched." }, { status: 404 });
       }
-      const arr = await blob.arrayBuffer();
-      return new NextResponse(arr, {
-        status: 200,
-        headers: {
-          "Content-Type": "application/pdf",
-          "Content-Disposition": `attachment; filename="${downloadName}"`,
-          "Cache-Control": "private, no-store",
-        },
-      });
+      const res = NextResponse.redirect(signed.signedUrl, 302);
+      res.headers.set("Cache-Control", "private, no-store");
+      return res;
     }
 
-    // Serve GitHub / external PDF via clean proxy download
-    const upstream = await fetch(targetUrl, { cache: "no-store" });
-    if (!upstream.ok) {
-      return NextResponse.json({ error: "Upstream PDF not available" }, { status: 502 });
-    }
-    const arr = await upstream.arrayBuffer();
-    return new NextResponse(arr, {
-      status: 200,
-      headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${downloadName}"`,
-        "Cache-Control": "private, no-store",
-      },
-    });
+    // Direct 302 redirect to GitHub Releases CDN (0 MB Vercel bandwidth, bypasses Vercel 4.5 MB payload cap & 10s timeout!)
+    const res = NextResponse.redirect(targetUrl, 302);
+    res.headers.set("Cache-Control", "private, no-store");
+    return res;
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || "Download failed" }, { status: 500 });
   }
