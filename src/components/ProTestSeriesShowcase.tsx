@@ -54,19 +54,70 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
-        if (Array.isArray(d?.programs)) setPrograms(d.programs);
+        if (Array.isArray(d?.programs)) {
+          setPrograms(d.programs);
+          try {
+            const sp = new URLSearchParams(window.location.search);
+            const qSeries = (sp.get("series") || "").trim();
+            if (qSeries) {
+              const found = d.programs.find((p: TestSeriesProgram) => p.slug === qSeries || p.id === qSeries);
+              if (found) setSelectedId(found.id);
+            }
+          } catch {}
+        }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
 
     const iv = setInterval(() => setNowMs(Date.now()), 30000);
     const upiHandler = () => setRefreshTick((t) => t + 1);
+    const onPopState = () => {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const qSeries = (sp.get("series") || "").trim();
+        if (!qSeries) {
+          setSelectedId(null);
+          setActiveSectionTab("sectional");
+        }
+      } catch {}
+    };
     window.addEventListener("eca-upi-orders-updated", upiHandler);
+    window.addEventListener("popstate", onPopState);
     return () => {
       clearInterval(iv);
       window.removeEventListener("eca-upi-orders-updated", upiHandler);
+      window.removeEventListener("popstate", onPopState);
     };
   }, []);
+
+  const openProgram = (prog: TestSeriesProgram) => {
+    setSelectedId(prog.id);
+    setActiveSectionTab("sectional");
+    try {
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.set("series", prog.slug || prog.id);
+        window.history.pushState({ ecaSeriesId: prog.id }, "", url.toString());
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    } catch {}
+  };
+
+  const closeProgram = () => {
+    try {
+      if (typeof window !== "undefined") {
+        if (window.history.state?.ecaSeriesId) {
+          window.history.back();
+          return;
+        }
+        const url = new URL(window.location.href);
+        url.searchParams.delete("series");
+        window.history.replaceState({}, "", url.toString());
+      }
+    } catch {}
+    setSelectedId(null);
+    setActiveSectionTab("sectional");
+  };
 
   const downloadTestPdf = (programId: string, testId: string, variant: "qEn" | "qHi" | "sEn" | "sHi" | "schedule", utr?: string) => {
     const params = new URLSearchParams({ programId, variant });
@@ -111,7 +162,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       <div className="space-y-6" data-tick={refreshTick}>
         <button
           type="button"
-          onClick={() => setSelectedId(null)}
+          onClick={closeProgram}
           className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -522,7 +573,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
             >
               {prog.bannerUrl && (
                 <div
-                  onClick={() => { setSelectedId(prog.id); setActiveSectionTab("sectional"); }}
+                  onClick={() => openProgram(prog)}
                   className="relative w-full aspect-video bg-slate-900 cursor-pointer overflow-hidden border-b border-slate-200"
                 >
                   <img
@@ -559,7 +610,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 </div>
 
                 <h2
-                  onClick={() => { setSelectedId(prog.id); setActiveSectionTab("sectional"); }}
+                  onClick={() => openProgram(prog)}
                   className="text-lg font-extrabold text-[#0B1B3D] hover:text-[#E60000] cursor-pointer leading-snug"
                 >
                   {isHi ? prog.titleHi || prog.titleEn : prog.titleEn}
@@ -596,7 +647,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => { setSelectedId(prog.id); setActiveSectionTab("sectional"); }}
+                  onClick={() => openProgram(prog)}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
                 >
                   {isUnlocked

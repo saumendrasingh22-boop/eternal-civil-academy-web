@@ -153,6 +153,7 @@ function istInputToIso(val: string): string {
 
 export default function AdminTestSeriesManager() {
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
+  const [initialLoading, setInitialLoading] = useState<boolean>(true);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [editing, setEditing] = useState<TestSeriesProgram>(emptyProgram());
   const [highlightsText, setHighlightsText] = useState(emptyProgram().highlights.join("\n"));
@@ -205,11 +206,24 @@ export default function AdminTestSeriesManager() {
           }
         }
       }
-    } catch {}
+    } catch {
+    } finally {
+      setInitialLoading(false);
+    }
   };
 
   useEffect(() => {
     loadAll();
+    const onPop = () => {
+      const st = window.history.state;
+      if (st && (st.ecaAdminTsView === "tests" || st.ecaAdminTsView === "series_form")) {
+        setViewMode(st.ecaAdminTsView);
+      } else {
+        setViewMode("list");
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -474,13 +488,31 @@ export default function AdminTestSeriesManager() {
     }));
   };
 
+  const pushAdminView = (nextView: ViewMode) => {
+    try {
+      if (typeof window !== "undefined") {
+        window.history.pushState({ ecaAdminTsView: nextView }, "", window.location.href);
+      }
+    } catch {}
+    setViewMode(nextView);
+  };
+
+  const goBackToAdminList = () => {
+    setStatusMsg("");
+    if (typeof window !== "undefined" && window.history.state?.ecaAdminTsView) {
+      window.history.back();
+      return;
+    }
+    setViewMode("list");
+  };
+
   const openNewSeriesForm = () => {
     const fresh = emptyProgram();
     setEditing(fresh);
     setHighlightsText(fresh.highlights.join("\n"));
     setExpandedTestId("");
     setStatusMsg("");
-    setViewMode("series_form");
+    pushAdminView("series_form");
   };
 
   const openSeriesTests = (p: TestSeriesProgram) => {
@@ -488,7 +520,7 @@ export default function AdminTestSeriesManager() {
     setHighlightsText((p.highlights || []).join("\n"));
     setExpandedTestId("");
     setStatusMsg("");
-    setViewMode("tests");
+    pushAdminView("tests");
   };
 
   const openEditSeriesForm = (p: TestSeriesProgram) => {
@@ -496,7 +528,7 @@ export default function AdminTestSeriesManager() {
     setHighlightsText((p.highlights || []).join("\n"));
     setExpandedTestId("");
     setStatusMsg("");
-    setViewMode("series_form");
+    pushAdminView("series_form");
   };
 
   return (
@@ -507,7 +539,7 @@ export default function AdminTestSeriesManager() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
             <div>
               <h2 className="text-lg sm:text-xl font-extrabold text-[#0B1B3D]">
-                Paid Test Series ({programs.length})
+                Paid Test Series {!initialLoading && `(${programs.length})`}
               </h2>
               <p className="text-xs text-slate-600 mt-0.5">
                 Open any Test Series to add or edit tests, or create a new Test Series.
@@ -528,7 +560,12 @@ export default function AdminTestSeriesManager() {
             </div>
           )}
 
-          {programs.length === 0 ? (
+          {initialLoading ? (
+            <div className="text-center py-10 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+              <div className="w-7 h-7 mx-auto rounded-full border-4 border-[#0B1B3D]/20 border-t-[#E60000] animate-spin" />
+              <div className="text-xs font-extrabold text-[#0B1B3D]">Loading your Paid Test Series...</div>
+            </div>
+          ) : programs.length === 0 ? (
             <div className="text-center py-10 bg-slate-50 border border-dashed border-slate-300 rounded-2xl space-y-3">
               <div className="text-sm font-extrabold text-[#0B1B3D]">No Paid Test Series Yet</div>
               <p className="text-xs text-slate-500">
@@ -606,10 +643,7 @@ export default function AdminTestSeriesManager() {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => {
-                  setStatusMsg("");
-                  setViewMode("list");
-                }}
+                onClick={goBackToAdminList}
                 className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs font-extrabold px-3 py-2 rounded-xl transition"
               >
                 <ArrowLeft className="w-4 h-4" /> Back to All Test Series
@@ -882,10 +916,7 @@ export default function AdminTestSeriesManager() {
             <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => {
-                  setStatusMsg("");
-                  setViewMode("list");
-                }}
+                onClick={goBackToAdminList}
                 className="inline-flex items-center gap-1 text-xs font-extrabold text-slate-600 hover:text-[#0B1B3D]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" /> Back to All Test Series
