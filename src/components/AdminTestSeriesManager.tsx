@@ -15,6 +15,7 @@ import {
   FolderOpen,
   X,
   RefreshCw,
+  Tag,
 } from "lucide-react";
 import {
   formatIstDateTime,
@@ -25,8 +26,9 @@ import {
 } from "@/lib/testSeriesProgramsTypes";
 import { getFreshAdminAccessToken } from "@/lib/adminTokenHelper";
 import CloudStorageUploadModal from "./CloudStorageUploadModal";
+import AdminCouponManager from "./AdminCouponManager";
 
-type ViewMode = "list" | "series_form" | "tests";
+type ViewMode = "list" | "series_form" | "tests" | "coupons";
 
 const SUBJECT_PRESETS: string[] = [
   "सामान्य अध्ययन पेपर-1 (General Studies Paper-1)",
@@ -680,13 +682,22 @@ export default function AdminTestSeriesManager() {
                 Open any Test Series to add or edit tests, or create a new Test Series.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={openNewSeriesForm}
-              className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold px-4 py-2.5 rounded-xl shadow-xs transition"
-            >
-              <Plus className="w-4 h-4" /> Add New Test Series
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setViewMode("coupons")}
+                className="inline-flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs sm:text-sm font-extrabold px-3.5 py-2.5 rounded-xl transition"
+              >
+                <Tag className="w-4 h-4 text-indigo-700" /> Manage Coupons
+              </button>
+              <button
+                type="button"
+                onClick={openNewSeriesForm}
+                className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold px-4 py-2.5 rounded-xl shadow-xs transition"
+              >
+                <Plus className="w-4 h-4" /> Add New Test Series
+              </button>
+            </div>
           </div>
 
           {statusMsg && (
@@ -769,6 +780,11 @@ export default function AdminTestSeriesManager() {
             </div>
           )}
         </>
+      )}
+
+      {/* ==================== VIEW 4: COUPON CODES MANAGER ==================== */}
+      {viewMode === "coupons" && (
+        <AdminCouponManager programs={programs} onBack={() => setViewMode("list")} />
       )}
 
       {/* ==================== VIEW 2: ADD / EDIT TEST SERIES FORM ==================== */}

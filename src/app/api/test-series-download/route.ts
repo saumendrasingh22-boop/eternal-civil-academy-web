@@ -170,7 +170,7 @@ export async function GET(req: NextRequest) {
         const freeOpen = test.isDemoFree || test.manualOverride === "force_unlocked";
         if (!freeOpen) {
           let paidVerified = false;
-          if (/^(\d{12}|pay_[A-Za-z0-9]+)$/.test(utr)) {
+          if (/^(\d{12}|pay_[A-Za-z0-9]+|COUPON_[A-Za-z0-9_-]+)$/.test(utr)) {
             const { data: ord } = await sb
               .from("payment_orders")
               .select("id, item_id, utr_number")

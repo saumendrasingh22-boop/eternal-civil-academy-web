@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
+import { normalizeCouponCode, type CouponCode } from "@/lib/couponsHelper";
 
 export const dynamic = "force-dynamic";
 
@@ -26,14 +27,14 @@ export async function POST(req: NextRequest) {
     const itemType = String(body?.itemType || "test_series").trim();
     const itemTitle = String(body?.itemTitle || "ECA Test Series").trim();
     const priceInr = Number(body?.priceInr) || 0;
-    const studentName = String(body?.studentName || "Student").trim();
-    const studentContact = String(body?.studentContact || "").trim();
+    const couponCode = normalizeCouponCode(body?.couponCode || "");
+    const studentName = String(body?.studentName || (couponCode ? `Razorpay (${couponCode})` : "Student")).trim();
+    const studentContact = String(body?.studentContact || couponCode || "").trim();
 
     if (!orderId || !paymentId || !signature) {
       return NextResponse.json({ error: "Incomplete Razorpay payment payload" }, { status: 400 });
     }
 
-    // Strict HMAC-SHA256 verification
     const expected = crypto
       .createHmac("sha256", keySecret)
       .update(`${orderId}|${paymentId}`)
@@ -43,7 +44,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Payment signature verification failed" }, { status: 400 });
     }
 
-    // Save verified order into Supabase payment_orders
     const sb = getSupabaseAdmin();
     if (sb) {
       await sb.from("payment_orders").insert({
@@ -57,6 +57,26 @@ export async function POST(req: NextRequest) {
         status: "Approved",
         is_approved: true,
       });
+
+      // Increment coupon usedCount if a coupon was applied
+      if (couponCode) {
+        const { data } = await sb
+          .from("site_cms_state")
+          .select("state_value")
+          .eq("state_key", "coupons_v1")
+          .maybeSingle();
+        if (Array.isArray(data?.state_value)) {
+          const updated = (data.state_value as CouponCode[]).map((c) =>
+            normalizeCouponCode(c.code) === couponCode
+              ? { ...c, usedCount: (c.usedCount || 0) + 1 }
+              : c
+          );
+          await sb.from("site_cms_state").upsert(
+            { state_key: "coupons_v1", state_value: updated, updated_at: new Date().toISOString() },
+            { onConflict: "state_key" }
+          );
+        }
+      }
     }
 
     return NextResponse.json({
