@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { Lock, Loader2 } from "lucide-react";
-import UpiUnlockModal from "@/components/UpiUnlockModal";
 import { submitUpiOrder } from "@/lib/paymentOrdersStore";
 
 declare global {
@@ -23,16 +22,28 @@ function loadRazorpayScript(): Promise<boolean> {
   });
 }
 
-export default function RazorpayPayButton({
-  itemId,
-  itemType = "test_series",
-  itemTitle,
-  priceInr,
-  unlockStatus = "locked",
-  pendingUtr,
-  buttonLabel = "Pay & Unlock",
-  onUnlocked,
-}: {
+function markLocalRazorpayApproved(paymentId: string) {
+  if (typeof window === "undefined" || !paymentId) return;
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k) continue;
+      const val = window.localStorage.getItem(k);
+      if (!val || !val.includes(paymentId)) continue;
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) {
+        const updated = parsed.map((row: any) =>
+          row && (row.utrNumber === paymentId || row.utr === paymentId)
+            ? { ...row, status: "approved", isApproved: true }
+            : row
+        );
+        window.localStorage.setItem(k, JSON.stringify(updated));
+      }
+    }
+  } catch {}
+}
+
+export interface RazorpayPayButtonProps {
   itemId: string;
   itemType?: "premium_notes" | "test_series" | "answer_evaluation" | "batch";
   itemTitle: string;
@@ -41,27 +52,22 @@ export default function RazorpayPayButton({
   pendingUtr?: string;
   buttonLabel?: string;
   onUnlocked?: () => void;
-}) {
+  onOrderSubmitted?: () => void;
+}
+
+export default function RazorpayPayButton({
+  itemId,
+  itemType = "test_series",
+  itemTitle,
+  priceInr,
+  buttonLabel = "Pay & Unlock",
+  onUnlocked,
+  onOrderSubmitted,
+}: RazorpayPayButtonProps) {
   const [loading, setLoading] = useState(false);
-  const [fallbackUpi, setFallbackUpi] = useState(false);
   const [errMsg, setErrMsg] = useState("");
 
-  // If Razorpay is not yet configured on Vercel, show existing UPI Modal seamlessly
-  const hasPublicKey = Boolean((process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "").trim());
-  if (fallbackUpi || !hasPublicKey) {
-    return (
-      <UpiUnlockModal
-        itemId={itemId}
-        itemType={itemType}
-        itemTitle={itemTitle}
-        priceInr={priceInr}
-        unlockStatus={unlockStatus}
-        pendingUtr={pendingUtr}
-        buttonLabel={buttonLabel}
-        onOrderSubmitted={onUnlocked}
-      />
-    );
-  }
+  const cleanLabel = /upi/i.test(buttonLabel) ? "Pay & Unlock" : buttonLabel;
 
   const startRazorpay = async () => {
     setErrMsg("");
@@ -74,7 +80,7 @@ export default function RazorpayPayButton({
       });
       const data = await res.json();
       if (res.status === 503 || data?.configured === false) {
-        setFallbackUpi(true);
+        setErrMsg("Payment gateway is activating. Please try again in a moment.");
         return;
       }
       if (!res.ok || !data?.orderId) {
@@ -113,7 +119,7 @@ export default function RazorpayPayButton({
           });
           const vData = await vRes.json();
           if (vRes.ok && vData?.verified) {
-            // Save local approved state immediately so UI unlocks in 0ms
+            const payId = String(response.razorpay_payment_id || "");
             submitUpiOrder({
               itemId,
               itemType,
@@ -121,9 +127,11 @@ export default function RazorpayPayButton({
               priceInr,
               studentName: "Razorpay Verified",
               studentContact: "Razorpay",
-              utrNumber: String(response.razorpay_payment_id || ""),
+              utrNumber: payId,
             });
+            markLocalRazorpayApproved(payId);
             if (onUnlocked) onUnlocked();
+            if (onOrderSubmitted) onOrderSubmitted();
           } else {
             setErrMsg(vData?.error || "Verification failed. Contact support with Payment ID.");
           }
@@ -150,7 +158,7 @@ export default function RazorpayPayButton({
       >
         {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Lock className="w-3.5 h-3.5" />}
         <span>
-          {buttonLabel} (₹{priceInr})
+          {cleanLabel} (₹{priceInr})
         </span>
       </button>
       {errMsg && <span className="text-[10px] font-bold text-red-600">{errMsg}</span>}
