@@ -26,6 +26,51 @@ import CloudStorageUploadModal from "./CloudStorageUploadModal";
 
 type ViewMode = "list" | "series_form" | "tests";
 
+const SUBJECT_PRESETS: string[] = [
+  "सामान्य अध्ययन पेपर-1 (General Studies Paper-1)",
+  "सामान्य अध्ययन पेपर-2 / सीसैट (General Studies Paper-2 / CSAT)",
+  "प्राचीन भारत का इतिहास (Ancient Indian History)",
+  "मध्यकालीन भारत का इतिहास (Medieval Indian History)",
+  "आधुनिक भारत का इतिहास एवं भारतीय राष्ट्रीय आंदोलन (Modern Indian History & Indian National Movement)",
+  "भारतीय कला एवं संस्कृति (Indian Art & Culture)",
+  "भारतीय इतिहास (Indian History)",
+  "भारत का भूगोल (Indian Geography)",
+  "विश्व का भूगोल (World Geography)",
+  "भूगोल (Geography)",
+  "भारतीय राजव्यवस्था एवं शासन (Indian Polity & Governance)",
+  "भारतीय अर्थव्यवस्था (Indian Economy)",
+  "भौतिक विज्ञान (Physics)",
+  "रसायन विज्ञान (Chemistry)",
+  "जीव विज्ञान (Biology)",
+  "सामान्य विज्ञान (General Science)",
+  "विज्ञान एवं प्रौद्योगिकी (Science & Technology)",
+  "पर्यावरण एवं पारिस्थितिकी (Environment & Ecology)",
+  "समसामयिकी (Current Affairs)",
+  "सामान्य ज्ञान एवं विविध (General Knowledge & Miscellaneous)",
+  "उत्तर प्रदेश विशेष (UP Special)",
+  "बिहार विशेष (Bihar Special)",
+  "मध्य प्रदेश विशेष (MP Special)",
+  "झारखंड विशेष (Jharkhand Special)",
+  "छत्तीसगढ़ विशेष (Chhattisgarh Special)",
+  "उत्तराखंड विशेष (Uttarakhand Special)",
+  "राजस्थान विशेष (Rajasthan Special)",
+];
+
+function inferTestTypeFromTitle(title: string): string {
+  const s = (title || "").toLowerCase();
+  if (
+    s.includes("csat") ||
+    s.includes("सीसैट") ||
+    s.includes("सामान्य अध्ययन पेपर-1") ||
+    s.includes("सामान्य अध्ययन पेपर-2") ||
+    s.includes("general studies paper-1") ||
+    s.includes("general studies paper-2")
+  ) {
+    return "Full Length Test";
+  }
+  return "Sectional Test";
+}
+
 function emptyProgram(): TestSeriesProgram {
   return {
     id: "",
@@ -73,9 +118,9 @@ function emptyTest(nextNum: number, prevTests: ScheduledSeriesTest[] = []): Sche
   return {
     id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     testNumber: nextNum,
-    titleEn: `Test ${nextNum}`,
-    titleHi: `Test ${nextNum}`,
-    syllabus: "General Studies-I",
+    titleEn: SUBJECT_PRESETS[0],
+    titleHi: SUBJECT_PRESETS[0],
+    syllabus: "Full Length Test",
     scheduledAtIso: new Date().toISOString(),
     isDemoFree: nextNum === 1,
     manualOverride: "auto",
@@ -261,7 +306,7 @@ export default function AdminTestSeriesManager() {
           meta: {
             code: (t.testCode || `ECA-B26${String(t.testNumber).padStart(2, "0")}`).trim(),
             series_title: (savedProg.titleEn || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
-            subject: (t.syllabus || t.titleEn || "General Studies-I").trim(),
+            subject: (t.titleEn || t.syllabus || "General Studies-I").trim(),
             titleEn: t.titleEn.trim() || `Test ${t.testNumber}`,
             titleHi: t.titleEn.trim() || `Test ${t.testNumber}`,
             series: (t.bookletSeries || "A").trim(),
@@ -847,7 +892,7 @@ export default function AdminTestSeriesManager() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 min-w-0">
                         <span className="bg-[#0B1B3D] text-white text-xs font-extrabold px-2.5 py-1 rounded-lg shrink-0">
-                          Test #{t.testNumber}
+                          TEST {t.testNumber}
                         </span>
                         <span className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate max-w-[220px] sm:max-w-xs">
                           {t.titleEn || `Test ${t.testNumber}`}
@@ -929,27 +974,60 @@ export default function AdminTestSeriesManager() {
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                              Test Title (Hindi / English)
+                              Test Title / Subject (Select Default or Type Custom)
                             </label>
-                            <input
-                              type="text"
-                              value={t.titleEn}
-                              onChange={(e) => updateTest(t.id, { titleEn: e.target.value, titleHi: e.target.value })}
-                              placeholder="e.g., Test 1 — Indian Geography"
-                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold"
-                            />
+                            <div className="space-y-1.5">
+                              <select
+                                value={SUBJECT_PRESETS.includes(t.titleEn) ? t.titleEn : ""}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  if (!val) return;
+                                  updateTest(t.id, {
+                                    titleEn: val,
+                                    titleHi: val,
+                                    syllabus: inferTestTypeFromTitle(val),
+                                  });
+                                }}
+                                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
+                              >
+                                <option value="">-- Choose Subject (27 Defaults) --</option>
+                                {SUBJECT_PRESETS.map((subj) => (
+                                  <option key={subj} value={subj}>
+                                    {subj}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                value={t.titleEn}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  const patch: Partial<ScheduledSeriesTest> = { titleEn: val, titleHi: val };
+                                  if (SUBJECT_PRESETS.includes(val)) {
+                                    patch.syllabus = inferTestTypeFromTitle(val);
+                                  }
+                                  updateTest(t.id, patch);
+                                }}
+                                placeholder="Or type any custom Test Title..."
+                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold"
+                              />
+                            </div>
                           </div>
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                              Subject (PDF Cover)
+                            <label className="block text-[11px] font-extrabold text-slate-700 mb-1 uppercase">
+                              TEST TYPE
                             </label>
                             <input
                               type="text"
+                              list="eca-test-type-presets"
                               value={t.syllabus}
                               onChange={(e) => updateTest(t.id, { syllabus: e.target.value })}
-                              placeholder="e.g., General Studies-I"
-                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold"
+                              placeholder="Full Length Test / Sectional Test"
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
                             />
+                            <div className="text-[10px] text-slate-500 mt-1">
+                              Auto-sets Full Length Test (GS-1 / CSAT) or Sectional Test — editable anytime.
+                            </div>
                           </div>
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -1240,6 +1318,11 @@ export default function AdminTestSeriesManager() {
           </div>
         </>
       )}
+
+      <datalist id="eca-test-type-presets">
+        <option value="Full Length Test" />
+        <option value="Sectional Test" />
+      </datalist>
 
       <CloudStorageUploadModal
         file={pendingUpload?.file || null}

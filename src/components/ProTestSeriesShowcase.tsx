@@ -247,7 +247,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
                       <span className="bg-[#0B1B3D] text-white font-extrabold px-2.5 py-0.5 rounded-md">
-                        Test #{t.testNumber}
+                        TEST {t.testNumber}
                       </span>
                       <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 font-extrabold px-2.5 py-0.5 rounded-md">
                         <Calendar className="w-3 h-3" /> {formatIstDateOnly(t.scheduledAtIso)}
@@ -278,7 +278,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
 
                     {t.syllabus && (
                       <p className="text-xs text-slate-600 font-medium">
-                        <strong className="text-slate-800">{isHi ? "सिलेबस:" : "Syllabus:"}</strong> {t.syllabus}
+                        <strong className="text-slate-800">TEST TYPE:</strong> {t.syllabus}
                       </p>
                     )}
 
@@ -541,7 +541,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   <tr className="bg-[#0B1B3D] text-white">
                     <th className="p-2.5 rounded-tl-lg">#</th>
                     <th className="p-2.5">{isHi ? "तिथि" : "Date"}</th>
-                    <th className="p-2.5">{isHi ? "टेस्ट व सिलेबस" : "Test & Syllabus"}</th>
+                    <th className="p-2.5">TEST &amp; TEST TYPE</th>
                     <th className="p-2.5 rounded-tr-lg">{isHi ? "स्थिति" : "Access"}</th>
                   </tr>
                 </thead>
@@ -551,7 +551,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                     .sort((a, b) => a.testNumber - b.testNumber)
                     .map((t) => (
                       <tr key={t.id} className="hover:bg-slate-50">
-                        <td className="p-2.5 font-extrabold text-[#0B1B3D]">T{t.testNumber}</td>
+                        <td className="p-2.5 font-extrabold text-[#0B1B3D]">TEST {t.testNumber}</td>
                         <td className="p-2.5 font-bold whitespace-nowrap text-slate-700">
                           {formatIstDateOnly(t.scheduledAtIso)}
                         </td>
