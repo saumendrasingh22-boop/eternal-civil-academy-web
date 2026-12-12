@@ -173,8 +173,6 @@ export default function LiveCbtSimulatorPage() {
   const resumedOnceRef = React.useRef<boolean>(false);
   const [showExitModal, setShowExitModal] = useState<boolean>(false);
   const [showPaletteDrawer, setShowPaletteDrawer] = useState<boolean>(false);
-  const [resumedBanner, setResumedBanner] = useState<string>("");
-
   // ECA_DITTO_PDF_LOADER: Check /api/test-series-programs FIRST so Paid Test Series ALWAYS gets 100% Ditto PDFs!
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -197,7 +195,16 @@ export default function LiveCbtSimulatorPage() {
             question = match.questionPdfEnUrl || match.questionPdfHiUrl || "";
             solEn = match.solutionPdfEnUrl || "";
             solHi = match.solutionPdfHiUrl || "";
-            if (match.durationMinutes) setQuizDurationSec(Number(match.durationMinutes) * 60);
+            if (match.durationMinutes) {
+              const durSec = Number(match.durationMinutes) * 60;
+              setQuizDurationSec(durSec);
+              // ECA_SYNC_DURATION_TO_TIMER: Set full test timer unless a paused timer is already saved
+              try {
+                const rawP = window.localStorage.getItem("eca_cbt_paused_v1");
+                const pMap = rawP ? JSON.parse(rawP) : {};
+                if (!pMap?.[slug]?.timeLeft) setTimeLeft(durSec);
+              } catch { setTimeLeft(durSec); }
+            }
             foundProgMatch = true;
             setMarkingScheme({
               maxMarks: match.maxMarks ? Number(match.maxMarks) : undefined,
@@ -295,6 +302,7 @@ export default function LiveCbtSimulatorPage() {
     }
   }, []);
 
+  // ECA_RELIABLE_TIMER_AND_AUTOSAVE: Always ticks once questions load; pauses only on submit or exit modal
   useEffect(() => {
     if (submitted || questions.length === 0 || showExitModal) return;
     const timer = setInterval(() => {
@@ -308,7 +316,41 @@ export default function LiveCbtSimulatorPage() {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [submitted]);
+  }, [submitted, questions.length, showExitModal]);
+
+  // Auto-save test progress continuously + on tab close/navigation so no attempt is ever lost
+  useEffect(() => {
+    if (submitted || questions.length === 0 || typeof window === "undefined") return;
+    const saveNow = () => {
+      try {
+        const slugKey = getCbtSlugKey();
+        const raw = window.localStorage.getItem("eca_cbt_paused_v1");
+        const all = raw ? JSON.parse(raw) : {};
+        all[slugKey] = {
+          currentIdx,
+          answers,
+          markedReview,
+          timeLeft,
+          totalQuestions: questions.length,
+          pausedAt: new Date().toISOString(),
+        };
+        window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
+      } catch {}
+    };
+    saveNow();
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      saveNow();
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", saveNow);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", saveNow);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitted, questions.length, currentIdx, answers, markedReview, Math.floor(timeLeft / 5)]);
 
   
   // ECA_PAUSE_RESUME_ENGINE: Auto-restore paused test progress & clear on submit
@@ -336,8 +378,8 @@ export default function LiveCbtSimulatorPage() {
         if (typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
           setTimeLeft(saved.timeLeft);
         }
-        setResumedBanner(`Resumed from Q#${Math.min(questions.length, (saved.currentIdx || 0) + 1)}`);
-        setTimeout(() => setResumedBanner(""), 4500);
+        
+        
       }
     } catch {}
   }, [questions.length]);
@@ -925,11 +967,7 @@ export default function LiveCbtSimulatorPage() {
         </div>
       </div>
 
-      {resumedBanner && (
-        <div className="mt-4 bg-amber-50 border border-amber-300 text-amber-950 text-xs font-extrabold px-4 py-2.5 rounded-xl flex items-center justify-between">
-          <span>▶ {resumedBanner} — Your previous answers &amp; timer were restored!</span>
-        </div>
-      )}
+      
 
       <div className="max-w-4xl mx-auto mt-6">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col justify-between">

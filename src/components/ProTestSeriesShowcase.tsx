@@ -395,11 +395,6 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           const isAttempted = Boolean(st && st.attempts > 0);
                           return (
                             <>
-                              {isPaused && (
-                                <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-950 border border-amber-300 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl">
-                                  ⏸ {isHi ? `पॉज़ किया गया (Q#${(pz.currentIdx || 0) + 1})` : `Paused (Q#${(pz.currentIdx || 0) + 1})`}
-                                </span>
-                              )}
                               {isAttempted && (
                                 <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl">
                                   ✓ {isHi ? `अटेम्प्टेड (${st.attempts}x)` : `Attempted (${st.attempts}x)`} • {isHi ? "स्कोर" : "Official Score"}: {st.firstScore}/{st.firstMax}
