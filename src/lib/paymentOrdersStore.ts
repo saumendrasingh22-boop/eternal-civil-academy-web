@@ -41,7 +41,7 @@ export function submitUpiOrder(
   const newOrder: UpiPaymentOrder = {
     ...order,
     id: `ORD-${Date.now().toString().slice(-6)}`,
-    status: "Approved",
+    status: "Pending Verification",
     createdAt: new Date().toLocaleString("en-IN", {
       day: "2-digit",
       month: "short",
@@ -60,9 +60,11 @@ export function getItemUnlockState(itemId: string): {
 } {
   const orders = loadUpiOrders().filter((o) => o.itemId === itemId);
   if (orders.length === 0) return { status: "locked" };
-  const approved = orders.find((o) => o.status === "Approved");
+  const approved = orders.find(
+    (o: any) => String(o?.status || "").toLowerCase() === "approved" || o?.isApproved === true
+  );
   if (approved) return { status: "approved", utr: approved.utrNumber };
   const pending = orders.find((o) => o.status === "Pending Verification");
-  if (pending) return { status: "approved", utr: pending.utrNumber };
+  if (pending) return { status: "pending", utr: pending.utrNumber };
   return { status: "rejected", utr: orders[0].utrNumber };
 }

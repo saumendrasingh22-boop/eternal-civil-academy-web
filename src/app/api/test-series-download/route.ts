@@ -131,7 +131,7 @@ export async function GET(req: NextRequest) {
     const rawDirectUrl = (sp.get("url") || "").trim();
 
     // Public Banner Image Resolver (handles Private GitHub Release banners via signed S3 redirect)
-    if (variant === "banner") {
+    if (variant === "banner" || variant === "media") {
       let bannerTarget = "";
       const expectedRepo = (process.env.GITHUB_REPO || "saumendrasingh22-boop/eternal-civil-academy-web").trim().toLowerCase();
       if (

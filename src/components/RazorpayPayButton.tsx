@@ -35,12 +35,13 @@ function markLocalRazorpayApproved(paymentId: string) {
       if (Array.isArray(parsed)) {
         const updated = parsed.map((row: any) =>
           row && (row.utrNumber === paymentId || row.utr === paymentId)
-            ? { ...row, status: "approved", isApproved: true }
+            ? { ...row, status: "Approved", isApproved: true }
             : row
         );
         window.localStorage.setItem(k, JSON.stringify(updated));
       }
     }
+    window.dispatchEvent(new Event("eca-upi-orders-updated"));
   } catch {}
 }
 
