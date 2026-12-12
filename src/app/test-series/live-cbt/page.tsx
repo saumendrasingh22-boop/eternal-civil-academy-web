@@ -167,6 +167,7 @@ export default function LiveCbtSimulatorPage() {
   const [dittoPdfLinks, setDittoPdfLinks] = useState<{ question?: string; solEn?: string; solHi?: string }>({});
   const [attemptInfo, setAttemptInfo] = useState<{ attempts: number; firstScore: number; firstMax: number } | null>(null);
   const [quizDurationSec, setQuizDurationSec] = useState<number>(600);
+  const [markingScheme, setMarkingScheme] = useState<{ maxMarks?: number; negativeFraction?: string; positiveMarks?: number; negativeMarks?: number }>({});
   const recordedSubmitRef = React.useRef<boolean>(false);
 
   // ECA_DITTO_PDF_LOADER: Check /api/test-series-programs FIRST so Paid Test Series ALWAYS gets 100% Ditto PDFs!
@@ -179,6 +180,7 @@ export default function LiveCbtSimulatorPage() {
       let question = "";
       let solEn = "";
       let solHi = "";
+      let foundProgMatch = false; // ECA_DYNAMIC_MARKS_LOADED
       // 1. Priority: Paid Test Series Programs (100% Ditto Bot PDFs)
       try {
         const pr = await fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" });
@@ -191,6 +193,12 @@ export default function LiveCbtSimulatorPage() {
             solEn = match.solutionPdfEnUrl || "";
             solHi = match.solutionPdfHiUrl || "";
             if (match.durationMinutes) setQuizDurationSec(Number(match.durationMinutes) * 60);
+            foundProgMatch = true;
+            setMarkingScheme({
+              maxMarks: match.maxMarks ? Number(match.maxMarks) : undefined,
+              negativeFraction: match.negativeFraction || (match.negativeMarks === 0 ? "none" : undefined),
+              negativeMarks: match.negativeMarks !== undefined ? Number(match.negativeMarks) : undefined,
+            });
             break;
           }
         }
@@ -206,6 +214,14 @@ export default function LiveCbtSimulatorPage() {
             solEn = solEn || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
             solHi = solHi || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
             if (q.durationMinutes) setQuizDurationSec(Number(q.durationMinutes) * 60);
+            if (!foundProgMatch) {
+              setMarkingScheme({
+                maxMarks: q.maxMarks ? Number(q.maxMarks) : (q.positiveMarks && q.questions?.length ? Number(q.positiveMarks) * q.questions.length : undefined),
+                negativeFraction: q.negativeFraction,
+                positiveMarks: q.positiveMarks ? Number(q.positiveMarks) : undefined,
+                negativeMarks: q.negativeMarks !== undefined ? Number(q.negativeMarks) : undefined,
+              });
+            }
           }
         } catch {}
       }
@@ -315,8 +331,27 @@ export default function LiveCbtSimulatorPage() {
     });
 
     const skipped = questions.length - (correct + wrong);
-    const score = Math.max(0, correct * 2 - wrong * 0.666).toFixed(2);
-    const max = (questions.length * 2).toFixed(2);
+    const qTotal = Math.max(1, questions.length);
+    const effectiveMax =
+      markingScheme.maxMarks && markingScheme.maxMarks > 0
+        ? markingScheme.maxMarks
+        : markingScheme.positiveMarks && markingScheme.positiveMarks > 0
+        ? markingScheme.positiveMarks * qTotal
+        : qTotal * 2;
+    const posPerQ = effectiveMax / qTotal;
+    const frac = markingScheme.negativeFraction;
+    const negPerQ =
+      frac === "none"
+        ? 0
+        : frac === "1/4"
+        ? posPerQ / 4
+        : frac === "1/3"
+        ? posPerQ / 3
+        : markingScheme.negativeMarks !== undefined
+        ? markingScheme.negativeMarks
+        : posPerQ / 3;
+    const score = Math.max(0, correct * posPerQ - wrong * negPerQ).toFixed(2);
+    const max = effectiveMax.toFixed(2);
     const attempted = correct + wrong;
     const accuracy = attempted > 0 ? Math.round((correct / attempted) * 100) : 0;
 
@@ -334,6 +369,8 @@ export default function LiveCbtSimulatorPage() {
       skipped,
       score,
       max,
+      posPerQ,
+      negPerQ,
       accuracy,
       subjectStats,
       strongSubjects,
@@ -713,7 +750,7 @@ export default function LiveCbtSimulatorPage() {
                             : "bg-red-100 text-[#E60000]"
                         }`}
                       >
-                        {!userAns ? "Skipped" : isRight ? "Correct (+2.00)" : "Mistake (-0.66)"}
+                        {!userAns ? "Skipped" : isRight ? `Correct (+${res.posPerQ.toFixed(2)})` : res.negPerQ > 0 ? `Mistake (-${res.negPerQ.toFixed(2)})` : "Wrong (0)"}
                       </span>
                     </div>
                     <div className="text-sm font-bold text-slate-900 whitespace-pre-line">{renderExamStem(qText)}</div>
