@@ -235,7 +235,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           const sectionalTests = tests.filter((t) => !isFullLengthTest(t));
           const fullLengthTests = tests.filter((t) => isFullLengthTest(t));
 
-          const renderTestCard = (t: ScheduledSeriesTest) => {
+          const renderTestCard = (t: ScheduledSeriesTest, displayNum: number) => {
               const timeOpen = isTestTimeReached(t, nowMs);
               const isFreeDemo = t.isDemoFree || t.manualOverride === "force_unlocked";
               const canAccess = timeOpen && (isFreeDemo || isSeriesPaidUnlocked);
@@ -256,7 +256,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
                       <span className="bg-[#0B1B3D] text-white font-extrabold px-2.5 py-0.5 rounded-md">
-                        TEST {t.testNumber}
+                        TEST {displayNum}
                       </span>
                       <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 font-extrabold px-2.5 py-0.5 rounded-md">
                         <Calendar className="w-3 h-3" /> {formatIstDateOnly(t.scheduledAtIso)}
@@ -460,7 +460,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 <div className="space-y-4">
                   <div className="space-y-3">
                     {sectionalTests.length > 0 ? (
-                      sectionalTests.map(renderTestCard)
+                      sectionalTests.map((t, idx) => renderTestCard(t, idx + 1))
                     ) : (
                       <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
                         Sectional Tests will be uploaded soon.
@@ -480,7 +480,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                         </span>
                       </div>
                       <div className="space-y-3">
-                        {fullLengthTests.map(renderTestCard)}
+                        {fullLengthTests.map((t, idx) => renderTestCard(t, idx + 1))}
                       </div>
                     </div>
                   )}
@@ -488,7 +488,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               ) : (
                 <div className="space-y-3">
                   {fullLengthTests.length > 0 ? (
-                    fullLengthTests.map(renderTestCard)
+                    fullLengthTests.map((t, idx) => renderTestCard(t, idx + 1))
                   ) : (
                     <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
                       Full Length Tests will be uploaded soon.
