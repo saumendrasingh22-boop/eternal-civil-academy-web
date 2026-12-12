@@ -4,6 +4,7 @@ Zero-AI 100% Ditto Paid Test Series PDF + Live CBT Builder.
 Uses the exact verbatim ECA PDF Studio Bot parser & WeasyPrint engine.
 Uploads all 3 PDFs (Bilingual Question Paper, Hindi Solution, English Solution)
 directly to GitHub Releases (0 MB Supabase Storage) and syncs Live CBT JSON.
+Supports sequential batch rebuilds and cleans up superseded old PDFs safely.
 """
 import argparse
 import json
@@ -14,6 +15,7 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import unquote
 
 import requests
 
@@ -79,7 +81,6 @@ def upload_pdf_to_github(release_obj: dict, pdf_path: Path, asset_name: str) -> 
         "Accept": "application/vnd.github+json",
         "User-Agent": "ECA-Ditto-Builder/1.0",
     }
-    # Remove same-name asset if exists
     for asset in release_obj.get("assets", []):
         if asset.get("name") == asset_name:
             requests.delete(
@@ -104,6 +105,38 @@ def upload_pdf_to_github(release_obj: dict, pdf_path: Path, asset_name: str) -> 
     )
     up.raise_for_status()
     return str(up.json().get("browser_download_url", ""))
+
+
+def delete_old_github_assets(release_obj: dict, old_urls: list[str], keep_names: set[str]) -> None:
+    if not old_urls:
+        return
+    old_names: set[str] = set()
+    for u in old_urls:
+        if not isinstance(u, str) or f"/releases/download/{RELEASE_TAG}/" not in u:
+            continue
+        fname = unquote(u.split("?")[0].rsplit("/", 1)[-1]).strip()
+        if fname and fname not in keep_names:
+            old_names.add(fname)
+    if not old_names:
+        return
+
+    headers = {
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "ECA-Ditto-Builder/1.0",
+    }
+    for asset in release_obj.get("assets", []):
+        aname = str(asset.get("name") or "")
+        if aname in old_names and asset.get("id"):
+            try:
+                requests.delete(
+                    f"https://api.github.com/repos/{GITHUB_REPO}/releases/assets/{asset['id']}",
+                    headers=headers,
+                    timeout=20,
+                )
+                print(f"Cleaned up superseded GitHub asset: {aname}")
+            except Exception as exc:
+                print(f"Warning: could not delete old asset {aname}: {exc}")
 
 
 def build_cbt_quiz_payload(job: dict, merged: list) -> dict:
@@ -212,8 +245,8 @@ def process_job(job: dict, release_obj: dict) -> None:
                     "d": str(o_hi.get("D") or ""),
                 }
                 if has_five:
-                    en_opts["e"] = "Not Attempted"
-                    hi_opts["e"] = "प्रयास नहीं किया"
+                    en_opts["e"] = str(o_en.get("E") or "Not Attempted")
+                    hi_opts["e"] = str(o_hi.get("E") or "प्रयास नहीं किया")
                 merged.append(QuestionItem(
                     q_no=int(item.get("id") or idx),
                     hi_body=str(item.get("questionHi") or item.get("questionEn") or ""),
@@ -257,7 +290,7 @@ def process_job(job: dict, release_obj: dict) -> None:
             sol_hi_path = tdir / f"{safe_code}_Solution_Hindi_{rand_hex}.pdf"
             sol_en_path = tdir / f"{safe_code}_Solution_English_{rand_hex}.pdf"
 
-            print(f"[{job_id}] Building 100% Ditto Question Paper PDF ({len(merged)} Qs)...")
+            print(f"[{job_id}] Building 100% Ditto Question Paper PDF ({len(merged)} Qs, Marks={meta['marks']})...")
             build_test_question_paper_pdf(merged, meta, qp_path)
 
             print(f"[{job_id}] Building Hindi Solution PDF...")
@@ -294,6 +327,16 @@ def process_job(job: dict, release_obj: dict) -> None:
                 "totalQuestions": len(merged),
                 "cbtQuiz": cbt_quiz,
             })
+
+            # Clean up superseded old PDFs only after new URLs are live in Supabase
+            old_urls = job.get("oldPdfUrls") or []
+            if isinstance(old_urls, list) and old_urls:
+                delete_old_github_assets(
+                    release_obj,
+                    old_urls,
+                    {qp_path.name, sol_hi_path.name, sol_en_path.name},
+                )
+
             print(f"[{job_id}] SUCCESS: 3 Ditto PDFs + Live CBT synced!")
     except Exception as exc:
         print(f"[{job_id}] ERROR: {exc}", file=sys.stderr)
@@ -336,8 +379,16 @@ def main() -> None:
         sys.exit(1)
 
     release_obj = ensure_github_release()
-    for job in jobs:
-        process_job(job, release_obj)
+    failures = 0
+    for idx, job in enumerate(jobs, start=1):
+        print(f"=== Processing job {idx}/{len(jobs)}: {job.get('jobId')} ===")
+        try:
+            process_job(job, release_obj)
+        except Exception as exc:
+            failures += 1
+            print(f"Job {job.get('jobId')} failed, continuing remaining jobs: {exc}", file=sys.stderr)
+    if failures and failures == len(jobs):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   FolderOpen,
   X,
+  RefreshCw,
 } from "lucide-react";
 import {
   formatIstDateTime,
@@ -163,6 +164,12 @@ export default function AdminTestSeriesManager() {
   const [txtFilesMap, setTxtFilesMap] = useState<Record<string, { en?: File; hi?: File }>>({});
   const [cardMsgMap, setCardMsgMap] = useState<Record<string, { type: "info" | "error" | "ok"; text: string }>>({});
   const [buildingTestId, setBuildingTestId] = useState("");
+  const [rebuildingTestId, setRebuildingTestId] = useState("");
+  const [showBulkBox, setShowBulkBox] = useState(false);
+  const [bulkMarks, setBulkMarks] = useState<number>(150);
+  const [bulkNegFrac, setBulkNegFrac] = useState<"1/3" | "1/4" | "none">("1/3");
+  const [bulkOnlyMismatched, setBulkOnlyMismatched] = useState(true);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [expandedTestId, setExpandedTestId] = useState<string>("");
   const [pendingUpload, setPendingUpload] = useState<{
     file: File;
@@ -443,6 +450,138 @@ export default function AdminTestSeriesManager() {
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleRebuildSingleTestPdfs = async (t: ScheduledSeriesTest) => {
+    if (!t.linkedSmartQuizSlug) {
+      setCardMsg(t.id, "error", "No saved questions found yet. Upload English + Hindi .txt once first.");
+      return;
+    }
+    const token = await getFreshAdminAccessToken();
+    if (!token) {
+      setCardMsg(t.id, "error", "Admin session expired. Please refresh and sign in again.");
+      return;
+    }
+    setRebuildingTestId(t.id);
+    setCardMsg(t.id, "info", "Saving updated details & queuing 3 Ditto PDFs rebuild (no .txt needed)...");
+    try {
+      const saveRes = await fetch("/api/test-series-programs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: "save_program", program: buildPayload(editing) }),
+      });
+      const saveData = await saveRes.json();
+      if (!saveRes.ok || !saveData?.program) {
+        setCardMsg(t.id, "error", `Save failed: ${saveData?.error || saveRes.status}`);
+        return;
+      }
+      const savedProg: TestSeriesProgram = saveData.program;
+      setEditing(savedProg);
+
+      const dur = Number(t.durationMinutes) || 120;
+      const timeLabel = dur === 120 ? "2 Hours" : dur === 90 ? "1.5 Hours" : `${dur} Mins`;
+      const negFrac =
+        t.negativeFraction ||
+        (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3");
+
+      const rebRes = await fetch("/api/test-series-txt-build", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: "rebuild_from_cbt",
+          programId: savedProg.id,
+          testId: t.id,
+          linkedSmartQuizSlug: t.linkedSmartQuizSlug,
+          isDemoFree: t.isDemoFree,
+          meta: {
+            code: (t.testCode || `${savedProg.examTag.replace(/\s+/g, "-")}-T${t.testNumber}`).trim(),
+            series_title: (savedProg.titleEn || savedProg.titleHi || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
+            subject: (t.titleEn || t.syllabus || "General Studies-I").trim(),
+            titleEn: (t.titleEn || `Test ${t.testNumber}`).trim(),
+            titleHi: (t.titleEn || `Test ${t.testNumber}`).trim(),
+            series: (t.bookletSeries || "A").trim(),
+            time: timeLabel,
+            marks: String(t.maxMarks || 150),
+            durationMinutes: dur,
+            negativeFraction: negFrac,
+            negativeMarks: t.negativeMarks !== undefined ? t.negativeMarks : 0.33,
+            priceInr: savedProg.priceInr || 0,
+          },
+        }),
+      });
+      const rebData = await rebRes.json();
+      if (!rebRes.ok || !rebData?.ok) {
+        setCardMsg(t.id, "error", `Rebuild failed: ${rebData?.error || rebRes.status}`);
+        return;
+      }
+      setCardMsg(
+        t.id,
+        "ok",
+        `Live CBT updated immediately! 3 PDFs rebuilding with ${t.maxMarks || 150} Marks (~60-90s).`
+      );
+      await loadAll(savedProg.id);
+    } catch (e: any) {
+      setCardMsg(t.id, "error", `Network error: ${e?.message || "request failed"}`);
+    } finally {
+      setRebuildingTestId("");
+    }
+  };
+
+  const handleBulkMarksAndRebuild = async () => {
+    if (!editing.id) {
+      setStatusMsg("Please save the Test Series first.");
+      return;
+    }
+    const targetMarks = Math.max(1, Number(bulkMarks) || 150);
+    const matchingTests = editing.tests.filter((t) => {
+      if (!bulkOnlyMismatched) return true;
+      const curMarks = Number(t.maxMarks) || 150;
+      const curFrac =
+        t.negativeFraction ||
+        (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3");
+      return curMarks !== targetMarks || curFrac !== bulkNegFrac;
+    });
+    if (matchingTests.length === 0) {
+      setStatusMsg(`All ${editing.tests.length} tests already have ${targetMarks} Marks (${bulkNegFrac}). Nothing to update!`);
+      return;
+    }
+    const confirmed = window.confirm(
+      `Update ${matchingTests.length} test(s) to Max Marks ${targetMarks} (${bulkNegFrac === "none" ? "No Negative" : bulkNegFrac + " Negative"}) and rebuild their 3 PDFs sequentially in 1 GitHub run?\n\nLive CBT scoring updates immediately; old superseded PDFs are cleaned up automatically.`
+    );
+    if (!confirmed) return;
+
+    const token = await getFreshAdminAccessToken();
+    if (!token) {
+      setStatusMsg("Admin session expired. Please refresh and sign in again.");
+      return;
+    }
+    setBulkBusy(true);
+    setStatusMsg(`Updating ${matchingTests.length} test(s) to ${targetMarks} Marks & queuing sequential PDF rebuild...`);
+    try {
+      const res = await fetch("/api/test-series-txt-build", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          action: "bulk_update_marks_and_rebuild",
+          programId: editing.id,
+          targetMaxMarks: targetMarks,
+          negativeFraction: bulkNegFrac,
+          onlyMismatched: bulkOnlyMismatched,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        setStatusMsg(`Bulk update failed: ${data?.error || res.status}`);
+        return;
+      }
+      setStatusMsg(data.message || "Bulk update & sequential PDF rebuild started!");
+      setShowBulkBox(false);
+      await loadAll(editing.id);
+    } catch (e: any) {
+      setStatusMsg(`Network error: ${e?.message || "request failed"}`);
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -940,6 +1079,19 @@ export default function AdminTestSeriesManager() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {editing.tests.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowBulkBox((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-3.5 py-2.5 rounded-xl border transition ${
+                    showBulkBox
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-200"
+                  }`}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Bulk Marks &amp; Rebuild
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setViewMode("series_form")}
@@ -956,6 +1108,75 @@ export default function AdminTestSeriesManager() {
               </button>
             </div>
           </div>
+
+          {showBulkBox && (
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs sm:text-sm font-extrabold text-indigo-950">
+                    Bulk Update Max Marks &amp; Rebuild PDFs (No .txt Re-upload Needed)
+                  </div>
+                  <p className="text-[11px] font-medium text-indigo-800">
+                    Fixes Live CBT marks immediately and rebuilds only changed tests sequentially in 1 safe GitHub Actions run.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowBulkBox(false)}
+                  className="text-indigo-700 hover:bg-indigo-100 p-1 rounded-lg"
+                  title="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <div>
+                  <label className="block text-[10px] font-extrabold text-indigo-950 mb-1">
+                    Max Marks (पूर्णांक)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={bulkMarks}
+                    onChange={(e) => setBulkMarks(Number(e.target.value) || 150)}
+                    className="w-28 rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-[#0B1B3D]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-extrabold text-indigo-950 mb-1">
+                    Negative Marking
+                  </label>
+                  <select
+                    value={bulkNegFrac}
+                    onChange={(e) => setBulkNegFrac(e.target.value as "1/3" | "1/4" | "none")}
+                    className="rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-[#0B1B3D]"
+                  >
+                    <option value="1/3">1/3 Negative</option>
+                    <option value="1/4">1/4 Negative</option>
+                    <option value="none">No Negative</option>
+                  </select>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-indigo-950 pb-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bulkOnlyMismatched}
+                    onChange={(e) => setBulkOnlyMismatched(e.target.checked)}
+                    className="rounded border-indigo-300"
+                  />
+                  Only fix mismatched tests (skip already correct)
+                </label>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={handleBulkMarksAndRebuild}
+                  className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-xs transition"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${bulkBusy ? "animate-spin" : ""}`} />
+                  {bulkBusy ? "Applying..." : "Apply Marks & Rebuild PDFs"}
+                </button>
+              </div>
+            </div>
+          )}
 
           {statusMsg && (
             <div className="bg-blue-50 border border-blue-200 text-[#0B1B3D] text-xs font-bold px-4 py-2.5 rounded-xl">
@@ -1007,6 +1228,9 @@ export default function AdminTestSeriesManager() {
                             {t.syllabus}
                           </span>
                         )}
+                        <span className="text-[11px] font-extrabold text-indigo-900 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
+                          {t.maxMarks ?? 150} Marks
+                        </span>
                         <span className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
                           Unlocks: {formatIstDateTime(t.scheduledAtIso)}
                         </span>
@@ -1056,12 +1280,24 @@ export default function AdminTestSeriesManager() {
                         </button>
                         <button
                           type="button"
-                          disabled={busy || buildingTestId === t.id}
+                          disabled={busy || buildingTestId === t.id || rebuildingTestId === t.id}
                           onClick={() => handleSaveTestOnly(t)}
                           className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg transition"
                         >
                           <Save className="w-3 h-3" /> Save
                         </button>
+                        {t.linkedSmartQuizSlug && (
+                          <button
+                            type="button"
+                            disabled={busy || buildingTestId === t.id || rebuildingTestId === t.id || isQueued}
+                            onClick={() => handleRebuildSingleTestPdfs(t)}
+                            title="Rebuild 3 Ditto PDFs with updated Title / Marks / Time without re-uploading .txt"
+                            className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg transition"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${rebuildingTestId === t.id ? "animate-spin" : ""}`} />
+                            {rebuildingTestId === t.id ? "Rebuilding..." : "Rebuild PDFs"}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => removeTestRow(t.id)}

@@ -18,6 +18,7 @@ interface TxtBuildJob {
   hindiTxt: string;
   cbtQuestions?: any[];
   hasFiveOptions?: boolean;
+  oldPdfUrls?: string[];
   meta: {
     code: string;
     series_title: string;
@@ -29,6 +30,7 @@ interface TxtBuildJob {
     marks: string;
     durationMinutes: number;
     positiveMarks?: number;
+    negativeFraction?: string;
     negativeMarks?: number;
     priceInr?: number;
   };
@@ -88,6 +90,25 @@ async function saveState(key: string, value: unknown): Promise<string | null> {
   return error ? error.message : null;
 }
 
+function calcPosNeg(maxMarks: number, totalQuestions: number, negFraction: string) {
+  const qCnt = Math.max(1, Number(totalQuestions) || 150);
+  const pos = Number((maxMarks / qCnt).toFixed(4));
+  const frac = (negFraction || "1/3").trim().toLowerCase();
+  const neg =
+    frac === "none" || frac === "0"
+      ? 0
+      : frac === "1/4"
+      ? Number((pos / 4).toFixed(4))
+      : Number((pos / 3).toFixed(4));
+  return { pos, neg };
+}
+
+function detectFiveOptions(questions: any[]): boolean {
+  if (!Array.isArray(questions) || questions.length === 0) return false;
+  const sample = questions[0];
+  return Boolean(sample?.optionsEn?.E || sample?.optionsHi?.E);
+}
+
 async function triggerGithubDittoWorkflow(jobId: string): Promise<{ triggered: boolean; note: string }> {
   const ghToken = (process.env.GITHUB_PAT || process.env.GITHUB_TOKEN || "").trim();
   const repo = (process.env.GITHUB_REPO || "saumendrasingh22-boop/eternal-civil-academy-web").trim();
@@ -114,7 +135,9 @@ async function triggerGithubDittoWorkflow(jobId: string): Promise<{ triggered: b
     if (res.ok || res.status === 204) {
       return {
         triggered: true,
-        note: "GitHub Actions triggered instantly! 3 Ditto PDFs + Live CBT will be ready in ~60-90 seconds.",
+        note: jobId
+          ? "GitHub Actions triggered instantly! 3 Ditto PDFs + Live CBT will be ready in ~60-90 seconds."
+          : "GitHub Actions triggered! All queued tests are rebuilding sequentially in one safe run.",
       };
     }
     const errText = await res.text();
@@ -185,6 +208,7 @@ export async function POST(req: NextRequest) {
           marks: String(meta.marks || "150").trim(),
           durationMinutes: Number(meta.durationMinutes) || 120,
           positiveMarks: meta.positiveMarks !== undefined ? Number(meta.positiveMarks) : undefined,
+          negativeFraction: meta.negativeFraction ? String(meta.negativeFraction) : undefined,
           negativeMarks: meta.negativeMarks !== undefined ? Number(meta.negativeMarks) : undefined,
           priceInr: Number(meta.priceInr) || 0,
         },
@@ -195,11 +219,10 @@ export async function POST(req: NextRequest) {
       const nextJobs = [
         newJob,
         ...existingJobs.filter((j) => !(j.programId === programId && j.testId === testId)),
-      ].slice(0, 15);
+      ].slice(0, 60);
       const jErr = await saveState(JOBS_KEY, nextJobs);
       if (jErr) return NextResponse.json({ error: jErr }, { status: 500 });
 
-      // Update test status in test_series_programs_v1
       const programs = await loadState<TestSeriesProgram[]>(PROGRAMS_KEY, []);
       const nextPrograms = programs.map((p) => {
         if (p.id !== programId) return p;
@@ -243,51 +266,86 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "programId, testId, and linkedSmartQuizSlug are required" }, { status: 400 });
       }
 
-      const existingQuizzes = await loadState<any[]>(SMART_QUIZZES_KEY, []);
+      const [existingQuizzes, programs, existingJobs] = await Promise.all([
+        loadState<any[]>(SMART_QUIZZES_KEY, []),
+        loadState<TestSeriesProgram[]>(PROGRAMS_KEY, []),
+        loadState<TxtBuildJob[]>(JOBS_KEY, []),
+      ]);
+
       const foundQuiz = existingQuizzes.find((q) => q?.slug === slug);
       if (!foundQuiz || !Array.isArray(foundQuiz.questions) || foundQuiz.questions.length === 0) {
-        return NextResponse.json({ error: "Saved questions not found for this test. Please upload .txt files." }, { status: 404 });
+        return NextResponse.json(
+          { error: "Saved questions not found for this test. Please upload .txt files once." },
+          { status: 404 }
+        );
       }
 
-      const jobId = `ditto-reb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const targetProgram = programs.find((p) => p.id === programId);
+      const targetTest = targetProgram?.tests?.find((t) => t.id === testId);
+      const oldPdfUrls = [
+        targetTest?.questionPdfEnUrl,
+        targetTest?.solutionPdfHiUrl,
+        targetTest?.solutionPdfEnUrl,
+      ].filter((u): u is string => Boolean(u && u.trim()));
+
       const meta = body?.meta || {};
-      const seriesTitle = String(meta.series_title || "ETERNAL CIVIL ACADEMY TEST SERIES").trim();
-      const isBpsc = /bpsc/i.test(seriesTitle) || /bpsc/i.test(String(meta.code || ""));
+      const marksNum = Number(meta.marks) || Number(targetTest?.maxMarks) || foundQuiz.questions.length;
+      const negFraction = String(meta.negativeFraction || targetTest?.negativeFraction || "1/3");
+      const { pos, neg } = calcPosNeg(marksNum, foundQuiz.questions.length, negFraction);
+
+      // Immediately sync Live CBT positiveMarks & negativeMarks so students see correct scoring in 1 second
+      const nextQuizzes = existingQuizzes.map((q) =>
+        q?.slug === slug
+          ? {
+              ...q,
+              titleEn: String(meta.titleEn || q.titleEn || ""),
+              titleHi: String(meta.titleHi || meta.titleEn || q.titleHi || ""),
+              durationMinutes: Number(meta.durationMinutes) || q.durationMinutes || 120,
+              positiveMarks: pos,
+              negativeMarks: neg,
+            }
+          : q
+      );
+      await saveState(SMART_QUIZZES_KEY, nextQuizzes);
+
+      const jobId = `ditto-reb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const seriesTitle = String(meta.series_title || targetProgram?.titleEn || "ETERNAL CIVIL ACADEMY TEST SERIES").trim();
 
       const newJob: TxtBuildJob = {
         jobId,
         programId,
         testId,
-        isDemoFree: Boolean(body?.isDemoFree),
+        isDemoFree: Boolean(body?.isDemoFree ?? targetTest?.isDemoFree),
         englishTxt: "",
         hindiTxt: "",
         cbtQuestions: foundQuiz.questions,
-        hasFiveOptions: isBpsc,
+        hasFiveOptions: detectFiveOptions(foundQuiz.questions),
+        oldPdfUrls,
         meta: {
-          code: String(meta.code || "ECA-TEST").trim(),
+          code: String(meta.code || targetTest?.testCode || "ECA-TEST").trim(),
           series_title: seriesTitle,
-          subject: String(meta.subject || meta.titleEn || "General Studies").trim(),
-          titleEn: String(meta.titleEn || meta.subject || "Test").trim(),
-          titleHi: String(meta.titleEn || meta.subject || "Test").trim(),
-          series: String(meta.series || "A").trim(),
+          subject: String(meta.subject || meta.titleEn || targetTest?.titleEn || "General Studies").trim(),
+          titleEn: String(meta.titleEn || meta.subject || targetTest?.titleEn || "Test").trim(),
+          titleHi: String(meta.titleHi || meta.titleEn || targetTest?.titleEn || "Test").trim(),
+          series: String(meta.series || targetTest?.bookletSeries || "A").trim(),
           time: String(meta.time || "2 Hours").trim(),
-          marks: String(meta.marks || String(foundQuiz.questions.length)).trim(),
-          durationMinutes: Number(meta.durationMinutes) || 120,
-          negativeMarks: meta.negativeMarks !== undefined ? Number(meta.negativeMarks) : undefined,
-          priceInr: Number(meta.priceInr) || 0,
+          marks: String(marksNum),
+          durationMinutes: Number(meta.durationMinutes) || targetTest?.durationMinutes || 120,
+          positiveMarks: pos,
+          negativeFraction: negFraction,
+          negativeMarks: neg,
+          priceInr: Number(meta.priceInr ?? targetProgram?.priceInr) || 0,
         },
         createdAt: new Date().toISOString(),
       };
 
-      const existingJobs = await loadState<TxtBuildJob[]>(JOBS_KEY, []);
       const nextJobs = [
         newJob,
         ...existingJobs.filter((j) => !(j.programId === programId && j.testId === testId)),
-      ].slice(0, 15);
+      ].slice(0, 60);
       const jErr = await saveState(JOBS_KEY, nextJobs);
       if (jErr) return NextResponse.json({ error: jErr }, { status: 500 });
 
-      const programs = await loadState<TestSeriesProgram[]>(PROGRAMS_KEY, []);
       const nextPrograms = programs.map((p) =>
         p.id !== programId
           ? p
@@ -299,9 +357,12 @@ export async function POST(req: NextRequest) {
                   ? t
                   : {
                       ...t,
+                      maxMarks: marksNum,
+                      negativeFraction: negFraction as "1/3" | "1/4" | "none",
+                      negativeMarks: neg,
                       pdfBuildStatus: "queued" as const,
                       pdfBuildJobId: jobId,
-                      pdfBuildMessage: "Rebuilding 3 Ditto PDFs with updated Title / Subject / Code / Marks...",
+                      pdfBuildMessage: `Rebuilding 3 Ditto PDFs with Max Marks ${marksNum}...`,
                     }
               ),
             }
@@ -317,6 +378,173 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (action === "bulk_update_marks_and_rebuild") {
+      const ok = await isAdminOrBot(req);
+      if (!ok) return NextResponse.json({ error: "Unauthorized admin request" }, { status: 401 });
+
+      const programId = String(body?.programId || "").trim();
+      const targetMaxMarks = Number(body?.targetMaxMarks);
+      const negFraction = String(body?.negativeFraction || "1/3").trim() as "1/3" | "1/4" | "none";
+      const onlyMismatched = body?.onlyMismatched !== false;
+
+      if (!programId || !Number.isFinite(targetMaxMarks) || targetMaxMarks <= 0) {
+        return NextResponse.json({ error: "Valid programId and targetMaxMarks are required" }, { status: 400 });
+      }
+
+      const [programs, existingQuizzes, existingJobs] = await Promise.all([
+        loadState<TestSeriesProgram[]>(PROGRAMS_KEY, []),
+        loadState<any[]>(SMART_QUIZZES_KEY, []),
+        loadState<TxtBuildJob[]>(JOBS_KEY, []),
+      ]);
+
+      const prog = programs.find((p) => p.id === programId);
+      if (!prog) {
+        return NextResponse.json({ error: "Test series not found" }, { status: 404 });
+      }
+
+      const quizBySlug = new Map<string, any>();
+      for (const q of existingQuizzes) {
+        if (q?.slug) quizBySlug.set(String(q.slug), q);
+      }
+
+      const newQueuedJobs: TxtBuildJob[] = [];
+      const updatedSlugScoring = new Map<string, { pos: number; neg: number }>();
+      let updatedCount = 0;
+      let queuedCount = 0;
+      let skippedCount = 0;
+
+      const updatedTests = (prog.tests || []).map((t) => {
+        const curMarks = Number(t.maxMarks) || 150;
+        const curFrac =
+          t.negativeFraction ||
+          (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3");
+
+        if (onlyMismatched && curMarks === targetMaxMarks && curFrac === negFraction) {
+          skippedCount += 1;
+          return t;
+        }
+
+        updatedCount += 1;
+        const slug = String(t.linkedSmartQuizSlug || "").trim();
+        const foundQuiz = slug ? quizBySlug.get(slug) : undefined;
+        const qCount =
+          (Array.isArray(foundQuiz?.questions) && foundQuiz.questions.length > 0
+            ? foundQuiz.questions.length
+            : Number(t.totalQuestions) || 150);
+
+        const { pos, neg } = calcPosNeg(targetMaxMarks, qCount, negFraction);
+        if (slug) {
+          updatedSlugScoring.set(slug, { pos, neg });
+        }
+
+        if (foundQuiz && Array.isArray(foundQuiz.questions) && foundQuiz.questions.length > 0) {
+          const jobId = `ditto-bulk-${Date.now()}-${t.testNumber}-${Math.random().toString(36).slice(2, 5)}`;
+          const dur = Number(t.durationMinutes) || 120;
+          const timeLabel = dur === 120 ? "2 Hours" : dur === 90 ? "1.5 Hours" : `${dur} Mins`;
+          const oldPdfUrls = [t.questionPdfEnUrl, t.solutionPdfHiUrl, t.solutionPdfEnUrl].filter(
+            (u): u is string => Boolean(u && u.trim())
+          );
+
+          newQueuedJobs.push({
+            jobId,
+            programId,
+            testId: t.id,
+            isDemoFree: Boolean(t.isDemoFree),
+            englishTxt: "",
+            hindiTxt: "",
+            cbtQuestions: foundQuiz.questions,
+            hasFiveOptions: detectFiveOptions(foundQuiz.questions),
+            oldPdfUrls,
+            meta: {
+              code: (t.testCode || `${prog.examTag.replace(/\s+/g, "-")}-T${t.testNumber}`).trim(),
+              series_title: (prog.titleEn || prog.titleHi || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
+              subject: (t.titleEn || t.syllabus || "General Studies").trim(),
+              titleEn: (t.titleEn || `Test ${t.testNumber}`).trim(),
+              titleHi: (t.titleEn || `Test ${t.testNumber}`).trim(),
+              series: (t.bookletSeries || "A").trim(),
+              time: timeLabel,
+              marks: String(targetMaxMarks),
+              durationMinutes: dur,
+              positiveMarks: pos,
+              negativeFraction: negFraction,
+              negativeMarks: neg,
+              priceInr: Number(prog.priceInr) || 0,
+            },
+            createdAt: new Date().toISOString(),
+          });
+          queuedCount += 1;
+
+          return {
+            ...t,
+            maxMarks: targetMaxMarks,
+            negativeFraction: negFraction,
+            negativeMarks: neg,
+            pdfBuildStatus: "queued" as const,
+            pdfBuildJobId: jobId,
+            pdfBuildMessage: `Queued in bulk rebuild (Max Marks ${targetMaxMarks}, ${negFraction} Negative)...`,
+          };
+        }
+
+        return {
+          ...t,
+          maxMarks: targetMaxMarks,
+          negativeFraction: negFraction,
+          negativeMarks: neg,
+        };
+      });
+
+      if (updatedCount === 0) {
+        return NextResponse.json({
+          ok: true,
+          updatedCount: 0,
+          queuedCount: 0,
+          skippedCount,
+          workflowTriggered: false,
+          message: `All ${skippedCount} tests already have Max Marks ${targetMaxMarks} (${negFraction}). Nothing to rebuild!`,
+        });
+      }
+
+      // 1. Update Live CBT quizzes immediately
+      if (updatedSlugScoring.size > 0) {
+        const nextQuizzes = existingQuizzes.map((q) => {
+          const patch = q?.slug ? updatedSlugScoring.get(String(q.slug)) : undefined;
+          return patch ? { ...q, positiveMarks: patch.pos, negativeMarks: patch.neg } : q;
+        });
+        await saveState(SMART_QUIZZES_KEY, nextQuizzes);
+      }
+
+      // 2. Save updated program tests
+      const nextPrograms = programs.map((p) =>
+        p.id === programId ? { ...p, updatedAt: new Date().toISOString(), tests: updatedTests } : p
+      );
+      const pErr = await saveState(PROGRAMS_KEY, nextPrograms);
+      if (pErr) return NextResponse.json({ error: pErr }, { status: 500 });
+
+      // 3. Queue all rebuild jobs & trigger ONE single sequential GitHub Action run
+      let workflowTriggered = false;
+      let dispatchNote = "Live CBT updated immediately.";
+      if (newQueuedJobs.length > 0) {
+        const queuedTestIds = new Set(newQueuedJobs.map((j) => `${j.programId}::${j.testId}`));
+        const keptOldJobs = existingJobs.filter((j) => !queuedTestIds.has(`${j.programId}::${j.testId}`));
+        const nextJobs = [...newQueuedJobs, ...keptOldJobs].slice(0, 60);
+        const jErr = await saveState(JOBS_KEY, nextJobs);
+        if (jErr) return NextResponse.json({ error: jErr }, { status: 500 });
+
+        const dispatch = await triggerGithubDittoWorkflow("");
+        workflowTriggered = dispatch.triggered;
+        dispatchNote = dispatch.note;
+      }
+
+      return NextResponse.json({
+        ok: true,
+        updatedCount,
+        queuedCount,
+        skippedCount,
+        workflowTriggered,
+        message: `Updated ${updatedCount} test(s) to ${targetMaxMarks} Marks (skipped ${skippedCount} already matching). Queued ${queuedCount} PDF rebuild(s). ${dispatchNote}`,
+      });
+    }
+
     if (action === "complete_job") {
       if (!isBotSecret(req)) {
         return NextResponse.json({ error: "Unauthorized worker request" }, { status: 401 });
@@ -326,14 +554,12 @@ export async function POST(req: NextRequest) {
       const testId = String(body?.testId || "");
       const errorMessage = String(body?.errorMessage || "").trim();
 
-      // Remove completed job from queue so raw .txt doesn't occupy DB space
       const existingJobs = await loadState<TxtBuildJob[]>(JOBS_KEY, []);
       await saveState(
         JOBS_KEY,
         existingJobs.filter((j) => j.jobId !== jobId)
       );
 
-      // Save Live CBT quiz if provided
       let linkedSlug: string | undefined = undefined;
       if (!errorMessage && body?.cbtQuiz && body.cbtQuiz.slug) {
         const cbtQuiz = body.cbtQuiz;
@@ -346,7 +572,6 @@ export async function POST(req: NextRequest) {
         await saveState(SMART_QUIZZES_KEY, nextQuizzes);
       }
 
-      // Update Test Series Program entry with the 3 GitHub Release PDF URLs + CBT link
       const programs = await loadState<TestSeriesProgram[]>(PROGRAMS_KEY, []);
       const nextPrograms = programs.map((p) => {
         if (p.id !== programId) return p;
