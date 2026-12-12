@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { CBT_QUESTIONS, BilingualCbtQuestion } from "@/lib/siteData";
 import { loadLiveTests, DEFAULT_LIVE_TESTS } from "@/lib/liveTestsStore";
+import CbtLeaderboardCard from "@/components/CbtLeaderboardCard";
 import {
   exportMistakesPdfReport,
   exportTestPaperPdf,
@@ -585,6 +586,17 @@ export default function LiveCbtSimulatorPage() {
               </button>
             </div>
           </div>
+          <CbtLeaderboardCard
+            slug={getCbtSlugKey()}
+            score={Number(res.score)}
+            maxMarks={Number(res.max)}
+            correct={res.correct}
+            wrong={res.wrong}
+            skipped={res.skipped}
+            accuracy={res.accuracy}
+            timeTakenSec={Math.max(1, (quizDurationSec || 7200) - timeLeft)}
+            lang={lang}
+          />
 
           {/* 4 Metric Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
