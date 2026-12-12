@@ -463,22 +463,13 @@ export default function AdminTestSeriesManager() {
       setCardMsg(t.id, "error", "Admin session expired. Please refresh and sign in again.");
       return;
     }
+    if (!editing.id) {
+      setCardMsg(t.id, "error", "Please save the Test Series first.");
+      return;
+    }
     setRebuildingTestId(t.id);
-    setCardMsg(t.id, "info", "Saving updated details & queuing 3 Ditto PDFs rebuild (no .txt needed)...");
+    setCardMsg(t.id, "info", "Updating this test & queuing 3 Ditto PDFs rebuild (no .txt needed)...");
     try {
-      const saveRes = await fetch("/api/test-series-programs", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ action: "save_program", program: buildPayload(editing) }),
-      });
-      const saveData = await saveRes.json();
-      if (!saveRes.ok || !saveData?.program) {
-        setCardMsg(t.id, "error", `Save failed: ${saveData?.error || saveRes.status}`);
-        return;
-      }
-      const savedProg: TestSeriesProgram = saveData.program;
-      setEditing(savedProg);
-
       const dur = Number(t.durationMinutes) || 120;
       const timeLabel = dur === 120 ? "2 Hours" : dur === 90 ? "1.5 Hours" : `${dur} Mins`;
       const negFrac =
@@ -490,14 +481,15 @@ export default function AdminTestSeriesManager() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           action: "rebuild_from_cbt",
-          programId: savedProg.id,
+          programId: editing.id,
           testId: t.id,
           linkedSmartQuizSlug: t.linkedSmartQuizSlug,
           isDemoFree: t.isDemoFree,
           meta: {
-            code: (t.testCode || `${savedProg.examTag.replace(/\s+/g, "-")}-T${t.testNumber}`).trim(),
-            series_title: (savedProg.titleEn || savedProg.titleHi || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
+            code: (t.testCode || `${editing.examTag.replace(/\s+/g, "-")}-T${t.testNumber}`).trim(),
+            series_title: (editing.titleEn || editing.titleHi || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
             subject: (t.titleEn || t.syllabus || "General Studies-I").trim(),
+            syllabus: t.syllabus || "",
             titleEn: (t.titleEn || `Test ${t.testNumber}`).trim(),
             titleHi: (t.titleEn || `Test ${t.testNumber}`).trim(),
             series: (t.bookletSeries || "A").trim(),
@@ -506,7 +498,9 @@ export default function AdminTestSeriesManager() {
             durationMinutes: dur,
             negativeFraction: negFrac,
             negativeMarks: t.negativeMarks !== undefined ? t.negativeMarks : 0.33,
-            priceInr: savedProg.priceInr || 0,
+            priceInr: editing.priceInr || 0,
+            scheduledAtIso: t.scheduledAtIso,
+            manualOverride: t.manualOverride || "auto",
           },
         }),
       });
@@ -520,7 +514,7 @@ export default function AdminTestSeriesManager() {
         "ok",
         `Live CBT updated immediately! 3 PDFs rebuilding with ${t.maxMarks || 150} Marks (~60-90s).`
       );
-      await loadAll(savedProg.id);
+      await loadAll(editing.id);
     } catch (e: any) {
       setCardMsg(t.id, "error", `Network error: ${e?.message || "request failed"}`);
     } finally {
@@ -1202,10 +1196,11 @@ export default function AdminTestSeriesManager() {
             <div className="space-y-3">
               {editing.tests.map((t) => {
                 const cMsg = cardMsgMap[t.id];
-                const isReady =
-                  t.pdfBuildStatus === "ready" ||
-                  Boolean(t.questionPdfEnUrl && t.solutionPdfHiUrl && t.solutionPdfEnUrl);
                 const isQueued = t.pdfBuildStatus === "queued" || t.pdfBuildStatus === "building";
+                const isReady =
+                  !isQueued &&
+                  (t.pdfBuildStatus === "ready" ||
+                    Boolean(t.questionPdfEnUrl && t.solutionPdfHiUrl && t.solutionPdfEnUrl));
                 const isExpanded = expandedTestId === t.id;
                 return (
                   <div

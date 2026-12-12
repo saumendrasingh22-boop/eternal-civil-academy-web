@@ -328,14 +328,7 @@ def process_job(job: dict, release_obj: dict) -> None:
                 "cbtQuiz": cbt_quiz,
             })
 
-            # Clean up superseded old PDFs only after new URLs are live in Supabase
-            old_urls = job.get("oldPdfUrls") or []
-            if isinstance(old_urls, list) and old_urls:
-                delete_old_github_assets(
-                    release_obj,
-                    old_urls,
-                    {qp_path.name, sol_hi_path.name, sol_en_path.name},
-                )
+            # Keep previous GitHub Release assets intact so cached/open tabs never hit 404
 
             print(f"[{job_id}] SUCCESS: 3 Ditto PDFs + Live CBT synced!")
     except Exception as exc:
