@@ -24,6 +24,7 @@ import {
 } from "@/lib/testSeriesProgramsTypes";
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import RazorpayPayButton from "@/components/RazorpayPayButton";
+import SeriesOverallLeaderboard from "@/components/SeriesOverallLeaderboard";
 
 export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "hi" }) {
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
@@ -545,6 +546,18 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
             </div>
           );
         })()}
+
+        {/* Final Overall Test Series Rank (Unlocks once all tests in this series are completed) */}
+        <SeriesOverallLeaderboard
+          seriesTitle={activeProgram.titleEn || activeProgram.titleHi}
+          linkedSlugs={tests.map((t) => t.linkedSmartQuizSlug || "").filter(Boolean)}
+          totalRequired={
+            Number(activeProgram.totalPlannedTests) ||
+            ((Number(activeProgram.sectionalTestsCount) || 0) + (Number(activeProgram.fullLengthTestsCount) || 0)) ||
+            tests.length
+          }
+          lang={lang}
+        />
       </div>
     );
   }
