@@ -12,6 +12,7 @@ import {
 import { loadPremiumBooks } from "@/lib/premiumBooksStore";
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import DualPdfButton from "@/components/DualPdfButton";
+import NcertBooksLibrary from "@/components/NcertBooksLibrary";
 import DailyPdfArchiveSection from "@/components/DailyPdfArchiveSection";
 import UpiUnlockModal from "@/components/UpiUnlockModal";
 import { CheckCircle2, Languages } from "lucide-react";
@@ -153,63 +154,7 @@ export default function MaterialPage() {
       </div>
 
       {/* Sub-Tab 1: NCERT Books (Subject First -> Class Second) */}
-      {subTab === "ncert-books" && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <div>
-            <div className="text-xs font-extrabold text-[#0B1B3D] uppercase mb-2">
-              1. Subject
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {NCERT_SUBJECTS.map((subj) => (
-                <button
-                  key={subj}
-                  onClick={() => setSelectedSubject(subj)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
-                    selectedSubject === subj
-                      ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
-                      : "bg-slate-50 text-slate-700 border-slate-200"
-                  }`}
-                >
-                  {subj}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-5">
-            <div className="text-xs font-extrabold text-[#E60000] uppercase mb-2">
-              2. Class
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {NCERT_CLASSES.map((cls) => (
-                <button
-                  key={cls}
-                  onClick={() => setSelectedClass(cls)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition ${
-                    selectedClass === cls
-                      ? "bg-[#E60000] text-white border-[#E60000]"
-                      : "bg-white text-slate-700 border-slate-200"
-                  }`}
-                >
-                  {cls}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-6 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-50 p-5 rounded-xl">
-            <div>
-              <span className="text-xs font-bold text-[#E60000]">
-                NCERT Books • {lang === "hi" ? "हिन्दी माध्यम" : "English Medium"}
-              </span>
-              <h2 className="text-lg font-extrabold text-[#0B1B3D]">
-                {selectedSubject} — {selectedClass} Textbook
-              </h2>
-            </div>
-            <DualPdfButton title={`${selectedSubject} - ${selectedClass} NCERT`} />
-          </div>
-        </div>
-      )}
+      {subTab === "ncert-books" && <NcertBooksLibrary lang={lang} />}
 
       {/* Sub-Tab 2: NCERT Crux */}
       {subTab === "ncert-crux" && (

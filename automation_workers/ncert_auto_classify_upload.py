@@ -1,0 +1,454 @@
+#!/usr/bin/env python3
+"""
+ETERNAL CIVIL ACADEMY — Automatic NCERT Full-Book Classifier & GitHub Releases Uploader
+=======================================================================================
+Usage (Windows CMD):
+  python automation_workers\\ncert_auto_classify_upload.py "E:\\NCERT_ALL"
+  python automation_workers\\ncert_auto_classify_upload.py "E:\\NCERT_ALL" --dry-run
+
+What it does automatically (₹0 cost, 0 MB Supabase Storage):
+  1. Scans all .pdf files inside your folder (including subfolders).
+  2. Auto-detects Class (Class 6..12), Subject (History, Geography, Polity, Economy,
+     Science, Environment, Art & Culture, Sociology), Medium (English / Hindi), and
+     clean Book Title using:
+       (a) Official NCERT textbook code database (fess1, gess2, keps2, lehs1, etc.)
+       (b) Smart English/Hindi filename parser
+       (c) Deep PDF text inspection of the first 4 pages (via pypdf, if installed)
+  3. Uploads each PDF to GitHub Releases tag `NCERT_Books` (skips duplicates).
+  4. Saves the live catalog into Supabase `site_cms_state` (`ncert_catalog_v1`) so
+     the website's Material -> NCERT Books section updates immediately!
+"""
+
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+try:
+    from pypdf import PdfReader  # type: ignore
+except Exception:
+    PdfReader = None
+
+REPO_DEFAULT = "saumendrasingh22-boop/eternal-civil-academy-web"
+RELEASE_TAG = "NCERT_Books"
+STATE_KEY = "ncert_catalog_v1"
+
+# Official NCERT book code prefix -> (Class, Subject, Medium, Clean Title)
+NCERT_CODE_MAP = {
+    # Class 6
+    "fess1": ("Class 6", "History", "en", "Our Pasts - I (History)"),
+    "fhss1": ("Class 6", "History", "hi", "हमारे अतीत - I (इतिहास)"),
+    "fess2": ("Class 6", "Geography", "en", "The Earth Our Habitat (Geography)"),
+    "fhss2": ("Class 6", "Geography", "hi", "पृथ्वी हमारा आवास (भूगोल)"),
+    "fess3": ("Class 6", "Polity", "en", "Social and Political Life - I (Polity)"),
+    "fhss3": ("Class 6", "Polity", "hi", "सामाजिक एवं राजनीतिक जीवन - I (राजनीति)"),
+    "fesc1": ("Class 6", "Science", "en", "Science - Class 6"),
+    "fhsc1": ("Class 6", "Science", "hi", "विज्ञान - कक्षा 6"),
+    "fees1": ("Class 6", "History", "en", "Exploring Society: India and Beyond"),
+    "fhes1": ("Class 6", "History", "hi", "समाज का अध्ययन: भारत और उसके आगे"),
+    # Class 7
+    "gess1": ("Class 7", "History", "en", "Our Pasts - II (History)"),
+    "ghss1": ("Class 7", "History", "hi", "हमारे अतीत - II (इतिहास)"),
+    "gess2": ("Class 7", "Geography", "en", "Our Environment (Geography)"),
+    "ghss2": ("Class 7", "Geography", "hi", "हमारा पर्यावरण (भूगोल)"),
+    "gess3": ("Class 7", "Polity", "en", "Social and Political Life - II (Polity)"),
+    "ghss3": ("Class 7", "Polity", "hi", "सामाजिक एवं राजनीतिक जीवन - II (राजनीति)"),
+    "gesc1": ("Class 7", "Science", "en", "Science - Class 7"),
+    "ghsc1": ("Class 7", "Science", "hi", "विज्ञान - कक्षा 7"),
+    # Class 8
+    "hess1": ("Class 8", "History", "en", "Our Pasts - III (History)"),
+    "hhss1": ("Class 8", "History", "hi", "हमारे अतीत - III (इतिहास)"),
+    "hess2": ("Class 8", "Geography", "en", "Resources and Development (Geography)"),
+    "hhss2": ("Class 8", "Geography", "hi", "संसाधन एवं विकास (भूगोल)"),
+    "hess3": ("Class 8", "Polity", "en", "Social and Political Life - III (Polity)"),
+    "hhss3": ("Class 8", "Polity", "hi", "सामाजिक एवं राजनीतिक जीवन - III (राजनीति)"),
+    "hesc1": ("Class 8", "Science", "en", "Science - Class 8"),
+    "hhsc1": ("Class 8", "Science", "hi", "विज्ञान - कक्षा 8"),
+    # Class 9
+    "iess1": ("Class 9", "Geography", "en", "Contemporary India - I (Geography)"),
+    "ihss1": ("Class 9", "Geography", "hi", "समकालीन भारत - I (भूगोल)"),
+    "iess2": ("Class 9", "Economy", "en", "Economics - Class 9"),
+    "ihss2": ("Class 9", "Economy", "hi", "अर्थशास्त्र - कक्षा 9"),
+    "iess3": ("Class 9", "History", "en", "India and the Contemporary World - I (History)"),
+    "ihss3": ("Class 9", "History", "hi", "भारत और समकालीन विश्व - I (इतिहास)"),
+    "iess4": ("Class 9", "Polity", "en", "Democratic Politics - I (Polity)"),
+    "ihss4": ("Class 9", "Polity", "hi", "लोकतांत्रिक राजनीति - I (राजनीति)"),
+    "iesc1": ("Class 9", "Science", "en", "Science - Class 9"),
+    "ihsc1": ("Class 9", "Science", "hi", "विज्ञान - कक्षा 9"),
+    # Class 10
+    "jess1": ("Class 10", "Geography", "en", "Contemporary India - II (Geography)"),
+    "jhss1": ("Class 10", "Geography", "hi", "समकालीन भारत - II (भूगोल)"),
+    "jess2": ("Class 10", "Economy", "en", "Understanding Economic Development (Economy)"),
+    "jhss2": ("Class 10", "Economy", "hi", "आर्थिक विकास की समझ (अर्थशास्त्र)"),
+    "jess3": ("Class 10", "History", "en", "India and the Contemporary World - II (History)"),
+    "jhss3": ("Class 10", "History", "hi", "भारत और समकालीन विश्व - II (इतिहास)"),
+    "jess4": ("Class 10", "Polity", "en", "Democratic Politics - II (Polity)"),
+    "jhss4": ("Class 10", "Polity", "hi", "लोकतांत्रिक राजनीति - II (राजनीति)"),
+    "jesc1": ("Class 10", "Science", "en", "Science - Class 10"),
+    "jhsc1": ("Class 10", "Science", "hi", "विज्ञान - कक्षा 10"),
+    # Class 11
+    "kehs1": ("Class 11", "History", "en", "Themes in World History"),
+    "khhs1": ("Class 11", "History", "hi", "विश्व इतिहास के कुछ विषय"),
+    "kegy1": ("Class 11", "Geography", "en", "Fundamentals of Physical Geography"),
+    "khgy1": ("Class 11", "Geography", "hi", "भौतिक भूगोल के मूल सिद्धांत"),
+    "kegy2": ("Class 11", "Geography", "en", "India: Physical Environment"),
+    "khgy2": ("Class 11", "Geography", "hi", "भारत: भौतिक पर्यावरण"),
+    "keps1": ("Class 11", "Polity", "en", "Political Theory"),
+    "khps1": ("Class 11", "Polity", "hi", "राजनीतिक सिद्धांत"),
+    "keps2": ("Class 11", "Polity", "en", "Indian Constitution at Work"),
+    "khps2": ("Class 11", "Polity", "hi", "भारत का संविधान: सिद्धांत और व्यवहार"),
+    "keec1": ("Class 11", "Economy", "en", "Indian Economic Development"),
+    "khec1": ("Class 11", "Economy", "hi", "भारतीय अर्थव्यवस्था का विकास"),
+    "kefa1": ("Class 11", "Art & Culture", "en", "An Introduction to Indian Art - Part I"),
+    "khfa1": ("Class 11", "Art & Culture", "hi", "भारतीय कला का परिचय - भाग 1"),
+    "kesy1": ("Class 11", "Sociology", "en", "Introducing Sociology"),
+    "khsy1": ("Class 11", "Sociology", "hi", "समाजशास्त्र परिचय"),
+    "kesy2": ("Class 11", "Sociology", "en", "Understanding Society"),
+    "khsy2": ("Class 11", "Sociology", "hi", "समाज का बोध"),
+    "kebo1": ("Class 11", "Science", "en", "Biology - Class 11"),
+    "khbo1": ("Class 11", "Science", "hi", "जीव विज्ञान - कक्षा 11"),
+    # Class 12
+    "lehs1": ("Class 12", "History", "en", "Themes in Indian History - Part I"),
+    "lhhs1": ("Class 12", "History", "hi", "भारतीय इतिहास के कुछ विषय - भाग 1"),
+    "lehs2": ("Class 12", "History", "en", "Themes in Indian History - Part II"),
+    "lhhs2": ("Class 12", "History", "hi", "भारतीय इतिहास के कुछ विषय - भाग 2"),
+    "lehs3": ("Class 12", "History", "en", "Themes in Indian History - Part III"),
+    "lhhs3": ("Class 12", "History", "hi", "भारतीय इतिहास के कुछ विषय - भाग 3"),
+    "legy1": ("Class 12", "Geography", "en", "Fundamentals of Human Geography"),
+    "lhgy1": ("Class 12", "Geography", "hi", "मानव भूगोल के मूल सिद्धांत"),
+    "legy2": ("Class 12", "Geography", "en", "India: People and Economy"),
+    "lhgy2": ("Class 12", "Geography", "hi", "भारत: लोग और अर्थव्यवस्था"),
+    "leps1": ("Class 12", "Polity", "en", "Contemporary World Politics"),
+    "lhps1": ("Class 12", "Polity", "hi", "समकालीन विश्व राजनीति"),
+    "leps2": ("Class 12", "Polity", "en", "Politics in India Since Independence"),
+    "lhps2": ("Class 12", "Polity", "hi", "स्वतंत्र भारत में राजनीति"),
+    "leec1": ("Class 12", "Economy", "en", "Introductory Microeconomics"),
+    "lhec1": ("Class 12", "Economy", "hi", "व्यष्टि अर्थशास्त्र: एक परिचय"),
+    "leec2": ("Class 12", "Economy", "en", "Introductory Macroeconomics"),
+    "lhec2": ("Class 12", "Economy", "hi", "समष्टि अर्थशास्त्र: एक परिचय"),
+    "lebo1": ("Class 12", "Environment", "en", "Biology & Ecology - Class 12"),
+    "lhbo1": ("Class 12", "Environment", "hi", "जीव विज्ञान एवं पारिस्थितिकी - कक्षा 12"),
+    "lesy1": ("Class 12", "Sociology", "en", "Indian Society"),
+    "lhsy1": ("Class 12", "Sociology", "hi", "भारतीय समाज"),
+    "lesy2": ("Class 12", "Sociology", "en", "Social Change and Development in India"),
+    "lhsy2": ("Class 12", "Sociology", "hi", "भारत में सामाजिक परिवर्तन एवं विकास"),
+    "lefa1": ("Class 12", "Art & Culture", "en", "An Introduction to Indian Art - Part II"),
+    "lhfa1": ("Class 12", "Art & Culture", "hi", "भारतीय कला का परिचय - भाग 2"),
+}
+
+ROMAN_CLASS_MAP = {
+    "vi": "Class 6", "vii": "Class 7", "viii": "Class 8",
+    "ix": "Class 9", "x": "Class 10", "xi": "Class 11", "xii": "Class 12",
+}
+
+SUBJECT_PATTERNS = [
+    ("Art & Culture", [r"\bfine\s*art", r"\bindian\s*art", r"\bart\s*(&|and)\s*culture", r"कला\s*का\s*परिचय", r"ललित\s*कला", r"हस्तकला"]),
+    ("Sociology", [r"\bsociolog", r"indian\s*society", r"understanding\s*society", r"समाजशास्त्र", r"भारतीय\s*समाज"]),
+    ("Environment", [r"\benvironment", r"\becolog", r"\bbiodiversity", r"पर्यावरण", r"पारिस्थितिकी"]),
+    ("History", [r"\bhistor", r"our\s*pasts?", r"themes\s*in.*history", r"contemporary\s*world", r"ancient\s*india", r"medieval\s*india", r"modern\s*india", r"r\.?s\.?\s*sharma", r"satish\s*chandra", r"bipan\s*chandra", r"इतिहास", r"हमारे\s*अतीत"]),
+    ("Geography", [r"\bgeograph", r"earth.*habitat", r"resources.*development", r"contemporary\s*india", r"physical\s*geography", r"physical\s*environment", r"human\s*geography", r"people\s*and\s*economy", r"भूगोल", r"पृथ्वी", r"समकालीन\s*भारत", r"संसाधन\s*एवं\s*विकास"]),
+    ("Polity", [r"\bpolit", r"\bcivics", r"constitution", r"democratic\s*politics", r"social\s*and\s*political", r"राजनीति", r"राजव्यवस्था", r"संविधान", r"लोकतांत्रिक"]),
+    ("Economy", [r"\beconom", r"microeconom", r"macroeconom", r"अर्थशास्त्र", r"अर्थव्यवस्था", r"आर्थिक\s*विकास"]),
+    ("Science", [r"\bscience", r"\bphysics", r"\bchemistry", r"\bbiology", r"विज्ञान", r"भौतिकी", r"रसायन", r"जीव\s*विज्ञान"]),
+]
+
+
+def load_env_file():
+    """Loads .env.local or .env from repo root if env vars aren't already set."""
+    for fname in [".env.local", ".env"]:
+        p = Path.cwd() / fname
+        if not p.exists():
+            continue
+        for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip().strip('"').strip("'")
+            if k and v and not os.environ.get(k):
+                os.environ[k] = v
+
+
+def extract_pdf_head_text(pdf_path: Path) -> str:
+    if PdfReader is None:
+        return ""
+    try:
+        reader = PdfReader(str(pdf_path))
+        chunks = []
+        if reader.metadata and reader.metadata.title:
+            chunks.append(str(reader.metadata.title))
+        for page in reader.pages[:4]:
+            try:
+                t = page.extract_text() or ""
+                if t:
+                    chunks.append(t[:1200])
+            except Exception:
+                continue
+        return "\n".join(chunks)
+    except Exception:
+        return ""
+
+
+def detect_class(text: str) -> str:
+    # 1. Explicit Class 6..12 / कक्षा 6..12 / 6th..12th
+    m = re.search(r"(?:class|std|standard|grade|कक्षा)\s*[-:.]?\s*(1[0-2]|[6-9])\b", text, re.I)
+    if m:
+        return f"Class {m.group(1)}"
+    m2 = re.search(r"\b(1[0-2]|[6-9])(?:th)?\s*(?:class|std|ncert|कक्षा)\b", text, re.I)
+    if m2:
+        return f"Class {m2.group(1)}"
+    # 2. Roman numerals (Class VI .. XII)
+    m3 = re.search(r"(?:class|कक्षा)\s*[-:.]?\s*(xii|xi|x|ix|viii|vii|vi)\b", text, re.I)
+    if m3:
+        return ROMAN_CLASS_MAP.get(m3.group(1).lower(), "General")
+    # 3. Standalone 6..12 in filename
+    m4 = re.search(r"(?:^|[\s_\-])(1[0-2]|[6-9])(?:[\s_\-]|$)", text)
+    if m4:
+        return f"Class {m4.group(1)}"
+    return "General"
+
+
+def detect_subject(text: str) -> str:
+    for subject, patterns in SUBJECT_PATTERNS:
+        for pat in patterns:
+            if re.search(pat, text, re.I):
+                return subject
+    return "General"
+
+
+def detect_medium(filename: str, head_text: str) -> str:
+    low = filename.lower()
+    if any(tok in low for tok in ["hindi", "hin", "हिन्दी", "हिंदी", "_hi", "-hi"]):
+        return "hi"
+    if any(tok in low for tok in ["english", "eng", "_en", "-en"]):
+        return "en"
+    devanagari_count = len(re.findall(r"[\u0900-\u097F]", filename + " " + head_text))
+    if devanagari_count >= 12:
+        return "hi"
+    return "en"
+
+
+def clean_title_from_filename(stem: str, cls: str, subject: str) -> str:
+    s = re.sub(r"[_\-]+", " ", stem).strip()
+    s = re.sub(r"\s+", " ", s)
+    if len(s) < 4 or re.fullmatch(r"[a-z]{4}\d+", s.lower()):
+        return f"{subject} — {cls} NCERT"
+    return s[:95]
+
+
+def classify_pdf(pdf_path: Path) -> dict:
+    stem = pdf_path.stem
+    low_stem = stem.lower()
+
+    # 1. Check official NCERT code prefix (e.g. fess1, gess2, keps2, lehs1)
+    code_match = re.search(r"\b([fghijkl][eh][a-z]{2}\d)\b", low_stem)
+    if not code_match:
+        code_match = re.match(r"^([fghijkl][eh][a-z]{2}\d)", low_stem)
+    if code_match:
+        code = code_match.group(1)
+        if code in NCERT_CODE_MAP:
+            cls, subj, med, title = NCERT_CODE_MAP[code]
+            return {
+                "className": cls,
+                "subject": subj,
+                "medium": med,
+                "title": title,
+                "sourceCode": code,
+            }
+
+    # 2. Combine filename + parent folder name + first 4 pages of PDF
+    path_hint = f"{pdf_path.parent.name} {stem}"
+    cls = detect_class(path_hint)
+    subj = detect_subject(path_hint)
+    head_text = ""
+
+    if cls == "General" or subj == "General":
+        head_text = extract_pdf_head_text(pdf_path)
+        if cls == "General":
+            cls = detect_class(head_text)
+        if subj == "General":
+            subj = detect_subject(head_text)
+
+    med = detect_medium(path_hint, head_text)
+    title = clean_title_from_filename(stem, cls, subj)
+    return {
+        "className": cls,
+        "subject": subj,
+        "medium": med,
+        "title": title,
+        "sourceCode": "",
+    }
+
+
+def gh_request(url: str, token: str, method="GET", data=None, content_type="application/json"):
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "ECA-NCERT-Uploader/1.0",
+    }
+    if data is not None:
+        headers["Content-Type"] = content_type
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def get_or_create_release(repo: str, token: str) -> dict:
+    try:
+        return gh_request(f"https://api.github.com/repos/{repo}/releases/tags/{RELEASE_TAG}", token)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        payload = json.dumps({
+            "tag_name": RELEASE_TAG,
+            "name": "ECA NCERT Full Books Library",
+            "draft": False,
+            "prerelease": False,
+        }).encode("utf-8")
+        return gh_request(f"https://api.github.com/repos/{repo}/releases", token, method="POST", data=payload)
+
+
+def upload_asset(upload_base: str, token: str, asset_name: str, pdf_path: Path) -> str:
+    url = f"{upload_base}?name={urllib.parse.quote(asset_name)}"
+    raw = pdf_path.read_bytes()
+    res = gh_request(url, token, method="POST", data=raw, content_type="application/pdf")
+    return str(res.get("browser_download_url") or "")
+
+
+def sync_to_supabase(supabase_url: str, service_key: str, new_items: list):
+    base = supabase_url.rstrip("/")
+    headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates",
+    }
+    # Fetch existing catalog so batch uploads merge cleanly
+    existing = []
+    try:
+        get_url = f"{base}/rest/v1/site_cms_state?state_key=eq.{STATE_KEY}&select=state_value"
+        req = urllib.request.Request(get_url, headers=headers, method="GET")
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+            if rows and isinstance(rows[0].get("state_value"), list):
+                existing = rows[0]["state_value"]
+    except Exception:
+        existing = []
+
+    by_id = {str(x.get("id")): x for x in existing if isinstance(x, dict) and x.get("id")}
+    for item in new_items:
+        by_id[item["id"]] = item
+
+    merged = sorted(
+        by_id.values(),
+        key=lambda x: (
+            str(x.get("subject", "")),
+            int(re.sub(r"\D", "", str(x.get("className", "99"))) or "99"),
+            str(x.get("medium", "")),
+            str(x.get("title", "")),
+        ),
+    )
+
+    payload = json.dumps([{
+        "state_key": STATE_KEY,
+        "state_value": merged,
+    }]).encode("utf-8")
+    post_url = f"{base}/rest/v1/site_cms_state?on_conflict=state_key"
+    req = urllib.request.Request(post_url, data=payload, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        resp.read()
+    return len(merged)
+
+
+def main():
+    load_env_file()
+    if len(sys.argv) < 2:
+        print('Usage: python automation_workers\\ncert_auto_classify_upload.py "E:\\NCERT_ALL" [--dry-run]')
+        sys.exit(1)
+
+    folder = Path(sys.argv[1]).expanduser().resolve()
+    dry_run = "--dry-run" in sys.argv[2:]
+    if not folder.exists() or not folder.is_dir():
+        print(f"ERROR: Folder not found: {folder}")
+        sys.exit(1)
+
+    pdfs = sorted(folder.rglob("*.pdf"))
+    if not pdfs:
+        print(f"No .pdf files found inside: {folder}")
+        sys.exit(1)
+
+    print(f"\nFound {len(pdfs)} NCERT PDFs in {folder}")
+    if PdfReader is None:
+        print("Tip: Run `pip install pypdf` once if any filenames are generic so I can read inside PDFs too.\n")
+
+    classified = []
+    print(f"{'#':<4} {'CLASS':<9} {'SUBJECT':<15} {'MED':<4} {'SIZE':<8} TITLE")
+    print("-" * 88)
+    for idx, p in enumerate(pdfs, 1):
+        info = classify_pdf(p)
+        size_mb = round(p.stat().st_size / (1024 * 1024), 2)
+        info["path"] = p
+        info["sizeMb"] = size_mb
+        classified.append(info)
+        print(f"{idx:<4} {info['className']:<9} {info['subject']:<15} {info['medium'].upper():<4} {size_mb:<7}M {info['title'][:45]}")
+
+    if dry_run:
+        print("\n[DRY-RUN COMPLETE] No files uploaded. Run without --dry-run to upload & publish!")
+        return
+
+    gh_token = (os.environ.get("GITHUB_PAT") or os.environ.get("GITHUB_TOKEN") or "").strip()
+    if not gh_token:
+        gh_token = input("\nEnter your GITHUB_PAT (from Vercel): ").strip()
+    repo = (os.environ.get("GITHUB_REPO") or REPO_DEFAULT).strip()
+
+    sb_url = (os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or "").strip()
+    sb_key = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+    if not sb_url:
+        sb_url = input("Enter NEXT_PUBLIC_SUPABASE_URL: ").strip()
+    if not sb_key:
+        sb_key = input("Enter SUPABASE_SERVICE_ROLE_KEY: ").strip()
+
+    print(f"\nConnecting to GitHub Release `{RELEASE_TAG}` on {repo}...")
+    rel = get_or_create_release(repo, gh_token)
+    upload_base = str(rel.get("upload_url") or "").split("{")[0]
+    existing_assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
+
+    catalog_entries = []
+    for idx, item in enumerate(classified, 1):
+        p: Path = item["path"]
+        cls_slug = re.sub(r"[^a-zA-Z0-9]+", "", item["className"])
+        subj_slug = re.sub(r"[^a-zA-Z0-9]+", "", item["subject"])
+        base_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", p.stem)[:55]
+        asset_name = f"NCERT_{cls_slug}_{subj_slug}_{item['medium'].upper()}_{base_slug}.pdf"
+
+        if asset_name in existing_assets:
+            url = existing_assets[asset_name]
+            print(f"[{idx}/{len(classified)}] Already on GitHub: {asset_name}")
+        else:
+            print(f"[{idx}/{len(classified)}] Uploading ({item['sizeMb']} MB): {asset_name} ...")
+            url = upload_asset(upload_base, gh_token, asset_name, p)
+
+        book_id = re.sub(r"[^a-z0-9]+", "-", asset_name.lower()).strip("-")
+        catalog_entries.append({
+            "id": book_id,
+            "className": item["className"],
+            "subject": item["subject"],
+            "medium": item["medium"],
+            "title": item["title"],
+            "pdfUrl": url,
+            "sizeMb": item["sizeMb"],
+            "fileName": asset_name,
+        })
+
+    print(f"\nSyncing {len(catalog_entries)} books to Supabase ({STATE_KEY})...")
+    total = sync_to_supabase(sb_url, sb_key, catalog_entries)
+    print(f"DONE! Total {total} NCERT books are now LIVE on eternalcivilacademy.com -> Material -> NCERT Books!")
+
+
+if __name__ == "__main__":
+    main()
