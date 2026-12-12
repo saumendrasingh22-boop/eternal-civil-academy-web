@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Trophy, Clock, Users, Target, Award } from "lucide-react";
+import { Trophy, Clock, Users, Target, Award, Lock } from "lucide-react";
 
 interface RankedEntry {
   rank: number;
@@ -70,8 +70,10 @@ export default function CbtLeaderboardCard({
   const [studentKey, setStudentKey] = useState("");
   const [studentName, setStudentName] = useState("");
   const [nameInput, setNameInput] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [hasUnlockedRank, setHasUnlockedRank] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [savingName, setSavingName] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const [rank, setRank] = useState<number | null>(null);
   const [totalParticipants, setTotalParticipants] = useState<number>(0);
   const [percentile, setPercentile] = useState<number | null>(null);
@@ -79,11 +81,13 @@ export default function CbtLeaderboardCard({
   const [myEntry, setMyEntry] = useState<RankedEntry | null>(null);
 
   const submitAndLoad = async (sKey: string, sName: string) => {
-    if (!slug) {
+    if (!slug || !sName.trim()) {
       setLoading(false);
       return;
     }
     setSavingName(true);
+    setLoading(true);
+    setErrorMsg("");
     try {
       const res = await fetch("/api/test-series-leaderboard", {
         method: "POST",
@@ -91,7 +95,7 @@ export default function CbtLeaderboardCard({
         body: JSON.stringify({
           slug,
           studentKey: sKey,
-          studentName: sName,
+          studentName: sName.trim(),
           score,
           maxMarks,
           correct,
@@ -108,34 +112,14 @@ export default function CbtLeaderboardCard({
         setPercentile(d.percentile);
         setTop20(Array.isArray(d.top20) ? d.top20 : []);
         setMyEntry(d.myEntry || null);
+        setHasUnlockedRank(true);
+      } else {
+        setErrorMsg(d?.error || "Could not submit rank. Please try again.");
       }
     } catch {
+      setErrorMsg("Network error. Please try again.");
     } finally {
       setSavingName(false);
-      setLoading(false);
-    }
-  };
-
-  const fetchOnly = async (sKey: string) => {
-    if (!slug) {
-      setLoading(false);
-      return;
-    }
-    try {
-      const res = await fetch(
-        `/api/test-series-leaderboard?slug=${encodeURIComponent(slug)}&studentKey=${encodeURIComponent(sKey)}&_t=${Date.now()}`,
-        { cache: "no-store" }
-      );
-      const d = await res.json();
-      if (d?.ok) {
-        setRank(d.rank);
-        setTotalParticipants(d.totalParticipants || 0);
-        setPercentile(d.percentile);
-        setTop20(Array.isArray(d.top20) ? d.top20 : []);
-        setMyEntry(d.myEntry || null);
-      }
-    } catch {
-    } finally {
       setLoading(false);
     }
   };
@@ -156,9 +140,8 @@ export default function CbtLeaderboardCard({
       setStudentName(savedName);
       setNameInput(savedName);
       submitAndLoad(key, savedName);
-    } else {
-      fetchOnly(key);
     }
+    // Intentionally do NOT fetch leaderboard or participant count if studentName is not submitted yet
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
@@ -179,9 +162,97 @@ export default function CbtLeaderboardCard({
 
   const isMyRowInTop20 = Boolean(myEntry && top20.some((e) => e.studentKey === myEntry.studentKey));
 
+  // STRICT GATE: Until candidate submits their name, hide rank, total students count, percentile, and Top 20 list
+  if (!studentName || !hasUnlockedRank) {
+    return (
+      <div className="mt-6 space-y-4">
+        {/* Personal-only metrics (Time & Accuracy only — zero rank or participant count shown) */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
+              <Clock className="w-3.5 h-3.5 text-amber-600" />
+              {isHi ? "लिया गया समय" : "Time Taken"}
+            </div>
+            <div className="text-xl font-black text-amber-950 mt-1">
+              {formatDuration(timeTakenSec)}
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
+              <Target className="w-3.5 h-3.5 text-emerald-600" />
+              {isHi ? "सटीकता (Accuracy)" : "Accuracy"}
+            </div>
+            <div className="text-xl font-black text-emerald-950 mt-1">{accuracy}%</div>
+          </div>
+        </div>
+
+        {/* Name Gate Card */}
+        <div className="rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-white p-5 shadow-xs space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#0B1B3D] text-amber-400 flex items-center justify-center shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
+                {isHi
+                  ? "अपनी रैंक और Top 20 लीडरबोर्ड देखने के लिए नाम सबमिट करें"
+                  : "Submit Your Name to View Your Rank & Top 20 Leaderboard"}
+              </h2>
+              <p className="text-xs text-slate-600 font-semibold mt-0.5">
+                {isHi
+                  ? "नाम सबमिट करने के बाद ही आपकी रैंक, कुल परीक्षार्थियों की संख्या और Top 20 लिस्ट अनलॉक होगी।"
+                  : "Your Rank, total aspirants count, Percentile, and Top 20 Leaderboard will unlock only after you submit your name."}
+              </p>
+            </div>
+          </div>
+
+          {loading && studentName ? (
+            <div className="text-xs font-bold text-indigo-800 py-2">
+              {isHi ? "आपकी रैंक तैयार हो रही है..." : "Calculating your Rank & loading Top 20 Leaderboard..."}
+            </div>
+          ) : (
+            <form
+              onSubmit={handleSaveName}
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1"
+            >
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={60}
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder={
+                  isHi ? "अपना पूरा नाम लिखें (जैसे: राहुल शर्मा)" : "Enter your Full Name (e.g., Rahul Sharma)"
+                }
+                className="flex-1 rounded-xl border border-amber-300 bg-white px-3.5 py-2.5 text-xs sm:text-sm font-bold text-[#0B1B3D] focus:outline-none focus:ring-2 focus:ring-[#0B1B3D]/20"
+              />
+              <button
+                type="submit"
+                disabled={savingName || nameInput.trim().length < 2}
+                className="bg-[#E60000] hover:bg-red-700 disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold px-5 py-2.5 rounded-xl shadow transition shrink-0"
+              >
+                {savingName
+                  ? isHi
+                    ? "सबमिट हो रहा है..."
+                    : "Submitting..."
+                  : isHi
+                  ? "नाम सबमिट करें और रैंक देखें →"
+                  : "Submit Name & View Rank →"}
+              </button>
+            </form>
+          )}
+
+          {errorMsg && <div className="text-xs font-bold text-red-700">{errorMsg}</div>}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-6 space-y-5">
-      {/* Testbook-style 4-KPI Rank & Time Strip */}
+      {/* Testbook-style 4-KPI Rank & Time Strip (Visible ONLY after name submission) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-xl bg-[#0B1B3D] text-white p-3.5 shadow-xs">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
@@ -225,44 +296,6 @@ export default function CbtLeaderboardCard({
         </div>
       </div>
 
-      {/* Name Entry Bar (Only shown if student hasn't saved their name yet) */}
-      {!studentName && (
-        <form
-          onSubmit={handleSaveName}
-          className="rounded-2xl bg-amber-50 border-2 border-amber-300 p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
-        >
-          <div className="flex-1">
-            <div className="text-xs font-extrabold text-amber-950">
-              {isHi
-                ? "🏆 Top 20 लीडरबोर्ड में अपनी रैंक देखने के लिए अपना नाम लिखें:"
-                : "🏆 Enter your name to see your Rank in Top 20 Leaderboard:"}
-            </div>
-            <input
-              type="text"
-              required
-              maxLength={60}
-              value={nameInput}
-              onChange={(e) => setNameInput(e.target.value)}
-              placeholder={isHi ? "अपना पूरा नाम लिखें (जैसे: राहुल शर्मा)" : "Enter your Full Name (e.g., Rahul Sharma)"}
-              className="mt-1.5 w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-[#0B1B3D]"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={savingName}
-            className="bg-[#E60000] hover:bg-red-700 disabled:opacity-60 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl shadow transition shrink-0"
-          >
-            {savingName
-              ? isHi
-                ? "सेव हो रहा है..."
-                : "Saving..."
-              : isHi
-              ? "रैंक देखें →"
-              : "Save & Show Rank →"}
-          </button>
-        </form>
-      )}
-
       {/* Testbook-Style Top 20 Rankers Leaderboard Table */}
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
         <div className="bg-[#0B1B3D] text-white px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
@@ -284,9 +317,7 @@ export default function CbtLeaderboardCard({
           </div>
         ) : top20.length === 0 ? (
           <div className="p-6 text-center text-xs font-bold text-slate-500">
-            {isHi
-              ? "अभी तक कोई एंट्री नहीं—ऊपर अपना नाम लिखकर #1 रैंक पाएं!"
-              : "No entries yet — enter your name above to claim Rank #1!"}
+            {isHi ? "अभी तक कोई एंट्री नहीं है।" : "No entries yet."}
           </div>
         ) : (
           <div className="overflow-x-auto">

@@ -39,6 +39,7 @@ export default function SeriesOverallLeaderboard({
 }: SeriesOverallLeaderboardProps) {
   const isHi = lang === "hi";
   const [studentKey, setStudentKey] = useState("");
+  const [studentName, setStudentName] = useState("");
   const [loading, setLoading] = useState(true);
   const [myTestsCompleted, setMyTestsCompleted] = useState(0);
   const [isSeriesCompletedByMe, setIsSeriesCompletedByMe] = useState(false);
@@ -57,11 +58,23 @@ export default function SeriesOverallLeaderboard({
       return;
     }
     let key = "";
+    let name = "";
     try {
       const raw = window.localStorage.getItem("eca_student_profile_v1");
-      if (raw) key = String(JSON.parse(raw)?.studentKey || "");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        key = String(parsed?.studentKey || "");
+        name = String(parsed?.studentName || "").trim();
+      }
     } catch {}
     setStudentKey(key);
+    setStudentName(name);
+
+    // Do NOT fetch overall leaderboard or counts until candidate has submitted their name
+    if (!key || !name) {
+      setLoading(false);
+      return;
+    }
 
     fetch(
       `/api/test-series-leaderboard?mode=series&slugs=${encodeURIComponent(slugsKey)}&totalRequired=${effectiveRequired}&studentKey=${encodeURIComponent(key)}&_t=${Date.now()}`,
@@ -87,6 +100,7 @@ export default function SeriesOverallLeaderboard({
 
   const pctDone = Math.min(100, Math.round((myTestsCompleted / effectiveRequired) * 100));
   const isMyRowInTop20 = Boolean(myEntry && top20.some((e) => e.studentKey === myEntry.studentKey));
+  const unlocked = Boolean(studentName && isSeriesCompletedByMe);
 
   return (
     <div className="rounded-2xl border-2 border-[#0B1B3D]/20 bg-white overflow-hidden shadow-sm">
@@ -110,14 +124,14 @@ export default function SeriesOverallLeaderboard({
         <div className="p-5 text-center text-xs font-bold text-slate-500">
           {isHi ? "ओवरऑल रैंक लोड हो रही है..." : "Checking Overall Series Rank..."}
         </div>
-      ) : !isSeriesCompletedByMe ? (
+      ) : !unlocked ? (
         <div className="p-5 space-y-3 bg-slate-50/70">
           <div className="flex items-start gap-2.5">
             <Lock className="w-4 h-4 text-[#E60000] shrink-0 mt-0.5" />
             <div className="text-xs text-slate-700 font-semibold leading-relaxed">
               {isHi
-                ? `इस टेस्ट सीरीज़ की फ़ाइनल ओवरऑल रैंक और Top 20 लिस्ट में शामिल होने के लिए सभी ${effectiveRequired} टेस्ट पूरे करके सबमिट करें। (आपने अभी ${myTestsCompleted} / ${effectiveRequired} टेस्ट सबमिट किए हैं)`
-                : `Complete & submit all ${effectiveRequired} tests in this Test Series to unlock your Final Overall Series Rank & Top 20 Leaderboard. (Progress: ${myTestsCompleted} / ${effectiveRequired} submitted)`}
+                ? `इस टेस्ट सीरीज़ की फ़ाइनल ओवरऑल रैंक और Top 20 लिस्ट में शामिल होने के लिए सभी ${effectiveRequired} टेस्ट पूरे करके अपना नाम सबमिट करें। (प्रगति: ${myTestsCompleted} / ${effectiveRequired} टेस्ट)`
+                : `Complete all ${effectiveRequired} tests and submit your name to unlock your Final Overall Series Rank & Top 20 Leaderboard. (Progress: ${myTestsCompleted} / ${effectiveRequired} submitted)`}
             </div>
           </div>
           <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
