@@ -30,6 +30,17 @@ import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import RazorpayPayButton from "@/components/RazorpayPayButton";
 import SeriesOverallLeaderboard from "@/components/SeriesOverallLeaderboard";
 
+function resolveBannerDisplayUrl(rawUrl?: string, programId?: string): string {
+  const u = String(rawUrl || "").trim();
+  if (!u) return "";
+  if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//i.test(u)) {
+    const params = new URLSearchParams({ variant: "banner", url: u });
+    if (programId) params.set("programId", programId);
+    return `/api/test-series-download?${params.toString()}`;
+  }
+  return u;
+}
+
 function renderHighlightIcon(text: string) {
   const t = String(text || "").toLowerCase();
   if (/(bilingual|hindi|english|medium|द्विभाषी|हिंदी)/.test(t)) {
@@ -213,7 +224,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           {activeProgram.bannerUrl && (
             <div className="w-full aspect-video max-h-[340px] bg-slate-950 overflow-hidden border-b border-white/15">
               <img
-                src={activeProgram.bannerUrl}
+                src={resolveBannerDisplayUrl(activeProgram.bannerUrl, activeProgram.id)}
                 alt={activeProgram.titleEn}
                 className="w-full h-full object-cover"
               />
@@ -629,7 +640,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   className="relative w-full aspect-video bg-slate-900 cursor-pointer overflow-hidden border-b border-slate-200"
                 >
                   <img
-                    src={prog.bannerUrl}
+                    src={resolveBannerDisplayUrl(prog.bannerUrl, prog.id)}
                     alt={prog.titleEn}
                     className="w-full h-full object-cover hover:scale-[1.02] transition duration-300"
                   />

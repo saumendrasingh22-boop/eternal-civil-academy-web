@@ -155,6 +155,17 @@ function istInputToIso(val: string): string {
   return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 
+function resolveBannerDisplayUrl(rawUrl?: string, programId?: string): string {
+  const u = String(rawUrl || "").trim();
+  if (!u) return "";
+  if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//i.test(u)) {
+    const params = new URLSearchParams({ variant: "banner", url: u });
+    if (programId) params.set("programId", programId);
+    return `/api/test-series-download?${params.toString()}`;
+  }
+  return u;
+}
+
 export default function AdminTestSeriesManager() {
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
@@ -735,7 +746,7 @@ export default function AdminTestSeriesManager() {
                   <div className="p-4 flex items-start gap-3">
                     {p.bannerUrl && (
                       <img
-                        src={p.bannerUrl}
+                        src={resolveBannerDisplayUrl(p.bannerUrl, p.id)}
                         alt={p.titleEn}
                         className="w-24 aspect-video object-cover rounded-lg border border-slate-200 shrink-0 bg-white"
                       />
@@ -986,7 +997,7 @@ export default function AdminTestSeriesManager() {
               />
               {editing.bannerUrl && (
                 <div className="relative w-full max-w-sm aspect-video rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-                  <img src={editing.bannerUrl} alt="Banner Preview" className="w-full h-full object-cover" />
+                  <img src={resolveBannerDisplayUrl(editing.bannerUrl, editing.id)} alt="Banner Preview" className="w-full h-full object-cover" />
                   <button
                     type="button"
                     onClick={() => setEditing((prev) => ({ ...prev, bannerUrl: "" }))}

@@ -128,6 +128,41 @@ export async function GET(req: NextRequest) {
     const testId = (sp.get("testId") || "").trim();
     const variant = (sp.get("variant") || "qEn").trim();
     const utr = (sp.get("utr") || "").trim();
+    const rawDirectUrl = (sp.get("url") || "").trim();
+
+    // Public Banner Image Resolver (handles Private GitHub Release banners via signed S3 redirect)
+    if (variant === "banner") {
+      let bannerTarget = "";
+      const expectedRepo = (process.env.GITHUB_REPO || "saumendrasingh22-boop/eternal-civil-academy-web").trim().toLowerCase();
+      if (
+        rawDirectUrl &&
+        rawDirectUrl.toLowerCase().startsWith(`https://github.com/${expectedRepo}/releases/download/`)
+      ) {
+        bannerTarget = rawDirectUrl;
+      } else if (programId) {
+        const sbBanner = getSupabaseAdmin();
+        if (sbBanner) {
+          const { data: bData } = await sbBanner
+            .from("site_cms_state")
+            .select("state_value")
+            .eq("state_key", STATE_KEY)
+            .maybeSingle();
+          const progs: TestSeriesProgram[] = Array.isArray(bData?.state_value) ? bData.state_value : [];
+          const p = progs.find((x) => x.id === programId || x.slug === programId);
+          bannerTarget = String(p?.bannerUrl || "").trim();
+        }
+      }
+      if (!bannerTarget) {
+        return NextResponse.json({ error: "Banner not found" }, { status: 404 });
+      }
+      const resolvedBanner = await resolveGithubReleasePdfUrl(bannerTarget);
+      if (!resolvedBanner) {
+        return NextResponse.json({ error: "Banner image could not be loaded from GitHub Releases" }, { status: 404 });
+      }
+      const bRes = NextResponse.redirect(resolvedBanner, 302);
+      bRes.headers.set("Cache-Control", "public, max-age=300");
+      return bRes;
+    }
 
     if (!programId) {
       return NextResponse.json({ error: "Missing programId" }, { status: 400 });
