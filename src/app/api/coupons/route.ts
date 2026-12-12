@@ -123,15 +123,13 @@ export async function POST(req: NextRequest) {
       // Record approved order in Supabase payment_orders so PDF downloads unlock seamlessly
       const sb = getSupabaseAdmin();
       if (sb) {
-        await sb.from("payment_orders").insert({
-          item_id: itemId,
-          item_type: itemType,
-          item_title: itemTitle,
-          amount_inr: 0,
+        await sb.from("upi_orders").insert({
           student_name: `Coupon (${result.coupon.code})`,
           student_contact: result.coupon.code,
+          item_type: itemType,
+          item_id: itemId,
+          amount_inr: 0,
           utr_number: couponRef,
-          status: "Approved",
           is_approved: true,
         });
       }

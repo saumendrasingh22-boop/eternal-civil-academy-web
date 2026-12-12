@@ -121,6 +121,51 @@ async function resolveGithubReleasePdfUrl(targetUrl: string): Promise<string | n
   return null;
 }
 
+async function verifyRazorpayPaymentLive(paymentId: string): Promise<{ ok: boolean; amountInr: number }> {
+  const keyId = (process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "").trim();
+  const keySecret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
+  if (!keyId || !keySecret || !paymentId.startsWith("pay_")) return { ok: false, amountInr: 0 };
+  try {
+    const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const r = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+      headers: { Authorization: `Basic ${auth}` },
+      cache: "no-store",
+    });
+    if (!r.ok) return { ok: false, amountInr: 0 };
+    const p = await r.json();
+    const st = String(p?.status || "").toLowerCase();
+    if (st === "captured" || st === "authorized") {
+      return { ok: true, amountInr: Math.round((Number(p?.amount) || 0) / 100) };
+    }
+  } catch {}
+  return { ok: false, amountInr: 0 };
+}
+
+async function streamUrlThroughVercel(
+  url: string,
+  fallbackContentType: string,
+  disposition?: string,
+  cacheControl = "private, no-store"
+): Promise<Response | null> {
+  try {
+    const up = await fetch(url, {
+      redirect: "follow",
+      cache: "no-store",
+      headers: { "User-Agent": "ECA-Media-Stream/2.0" },
+    });
+    if (!up.ok || !up.body) return null;
+    const headers = new Headers();
+    headers.set("Content-Type", up.headers.get("content-type") || fallbackContentType);
+    const cl = up.headers.get("content-length");
+    if (cl) headers.set("Content-Length", cl);
+    if (disposition) headers.set("Content-Disposition", disposition);
+    headers.set("Cache-Control", cacheControl);
+    return new Response(up.body, { status: 200, headers });
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
@@ -159,6 +204,14 @@ export async function GET(req: NextRequest) {
       if (!resolvedBanner) {
         return NextResponse.json({ error: "Banner image could not be loaded from GitHub Releases" }, { status: 404 });
       }
+      const isPdfMedia = /\.pdf(?:\?|$)/i.test(bannerTarget);
+      const streamedBanner = await streamUrlThroughVercel(
+        resolvedBanner,
+        isPdfMedia ? "application/pdf" : "image/jpeg",
+        isPdfMedia ? 'inline; filename="ECA_Document.pdf"' : undefined,
+        "public, max-age=300"
+      );
+      if (streamedBanner) return streamedBanner;
       const bRes = NextResponse.redirect(resolvedBanner, 302);
       bRes.headers.set("Cache-Control", "public, max-age=300");
       return bRes;
@@ -207,12 +260,27 @@ export async function GET(req: NextRequest) {
           let paidVerified = false;
           if (/^(\d{12}|pay_[A-Za-z0-9]+|COUPON_[A-Za-z0-9_-]+)$/.test(utr)) {
             const { data: ord } = await sb
-              .from("payment_orders")
-              .select("id, item_id, utr_number")
+              .from("upi_orders")
+              .select("id, item_id, utr_number, is_approved")
               .eq("utr_number", utr)
               .limit(1);
             if (Array.isArray(ord) && ord.length > 0) {
               paidVerified = true;
+            }
+            if (!paidVerified && utr.startsWith("pay_")) {
+              const live = await verifyRazorpayPaymentLive(utr);
+              if (live.ok) {
+                paidVerified = true;
+                await sb.from("upi_orders").insert({
+                  student_name: "Razorpay Verified",
+                  student_contact: "Razorpay",
+                  item_type: "test_series",
+                  item_id: program.id,
+                  amount_inr: live.amountInr || program.priceInr || 0,
+                  utr_number: utr,
+                  is_approved: true,
+                });
+              }
             }
           }
           if (!paidVerified) {
@@ -263,6 +331,14 @@ export async function GET(req: NextRequest) {
         { status: 404 }
       );
     }
+
+    const streamedPdf = await streamUrlThroughVercel(
+      resolvedUrl,
+      "application/pdf",
+      `attachment; filename="${downloadName.replace(/[^a-zA-Z0-9._-]/g, "_")}"`,
+      "private, no-store"
+    );
+    if (streamedPdf) return streamedPdf;
 
     const res = NextResponse.redirect(resolvedUrl, 302);
     res.headers.set("Cache-Control", "private, no-store");

@@ -46,15 +46,13 @@ export async function POST(req: NextRequest) {
 
     const sb = getSupabaseAdmin();
     if (sb) {
-      await sb.from("payment_orders").insert({
-        item_id: itemId,
-        item_type: itemType,
-        item_title: itemTitle,
-        amount_inr: priceInr,
+      await sb.from("upi_orders").insert({
         student_name: studentName,
-        student_contact: studentContact,
+        student_contact: studentContact || "Razorpay",
+        item_type: itemType,
+        item_id: itemId,
+        amount_inr: priceInr,
         utr_number: paymentId,
-        status: "Approved",
         is_approved: true,
       });
 
