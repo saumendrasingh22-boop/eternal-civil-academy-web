@@ -286,6 +286,11 @@ export default function AdminTestSeriesManager() {
         pdfBuildJobId: data.jobId,
         pdfBuildMessage: msg,
       });
+      setTxtFilesMap((prev) => {
+        const next = { ...prev };
+        delete next[t.id];
+        return next;
+      });
       setCardMsg(t.id, "ok", msg);
       await loadAll(savedProg.id);
     } catch (e: any) {
@@ -304,18 +309,18 @@ export default function AdminTestSeriesManager() {
     setPendingUpload({ file, label: keyLabel, onDone });
   };
 
-  const handleSaveAndRebuildPdfs = async (t: ScheduledSeriesTest) => {
+  const handleSaveTestOnly = async (t: ScheduledSeriesTest) => {
     if (!editing.titleEn.trim()) {
       setCardMsg(t.id, "error", "Please enter Test Series Title first.");
       return;
     }
     const token = await getFreshAdminAccessToken();
     if (!token) {
-      setCardMsg(t.id, "error", "Admin session expired. Please log out and sign in once.");
+      setCardMsg(t.id, "error", "Admin session expired. Please refresh and sign in again.");
       return;
     }
-    setBuildingTestId(t.id);
-    setCardMsg(t.id, "info", "Saving changes & queuing 3 Ditto PDFs rebuild with updated Title / Subject / Code / Marks...");
+    setBusy(true);
+    setCardMsg(t.id, "info", "Saving test details (existing PDFs remain unchanged)...");
     try {
       const saveRes = await fetch("/api/test-series-programs", {
         method: "POST",
@@ -329,52 +334,19 @@ export default function AdminTestSeriesManager() {
       }
       const savedProg: TestSeriesProgram = saveData.program;
       setEditing(savedProg);
-
-      if (!t.linkedSmartQuizSlug) {
-        setCardMsg(t.id, "ok", "Saved! Upload English + Hindi .txt above when ready to generate PDFs.");
-        await loadAll(savedProg.id);
-        return;
-      }
-
-      const hrs = Math.max(0.5, Math.round(((t.durationMinutes || 120) / 60) * 10) / 10);
-      const timeLabel = hrs === 1 ? "1 Hour" : `${hrs} Hours`;
-      const res = await fetch("/api/test-series-txt-build", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          action: "rebuild_from_cbt",
-          programId: savedProg.id,
-          testId: t.id,
-          linkedSmartQuizSlug: t.linkedSmartQuizSlug,
-          isDemoFree: t.isDemoFree,
-          meta: {
-            code: (t.testCode || `ECA-B26${String(t.testNumber).padStart(2, "0")}`).trim(),
-            series_title: (savedProg.titleEn || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
-            subject: (t.syllabus || t.titleEn || "General Studies-I").trim(),
-            titleEn: t.titleEn.trim() || `Test ${t.testNumber}`,
-            series: (t.bookletSeries || "A").trim(),
-            time: timeLabel,
-            marks: String(t.maxMarks || 150),
-            durationMinutes: t.durationMinutes || 120,
-            negativeFraction: t.negativeFraction || "1/3",
-            negativeMarks: t.negativeMarks !== undefined ? t.negativeMarks : 0.33,
-            priceInr: savedProg.priceInr || 0,
-          },
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setCardMsg(t.id, "error", `PDF rebuild queue failed: ${data?.error || res.status}`);
-        return;
-      }
-      const msg = data.message || "Saved! Rebuilding 3 Ditto PDFs with your updated details (~60-90s)...";
-      updateTest(t.id, { pdfBuildStatus: "queued", pdfBuildJobId: data.jobId, pdfBuildMessage: msg });
-      setCardMsg(t.id, "ok", msg);
+      const hasPdfs = Boolean(t.questionPdfEnUrl || t.solutionPdfHiUrl || t.solutionPdfEnUrl);
+      setCardMsg(
+        t.id,
+        "ok",
+        hasPdfs
+          ? "Saved! Existing 3 PDFs & Live CBT are untouched (only new .txt upload updates PDFs)."
+          : "Saved! Upload English + Hindi .txt below whenever you are ready to generate PDFs."
+      );
       await loadAll(savedProg.id);
     } catch (e: any) {
       setCardMsg(t.id, "error", `Network error: ${e?.message || "request failed"}`);
     } finally {
-      setBuildingTestId("");
+      setBusy(false);
     }
   };
 
@@ -935,10 +907,10 @@ export default function AdminTestSeriesManager() {
                         <button
                           type="button"
                           disabled={busy || buildingTestId === t.id}
-                          onClick={() => (t.linkedSmartQuizSlug ? handleSaveAndRebuildPdfs(t) : handleSaveProgram(false))}
+                          onClick={() => handleSaveTestOnly(t)}
                           className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg transition"
                         >
-                          <Save className="w-3 h-3" /> {t.linkedSmartQuizSlug ? "Save & Update PDFs" : "Save"}
+                          <Save className="w-3 h-3" /> Save
                         </button>
                         <button
                           type="button"
@@ -1080,53 +1052,72 @@ export default function AdminTestSeriesManager() {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 items-center">
-                            <label className="flex items-center justify-between gap-2 rounded-lg border-2 border-dashed border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-indigo-950 cursor-pointer hover:border-indigo-600 transition">
-                              <span className="truncate">
-                                {txtFilesMap[t.id]?.en ? `✓ EN: ${txtFilesMap[t.id]?.en?.name}` : "1. Upload English .txt"}
-                              </span>
-                              <Upload className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
-                              <input
-                                type="file"
-                                accept=".txt,text/plain"
-                                className="hidden"
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0];
-                                  if (f) {
-                                    setTxtFilesMap((prev) => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), en: f } }));
-                                  }
-                                  e.currentTarget.value = "";
-                                }}
-                              />
-                            </label>
+                          <div className="space-y-2 pt-1 border-t border-indigo-200/70">
+                            <div className="text-[11px] font-bold text-indigo-950">
+                              {isReady
+                                ? "Update PDFs (Optional): Existing 3 PDFs stay unchanged on Save. Upload new .txt files ONLY if you want to replace PDFs."
+                                : "Upload English .txt + Hindi .txt to generate 3 Ditto PDFs + Live CBT:"}
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 items-center">
+                              <label className="flex items-center justify-between gap-2 rounded-lg border-2 border-dashed border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-indigo-950 cursor-pointer hover:border-indigo-600 transition">
+                                <span className="truncate">
+                                  {txtFilesMap[t.id]?.en
+                                    ? `✓ EN: ${txtFilesMap[t.id]?.en?.name}`
+                                    : isReady
+                                    ? "1. New English .txt (Optional)"
+                                    : "1. Upload English .txt"}
+                                </span>
+                                <Upload className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
+                                <input
+                                  type="file"
+                                  accept=".txt,text/plain"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    if (f) {
+                                      setTxtFilesMap((prev) => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), en: f } }));
+                                    }
+                                    e.currentTarget.value = "";
+                                  }}
+                                />
+                              </label>
 
-                            <label className="flex items-center justify-between gap-2 rounded-lg border-2 border-dashed border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-indigo-950 cursor-pointer hover:border-indigo-600 transition">
-                              <span className="truncate">
-                                {txtFilesMap[t.id]?.hi ? `✓ HI: ${txtFilesMap[t.id]?.hi?.name}` : "2. Upload Hindi .txt"}
-                              </span>
-                              <Upload className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
-                              <input
-                                type="file"
-                                accept=".txt,text/plain"
-                                className="hidden"
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0];
-                                  if (f) {
-                                    setTxtFilesMap((prev) => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), hi: f } }));
-                                  }
-                                  e.currentTarget.value = "";
-                                }}
-                              />
-                            </label>
+                              <label className="flex items-center justify-between gap-2 rounded-lg border-2 border-dashed border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-indigo-950 cursor-pointer hover:border-indigo-600 transition">
+                                <span className="truncate">
+                                  {txtFilesMap[t.id]?.hi
+                                    ? `✓ HI: ${txtFilesMap[t.id]?.hi?.name}`
+                                    : isReady
+                                    ? "2. New Hindi .txt (Optional)"
+                                    : "2. Upload Hindi .txt"}
+                                </span>
+                                <Upload className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
+                                <input
+                                  type="file"
+                                  accept=".txt,text/plain"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    if (f) {
+                                      setTxtFilesMap((prev) => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), hi: f } }));
+                                    }
+                                    e.currentTarget.value = "";
+                                  }}
+                                />
+                              </label>
 
-                            <button
-                              type="button"
-                              disabled={buildingTestId === t.id}
-                              onClick={() => handleBuildDittoFromTxt(t)}
-                              className="rounded-lg bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 text-white text-xs font-extrabold px-4 py-2.5 shadow-sm transition"
-                            >
-                              {buildingTestId === t.id ? "Starting Build..." : "Generate 3 Ditto PDFs + Live CBT"}
-                            </button>
+                              <button
+                                type="button"
+                                disabled={buildingTestId === t.id || (!txtFilesMap[t.id]?.en && !txtFilesMap[t.id]?.hi)}
+                                onClick={() => handleBuildDittoFromTxt(t)}
+                                className="rounded-lg bg-indigo-700 hover:bg-indigo-800 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-extrabold px-4 py-2.5 shadow-sm transition"
+                              >
+                                {buildingTestId === t.id
+                                  ? "Starting Build..."
+                                  : isReady
+                                  ? "Update 3 PDFs + Live CBT"
+                                  : "Generate 3 Ditto PDFs + Live CBT"}
+                              </button>
+                            </div>
                           </div>
 
                           {(cMsg || t.pdfBuildMessage) && (
