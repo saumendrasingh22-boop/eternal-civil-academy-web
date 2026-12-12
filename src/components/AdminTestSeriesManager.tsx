@@ -66,9 +66,9 @@ function inferTestTypeFromTitle(title: string): string {
     s.includes("general studies paper-1") ||
     s.includes("general studies paper-2")
   ) {
-    return "Full Length Test";
+    return "FULL LENGTH TEST";
   }
-  return "Sectional Test";
+  return "SECTIONAL TEST";
 }
 
 function emptyProgram(): TestSeriesProgram {
@@ -120,7 +120,7 @@ function emptyTest(nextNum: number, prevTests: ScheduledSeriesTest[] = []): Sche
     testNumber: nextNum,
     titleEn: SUBJECT_PRESETS[0],
     titleHi: SUBJECT_PRESETS[0],
-    syllabus: "Full Length Test",
+    syllabus: "FULL LENGTH TEST",
     scheduledAtIso: new Date().toISOString(),
     isDemoFree: nextNum === 1,
     manualOverride: "auto",
@@ -898,7 +898,7 @@ export default function AdminTestSeriesManager() {
                           {t.titleEn || `Test ${t.testNumber}`}
                         </span>
                         {t.syllabus && (
-                          <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md truncate max-w-[180px]">
+                          <span className="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md truncate max-w-[180px] uppercase">
                             {t.syllabus}
                           </span>
                         )}
@@ -1022,7 +1022,7 @@ export default function AdminTestSeriesManager() {
                               list="eca-test-type-presets"
                               value={t.syllabus}
                               onChange={(e) => updateTest(t.id, { syllabus: e.target.value })}
-                              placeholder="Full Length Test / Sectional Test"
+                              placeholder="FULL LENGTH TEST / SECTIONAL TEST"
                               className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
                             />
                             <div className="text-[10px] text-slate-500 mt-1">
@@ -1320,8 +1320,8 @@ export default function AdminTestSeriesManager() {
       )}
 
       <datalist id="eca-test-type-presets">
-        <option value="Full Length Test" />
-        <option value="Sectional Test" />
+        <option value="FULL LENGTH TEST" />
+        <option value="SECTIONAL TEST" />
       </datalist>
 
       <CloudStorageUploadModal

@@ -278,7 +278,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
 
                     {t.syllabus && (
                       <p className="text-xs text-slate-600 font-medium">
-                        <strong className="text-slate-800">TEST TYPE:</strong> {t.syllabus}
+                        <strong className="text-slate-800">TEST TYPE:</strong> <span className="uppercase">{t.syllabus}</span>
                       </p>
                     )}
 
@@ -559,7 +559,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           <div className="font-extrabold text-[#0B1B3D]">
                             {isHi ? t.titleHi || t.titleEn : t.titleEn}
                           </div>
-                          {t.syllabus && <div className="text-[11px] text-slate-500 mt-0.5">{t.syllabus}</div>}
+                          {t.syllabus && <div className="text-[11px] text-slate-500 mt-0.5 uppercase">{t.syllabus}</div>}
                         </td>
                         <td className="p-2.5 whitespace-nowrap">
                           {t.isDemoFree ? (
