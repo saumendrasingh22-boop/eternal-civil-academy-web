@@ -70,7 +70,6 @@ function renderExamStem(text: string): React.ReactNode {
   for (const rawLn of lines) {
     const trimmed = rawLn.trim();
     if (trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.length >= 3) {
-      // Skip markdown divider rows like | --- | --- |
       if (/^\|[\s:\-|]+\|$/.test(trimmed)) continue;
       flushText();
       const cells = trimmed
@@ -89,7 +88,7 @@ function renderExamStem(text: string): React.ReactNode {
   flushText();
 
   if (!blocks.some((b) => b.type === "table")) {
-    return formatExamStem(raw);
+    return <span className="block whitespace-pre-line">{renderExamStem(raw)}</span>;
   }
 
   return (
@@ -114,10 +113,7 @@ function renderExamStem(text: string): React.ReactNode {
                 <thead>
                   <tr className="bg-slate-100 text-[#0B1B3D]">
                     {headerRow.map((hCell, cIdx) => (
-                      <th
-                        key={cIdx}
-                        className="border border-slate-300 px-3 py-2 font-extrabold"
-                      >
+                      <th key={cIdx} className="border border-slate-300 px-3 py-2 font-extrabold">
                         {hCell}
                       </th>
                     ))}
@@ -128,10 +124,7 @@ function renderExamStem(text: string): React.ReactNode {
                 {rowsToRender.map((row, rIdx) => (
                   <tr key={rIdx} className={rIdx % 2 === 0 ? "bg-white" : "bg-slate-50/70"}>
                     {row.map((cell, cIdx) => (
-                      <td
-                        key={cIdx}
-                        className="border border-slate-300 px-3 py-2 align-top text-slate-800"
-                      >
+                      <td key={cIdx} className="border border-slate-300 px-3 py-2 align-top text-slate-800">
                         {cell}
                       </td>
                     ))}
@@ -158,7 +151,6 @@ function formatExamExplanation(text: string): string {
 export default function LiveCbtSimulatorPage() {
   const [testTitle, setTestTitle] = useState("Loading Test...");
   const [questions, setQuestions] = useState<BilingualCbtQuestion[]>([]);
-  const [smartPdfUrls, setSmartPdfUrls] = useState<Record<string, string>>({});
   const [lang, setLang] = useState<"en" | "hi">("en");
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, "A" | "B" | "C" | "D">>({});
@@ -171,8 +163,11 @@ export default function LiveCbtSimulatorPage() {
   const [markingScheme, setMarkingScheme] = useState<{ maxMarks?: number; negativeFraction?: string; positiveMarks?: number; negativeMarks?: number }>({});
   const recordedSubmitRef = React.useRef<boolean>(false);
   const resumedOnceRef = React.useRef<boolean>(false);
+  const allowLeaveRef = React.useRef<boolean>(false);
   const [showExitModal, setShowExitModal] = useState<boolean>(false);
   const [showPaletteDrawer, setShowPaletteDrawer] = useState<boolean>(false);
+  const [resumedBanner, setResumedBanner] = useState<string>("");
+
   // ECA_DITTO_PDF_LOADER: Check /api/test-series-programs FIRST so Paid Test Series ALWAYS gets 100% Ditto PDFs!
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -243,20 +238,6 @@ export default function LiveCbtSimulatorPage() {
     })();
   }, []);
 
-  useEffect(() => {
-    if (!submitted || typeof window === "undefined") return;
-    try {
-      const sp = new URLSearchParams(window.location.search);
-      const keys = ["smartQuiz", "dailyTest", "dailyCa", "testId", "date", "id", "slug"]
-        .map((k) => (sp.get(k) || "").trim())
-        .filter(Boolean);
-      const raw = window.localStorage.getItem("eca_submitted_tests_v1");
-      const prev: string[] = raw ? JSON.parse(raw) : [];
-      const merged = Array.from(new Set([...(Array.isArray(prev) ? prev : []), ...keys]));
-      window.localStorage.setItem("eca_submitted_tests_v1", JSON.stringify(merged));
-    } catch {}
-  }, [submitted, questions.length, showExitModal]);
-
   // Result Review Filter: all | mistakes | skipped | correct
   const [reviewFilter, setReviewFilter] = useState<"all" | "mistakes" | "skipped" | "correct">("all");
   const [pdfPickerType, setPdfPickerType] = useState<"mistakes" | "solution" | "question" | null>(null);
@@ -264,22 +245,6 @@ export default function LiveCbtSimulatorPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-        const smartSlug = params.get("smartQuiz");
-    if (smartSlug) {
-      fetch("/api/smart-quizzes?slug=" + encodeURIComponent(smartSlug), { cache: "no-store" })
-        .then((r) => r.json())
-        .then((d) => {
-          const sq = d?.quiz;
-          if (sq && Array.isArray(sq.questions) && sq.questions.length > 0) {
-            const lg = params.get("lang"); if (lg === "hi" || lg === "en") setLang(lg); setTestTitle(lg === "hi" ? (sq.titleHi || sq.titleEn) : (sq.titleEn || sq.titleHi));
-            setQuestions(sq.questions);
-          if (sq.pdfUrls) setSmartPdfUrls(sq.pdfUrls);
-            setTimeLeft(Math.max(120, Number(sq.durationMinutes || 60) * 60));
-          }
-        })
-        .catch(() => {});
-      return;
-    }
     const quizId = params.get("quiz");
     // ECA_NO_DUMMY_FLASH_GUARD: Skip local default dummy test when loading a remote/paid quiz
     if (params.get("smartQuiz") || params.get("dailyTest") || params.get("dailyCa") || params.get("slug")) {
@@ -338,19 +303,47 @@ export default function LiveCbtSimulatorPage() {
       } catch {}
     };
     saveNow();
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      saveNow();
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("beforeunload", saveNow);
     window.addEventListener("pagehide", saveNow);
     return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("beforeunload", saveNow);
       window.removeEventListener("pagehide", saveNow);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submitted, questions.length, currentIdx, answers, markedReview, Math.floor(timeLeft / 5)]);
+
+  // Intercept browser Back button, phone Back gesture, and keyboard Backspace -> open 3-option Pause/Submit/Continue modal
+  useEffect(() => {
+    if (submitted || questions.length === 0 || typeof window === "undefined") return;
+
+    if (!window.history.state?.ecaCbtGuard) {
+      window.history.pushState({ ecaCbtGuard: true }, "", window.location.href);
+    }
+
+    const onPopState = () => {
+      if (allowLeaveRef.current) return;
+      window.history.pushState({ ecaCbtGuard: true }, "", window.location.href);
+      setShowExitModal(true);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Backspace") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase() || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return;
+      }
+      e.preventDefault();
+      setShowExitModal(true);
+    };
+
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [submitted, questions.length]);
 
   
   // ECA_PAUSE_RESUME_ENGINE: Auto-restore paused test progress & clear on submit
@@ -415,7 +408,13 @@ export default function LiveCbtSimulatorPage() {
         window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
       }
     } catch {}
-    window.location.href = "/test-series";
+    allowLeaveRef.current = true;
+    const refUrl = typeof document !== "undefined" ? document.referrer : "";
+    if (refUrl && refUrl.includes("/test-series") && !refUrl.includes("/live-cbt")) {
+      window.location.href = refUrl;
+    } else {
+      window.location.href = "/test-series";
+    }
   };
 
   const handleSubmitFinal = () => {
@@ -807,8 +806,12 @@ export default function LiveCbtSimulatorPage() {
                   onClick={() => {
                     if (pdfPickerType === "mistakes") {
                       exportMistakesPdfReport(testTitle, mistakesPayload, "en");
+                    } else if (pdfPickerType === "solution" && dittoPdfLinks.solEn) {
+                      window.open(dittoPdfLinks.solEn, "_blank", "noopener,noreferrer");
+                    } else if (pdfPickerType === "question" && dittoPdfLinks.question) {
+                      window.open(dittoPdfLinks.question, "_blank", "noopener,noreferrer");
                     } else {
-                      const uEn = pdfPickerType === "solution" ? smartPdfUrls.sEn : smartPdfUrls.qEn; if (uEn) { window.location.href = "/api/download-pdf?url=" + encodeURIComponent(uEn) + "&name=" + encodeURIComponent("ECA_Test_" + pdfPickerType + "_EN.pdf"); } else { exportTestPaperPdf(testTitle, questions, "en", pdfPickerType === "solution"); }
+                      exportTestPaperPdf(testTitle, questions, "en", pdfPickerType === "solution");
                     }
                     setPdfPickerType(null);
                   }}
@@ -820,8 +823,12 @@ export default function LiveCbtSimulatorPage() {
                   onClick={() => {
                     if (pdfPickerType === "mistakes") {
                       exportMistakesPdfReport(testTitle, mistakesPayload, "hi");
+                    } else if (pdfPickerType === "solution" && dittoPdfLinks.solHi) {
+                      window.open(dittoPdfLinks.solHi, "_blank", "noopener,noreferrer");
+                    } else if (pdfPickerType === "question" && dittoPdfLinks.question) {
+                      window.open(dittoPdfLinks.question, "_blank", "noopener,noreferrer");
                     } else {
-                      const uHi = pdfPickerType === "solution" ? smartPdfUrls.sHi : smartPdfUrls.qHi; if (uHi) { window.location.href = "/api/download-pdf?url=" + encodeURIComponent(uHi) + "&name=" + encodeURIComponent("ECA_Test_" + pdfPickerType + "_HI.pdf"); } else { exportTestPaperPdf(testTitle, questions, "hi", pdfPickerType === "solution"); }
+                      exportTestPaperPdf(testTitle, questions, "hi", pdfPickerType === "solution");
                     }
                     setPdfPickerType(null);
                   }}
@@ -867,9 +874,9 @@ export default function LiveCbtSimulatorPage() {
               filteredQuestions.map((q) => {
                 const userAns = answers[q.id];
                 const isRight = userAns === q.correct;
-                const qText = formatExamStem(lang === "hi" ? q.questionHi : q.questionEn);
+                const qText = lang === "hi" ? q.questionHi : q.questionEn;
                 const opts = lang === "hi" ? q.optionsHi : q.optionsEn;
-                const exp = formatExamExplanation(lang === "hi" ? q.explanationHi : q.explanationEn);
+                const exp = lang === "hi" ? q.explanationHi : q.explanationEn;
 
                 return (
                   <div key={q.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50">
@@ -889,7 +896,7 @@ export default function LiveCbtSimulatorPage() {
                         {!userAns ? "Skipped" : isRight ? `Correct (+${res.posPerQ.toFixed(2)})` : res.negPerQ > 0 ? `Mistake (-${res.negPerQ.toFixed(2)})` : "Wrong (0)"}
                       </span>
                     </div>
-                    <div className="text-sm font-bold text-slate-900 whitespace-pre-line">{renderExamStem(qText)}</div>
+                    <div className="text-sm font-bold text-slate-900">{renderExamStem(qText)}</div>
                     {userAns && !isRight && (
                       <p className="text-xs text-[#E60000] font-bold mt-1.5">
                         Your Answer: {userAns}. {opts[userAns]}
@@ -898,7 +905,7 @@ export default function LiveCbtSimulatorPage() {
                     <p className="text-xs text-emerald-700 font-bold mt-1">
                       Correct Answer: {q.correct}. {opts[q.correct]}
                     </p>
-                    <p className="text-xs text-slate-600 mt-1.5 whitespace-pre-line">{exp}</p>
+                    <p className="text-xs text-slate-600 mt-1.5">{exp}</p>
                   </div>
                 );
               })
@@ -909,8 +916,28 @@ export default function LiveCbtSimulatorPage() {
     );
   }
 
-  const questionText = formatExamStem(lang === "hi" ? (currentQ?.questionHi||'') : (currentQ?.questionEn||''));
-  const optionsMap = lang === "hi" ? (currentQ?.optionsHi||{A:'',B:'',C:'',D:''}) : (currentQ?.optionsEn||{A:'',B:'',C:'',D:''});
+  
+  // ECA_LOADING_SPINNER: Never flash default dummy test while real test is loading
+  if (!submitted && questions.length === 0) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-20 text-center">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-10 space-y-4">
+          <div className="w-10 h-10 mx-auto rounded-full border-4 border-[#0B1B3D]/20 border-t-[#E60000] animate-spin" />
+          <div className="text-base font-extrabold text-[#0B1B3D]">
+            {lang === "hi" ? "टेस्ट लोड हो रहा है..." : "Loading Your Test..."}
+          </div>
+          <p className="text-xs text-slate-500">
+            {lang === "hi"
+              ? "कृपया कुछ सेकंड प्रतीक्षा करें, आपके प्रश्न तैयार हो रहे हैं।"
+              : "Please wait a moment while your questions and timer load."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const questionText = lang === "hi" ? currentQ.questionHi : currentQ.questionEn;
+  const optionsMap = lang === "hi" ? currentQ.optionsHi : currentQ.optionsEn;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
@@ -977,19 +1004,19 @@ export default function LiveCbtSimulatorPage() {
                 Question {currentIdx + 1} / {questions.length}
               </span>
               <span className="bg-blue-50 text-[#0B1B3D] text-xs font-bold px-2.5 py-0.5 rounded">
-                {(currentQ?.subject||'')}
+                {currentQ.subject}
               </span>
             </div>
 
-            <div className="text-base sm:text-lg font-bold text-slate-900 whitespace-pre-line">{renderExamStem(questionText)}</div>
+            <div className="text-base sm:text-lg font-bold text-slate-900">{renderExamStem(questionText)}</div>
 
             <div className="mt-5 space-y-3">
               {(["A", "B", "C", "D"] as const).map((opt) => {
-                const selected = answers[(currentQ?.id??0)] === opt;
+                const selected = answers[currentQ.id] === opt;
                 return (
                   <button
                     key={opt}
-                    onClick={() => setAnswers((p) => ({ ...p, [(currentQ?.id??0)]: opt }))}
+                    onClick={() => setAnswers((p) => ({ ...p, [currentQ.id]: opt }))}
                     className={`w-full text-left p-3.5 rounded-xl border-2 flex items-center gap-3 transition ${
                       selected
                         ? "border-[#0B1B3D] bg-blue-50/70 font-bold"
@@ -1014,10 +1041,10 @@ export default function LiveCbtSimulatorPage() {
             <div className="flex gap-2">
               <button
                 onClick={() =>
-                  setMarkedReview((p) => ({ ...p, [(currentQ?.id??0)]: !p[(currentQ?.id??0)] }))
+                  setMarkedReview((p) => ({ ...p, [currentQ.id]: !p[currentQ.id] }))
                 }
                 className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1 ${
-                  markedReview[(currentQ?.id??0)]
+                  markedReview[currentQ.id]
                     ? "bg-purple-600 text-white border-purple-600"
                     : "bg-purple-50 text-purple-800 border-purple-200"
                 }`}
@@ -1028,7 +1055,7 @@ export default function LiveCbtSimulatorPage() {
                 onClick={() =>
                   setAnswers((p) => {
                     const copy = { ...p };
-                    delete copy[(currentQ?.id??0)];
+                    delete copy[currentQ.id];
                     return copy;
                   })
                 }
