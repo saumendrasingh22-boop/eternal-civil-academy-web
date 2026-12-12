@@ -255,7 +255,7 @@ export async function GET(req: NextRequest) {
           );
         }
 
-        const freeOpen = test.isDemoFree || test.manualOverride === "force_unlocked";
+        const freeOpen = Boolean(test.isDemoFree || test.manualOverride === "force_unlocked" || Number(program.priceInr) <= 0);
         if (!freeOpen) {
           let paidVerified = false;
           if (/^(\d{12}|pay_[A-Za-z0-9]+|COUPON_[A-Za-z0-9_-]+)$/.test(utr)) {
@@ -282,10 +282,43 @@ export async function GET(req: NextRequest) {
                 });
               }
             }
+            if (!paidVerified && utr.startsWith("COUPON_")) {
+              const codePart = utr.split("_")[1] || "";
+              if (codePart) {
+                const { data: cData } = await sb
+                  .from("site_cms_state")
+                  .select("state_value")
+                  .eq("state_key", "coupons_v1")
+                  .maybeSingle();
+                const list = Array.isArray(cData?.state_value) ? cData.state_value : [];
+                const matchedCoupon = list.find(
+                  (c: any) => String(c?.code || "").trim().toUpperCase() === codePart.toUpperCase()
+                );
+                if (matchedCoupon) {
+                  paidVerified = true;
+                  await sb.from("upi_orders").insert({
+                    student_name: `Coupon (${codePart})`,
+                    student_contact: codePart,
+                    item_type: "test_series",
+                    item_id: program.id,
+                    amount_inr: 0,
+                    utr_number: utr,
+                    is_approved: true,
+                  });
+                }
+              }
+            }
           }
           if (!paidVerified) {
             return NextResponse.json(
-              { error: "Locked test. Please complete payment to unlock this Test Series." },
+              {
+                error: "Locked test. Please complete payment to unlock this Test Series.",
+                debug: {
+                  hasUtr: Boolean(utr),
+                  utrPrefix: utr.slice(0, 8),
+                  priceInr: program.priceInr,
+                },
+              },
               { status: 403 }
             );
           }

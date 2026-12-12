@@ -169,8 +169,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     const url = `/api/test-series-download?${params.toString()}`;
     const a = document.createElement("a");
     a.href = url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
+    a.setAttribute("download", "");
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
