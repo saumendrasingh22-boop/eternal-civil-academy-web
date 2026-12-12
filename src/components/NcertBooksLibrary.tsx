@@ -7,6 +7,7 @@ export interface NcertBookItem {
   id: string;
   className: string;
   subject: string;
+  edition?: "New NCERT" | "Old NCERT" | string;
   medium: "en" | "hi";
   title: string;
   pdfUrl: string;
@@ -48,6 +49,7 @@ function resolveDownloadUrl(rawUrl: string): string {
 export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" }) {
   const [books, setBooks] = useState<NcertBookItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedEdition, setSelectedEdition] = useState<"All" | "New NCERT" | "Old NCERT">("All");
   const [selectedSubject, setSelectedSubject] = useState<string>("All");
   const [selectedClass, setSelectedClass] = useState<string>("All Classes");
   const [query, setQuery] = useState("");
@@ -62,47 +64,102 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
       .finally(() => setLoading(false));
   }, []);
 
-  const subjects = useMemo(() => {
-    const extra = Array.from(new Set(books.map((b) => b.subject).filter(Boolean)));
-    const ordered = ["All", ...DEFAULT_SUBJECTS];
-    for (const s of extra) {
-      if (!ordered.includes(s)) ordered.push(s);
-    }
-    return ordered;
-  }, [books]);
-
   const langMatchedBooks = useMemo(() => {
     const byLang = books.filter((b) => b.medium === lang);
     return byLang.length > 0 ? byLang : books;
   }, [books, lang]);
 
+  const editionMatchedBooks = useMemo(() => {
+    if (selectedEdition === "All") return langMatchedBooks;
+    return langMatchedBooks.filter((b) => (b.edition || "New NCERT") === selectedEdition);
+  }, [langMatchedBooks, selectedEdition]);
+
+  const subjects = useMemo(() => {
+    const extra = Array.from(new Set(editionMatchedBooks.map((b) => b.subject).filter(Boolean)));
+    const ordered = ["All", ...DEFAULT_SUBJECTS];
+    for (const s of extra) {
+      if (!ordered.includes(s)) ordered.push(s);
+    }
+    return ordered;
+  }, [editionMatchedBooks]);
+
   const filteredBooks = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return langMatchedBooks.filter((b) => {
+    return editionMatchedBooks.filter((b) => {
       if (selectedSubject !== "All" && b.subject !== selectedSubject) return false;
       if (selectedClass !== "All Classes" && b.className !== selectedClass) return false;
       if (q) {
-        const hay = `${b.title} ${b.subject} ${b.className}`.toLowerCase();
+        const hay = `${b.title} ${b.subject} ${b.className} ${b.edition || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [langMatchedBooks, selectedSubject, selectedClass, query]);
+  }, [editionMatchedBooks, selectedSubject, selectedClass, query]);
+
+  const countForEdition = (ed: "All" | "New NCERT" | "Old NCERT") =>
+    ed === "All"
+      ? langMatchedBooks.length
+      : langMatchedBooks.filter((b) => (b.edition || "New NCERT") === ed).length;
 
   const countForSubject = (subj: string) =>
     subj === "All"
-      ? langMatchedBooks.length
-      : langMatchedBooks.filter((b) => b.subject === subj).length;
+      ? editionMatchedBooks.length
+      : editionMatchedBooks.filter((b) => b.subject === subj).length;
 
   const countForClass = (cls: string) =>
     cls === "All Classes"
-      ? langMatchedBooks.filter((b) => selectedSubject === "All" || b.subject === selectedSubject).length
-      : langMatchedBooks.filter(
+      ? editionMatchedBooks.filter((b) => selectedSubject === "All" || b.subject === selectedSubject).length
+      : editionMatchedBooks.filter(
           (b) => (selectedSubject === "All" || b.subject === selectedSubject) && b.className === cls
         ).length;
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+      {/* Edition Switcher: All | New NCERT | Old NCERT */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <div className="flex flex-wrap items-center gap-2">
+          {(["All", "New NCERT", "Old NCERT"] as const).map((ed) => {
+            const cnt = countForEdition(ed);
+            return (
+              <button
+                key={ed}
+                type="button"
+                onClick={() => setSelectedEdition(ed)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition inline-flex items-center gap-1.5 ${
+                  selectedEdition === ed
+                    ? ed === "Old NCERT"
+                      ? "bg-amber-600 text-white border-amber-600"
+                      : "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                }`}
+              >
+                <span>{ed === "All" ? (lang === "hi" ? "सभी NCERT" : "All NCERTs") : ed}</span>
+                {cnt > 0 && (
+                  <span
+                    className={`text-[10px] px-1.5 rounded-full ${
+                      selectedEdition === ed ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
+                    }`}
+                  >
+                    {cnt}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full sm:w-64">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={lang === "hi" ? "किताब, कक्षा या विषय खोजें..." : "Search book, class, subject..."}
+            className="w-full pl-9 pr-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-[#0B1B3D]"
+          />
+        </div>
+      </div>
+
       {/* 1. Subject Filter */}
       <div>
         <div className="text-xs font-extrabold text-[#0B1B3D] uppercase mb-2">
@@ -125,7 +182,7 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
                 <span>{subj}</span>
                 {cnt > 0 && (
                   <span
-                    className={`text-[10px] font-extrabold px-1.5 py-0.2 rounded-full ${
+                    className={`text-[10px] font-extrabold px-1.5 rounded-full ${
                       selectedSubject === subj
                         ? "bg-white/20 text-white"
                         : "bg-slate-200 text-slate-700"
@@ -177,18 +234,6 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
         </div>
       </div>
 
-      {/* Quick Search */}
-      <div className="relative max-w-md">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={lang === "hi" ? "किताब, कक्षा या विषय खोजें..." : "Search NCERT book, class, or subject..."}
-          className="w-full pl-9 pr-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-[#0B1B3D]"
-        />
-      </div>
-
       {/* Book Cards */}
       <div className="pt-4 border-t border-slate-100">
         {loading ? (
@@ -210,6 +255,7 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
               <button
                 type="button"
                 onClick={() => {
+                  setSelectedEdition("All");
                   setSelectedSubject("All");
                   setSelectedClass("All Classes");
                   setQuery("");
@@ -222,42 +268,54 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {filteredBooks.map((book) => (
-              <div
-                key={book.id}
-                className="flex items-center justify-between gap-3 bg-slate-50 hover:bg-white border border-slate-200 hover:border-[#0B1B3D]/40 p-4 rounded-xl transition"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-extrabold">
-                    <span className="bg-[#0B1B3D] text-white px-2 py-0.5 rounded-md">
-                      {book.className}
-                    </span>
-                    <span className="bg-red-50 text-[#E60000] border border-red-200 px-2 py-0.5 rounded-md">
-                      {book.subject}
-                    </span>
-                    <span className="bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-md">
-                      {book.medium === "hi" ? "हिन्दी" : "English"}
-                    </span>
-                    {book.sizeMb ? (
-                      <span className="text-slate-500">{book.sizeMb} MB</span>
-                    ) : null}
-                  </div>
-                  <h3 className="text-sm font-extrabold text-[#0B1B3D] leading-snug flex items-center gap-1.5">
-                    <BookOpen className="w-3.5 h-3.5 text-[#E60000] shrink-0" />
-                    <span className="truncate">{book.title}</span>
-                  </h3>
-                </div>
-
-                <a
-                  href={resolveDownloadUrl(book.pdfUrl)}
-                  download
-                  className="shrink-0 inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow-xs transition"
+            {filteredBooks.map((book) => {
+              const isOld = (book.edition || "New NCERT") === "Old NCERT";
+              return (
+                <div
+                  key={book.id}
+                  className="flex items-center justify-between gap-3 bg-slate-50 hover:bg-white border border-slate-200 hover:border-[#0B1B3D]/40 p-4 rounded-xl transition"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{lang === "hi" ? "PDF" : "Download"}</span>
-                </a>
-              </div>
-            ))}
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-extrabold">
+                      <span className="bg-[#0B1B3D] text-white px-2 py-0.5 rounded-md">
+                        {book.className}
+                      </span>
+                      <span className="bg-red-50 text-[#E60000] border border-red-200 px-2 py-0.5 rounded-md">
+                        {book.subject}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md border ${
+                          isOld
+                            ? "bg-amber-100 text-amber-900 border-amber-300"
+                            : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                        }`}
+                      >
+                        {isOld ? "OLD NCERT" : "NEW NCERT"}
+                      </span>
+                      <span className="bg-slate-200 text-slate-800 px-2 py-0.5 rounded-md">
+                        {book.medium === "hi" ? "हिन्दी" : "English"}
+                      </span>
+                      {book.sizeMb ? (
+                        <span className="text-slate-500">{book.sizeMb} MB</span>
+                      ) : null}
+                    </div>
+                    <h3 className="text-sm font-extrabold text-[#0B1B3D] leading-snug flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5 text-[#E60000] shrink-0" />
+                      <span className="truncate">{book.title}</span>
+                    </h3>
+                  </div>
+
+                  <a
+                    href={resolveDownloadUrl(book.pdfUrl)}
+                    download
+                    className="shrink-0 inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow-xs transition"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{lang === "hi" ? "PDF" : "Download"}</span>
+                  </a>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

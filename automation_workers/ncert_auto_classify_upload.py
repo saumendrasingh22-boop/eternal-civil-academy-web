@@ -1,24 +1,21 @@
 #!/usr/bin/env python3
 """
-ETERNAL CIVIL ACADEMY — Automatic NCERT Full-Book Classifier & GitHub Releases Uploader
-=======================================================================================
-Usage (Windows CMD):
-  python automation_workers\\ncert_auto_classify_upload.py "E:\\NCERT_ALL"
-  python automation_workers\\ncert_auto_classify_upload.py "E:\\NCERT_ALL" --dry-run
-
-What it does automatically (₹0 cost, 0 MB Supabase Storage):
-  1. Scans all .pdf files inside your folder (including subfolders).
-  2. Auto-detects Class (Class 6..12), Subject (History, Geography, Polity, Economy,
-     Science, Environment, Art & Culture, Sociology), Medium (English / Hindi), and
-     clean Book Title using:
-       (a) Official NCERT textbook code database (fess1, gess2, keps2, lehs1, etc.)
-       (b) Smart English/Hindi filename parser
-       (c) Deep PDF text inspection of the first 4 pages (via pypdf, if installed)
-  3. Uploads each PDF to GitHub Releases tag `NCERT_Books` (skips duplicates).
-  4. Saves the live catalog into Supabase `site_cms_state` (`ncert_catalog_v1`) so
-     the website's Material -> NCERT Books section updates immediately!
+ETERNAL CIVIL ACADEMY — Pro NCERT 500+ Auto-Classifier, Deduplicator & GitHub Uploader (v2)
+===========================================================================================
+Handles 500+ mixed NCERT PDFs automatically:
+  - Auto-removes DOUBLE & TRIPLE duplicates (SHA-256 exact hash + book-identity dedup)
+  - Auto-separates OLD NCERT (RS Sharma, Satish Chandra, Bipan Chandra, Arjun Dev, Romila Thapar, etc.)
+    vs NEW NCERT
+  - Auto-detects Class (6–12), Subject (History, Geography, Polity, Economy, Science,
+    Environment, Art & Culture, Sociology), and Medium (English / Hindi)
+  - Reads official NCERT codes + filenames + first 5 pages of PDF text (via pypdf)
+  - Saves `ncert_classification_report.csv` during --dry-run so you can inspect all books in Excel
+  - Uploads directly to GitHub Releases (`NCERT_Books`) with 0 MB Supabase Storage
+  - Auto-resumes if internet drops (saves checkpoint to Supabase every 15 books & skips already-uploaded assets)
 """
 
+import csv
+import hashlib
 import json
 import os
 import re
@@ -37,7 +34,6 @@ REPO_DEFAULT = "saumendrasingh22-boop/eternal-civil-academy-web"
 RELEASE_TAG = "NCERT_Books"
 STATE_KEY = "ncert_catalog_v1"
 
-# Official NCERT book code prefix -> (Class, Subject, Medium, Clean Title)
 NCERT_CODE_MAP = {
     # Class 6
     "fess1": ("Class 6", "History", "en", "Our Pasts - I (History)"),
@@ -145,11 +141,35 @@ ROMAN_CLASS_MAP = {
     "ix": "Class 9", "x": "Class 10", "xi": "Class 11", "xii": "Class 12",
 }
 
+OLD_NCERT_PATTERNS = [
+    r"\bold\s*ncert\b",
+    r"\bold\b.*\b(history|geography|polity|economy|science|ancient|medieval|modern)\b",
+    r"\br\.?\s*s\.?\s*sharma\b",
+    r"\bram\s*sharan\s*sharma\b",
+    r"\bsatish\s*chandra\b",
+    r"\bbipan\s*chandra\b",
+    r"\barjun\s*dev\b",
+    r"\bromila\s*thapar\b",
+    r"\bmakhan\s*lal\b",
+    r"\bmeenakshi\s*jain\b",
+    r"\bstory\s*of\s*civilization\b",
+    r"\bancient\s*india\b",
+    r"\bmedieval\s*india\b",
+    r"\bmodern\s*india\b",
+    r"पुरानी\s*(एनसीईआरटी|ncert)",
+    r"राम\s*शरण\s*शर्मा",
+    r"सतीश\s*चंद्र",
+    r"बिपिन\s*चंद्र",
+    r"प्राचीन\s*भारत",
+    r"मध्यकालीन\s*भारत",
+    r"आधुनिक\s*भारत",
+]
+
 SUBJECT_PATTERNS = [
     ("Art & Culture", [r"\bfine\s*art", r"\bindian\s*art", r"\bart\s*(&|and)\s*culture", r"कला\s*का\s*परिचय", r"ललित\s*कला", r"हस्तकला"]),
     ("Sociology", [r"\bsociolog", r"indian\s*society", r"understanding\s*society", r"समाजशास्त्र", r"भारतीय\s*समाज"]),
     ("Environment", [r"\benvironment", r"\becolog", r"\bbiodiversity", r"पर्यावरण", r"पारिस्थितिकी"]),
-    ("History", [r"\bhistor", r"our\s*pasts?", r"themes\s*in.*history", r"contemporary\s*world", r"ancient\s*india", r"medieval\s*india", r"modern\s*india", r"r\.?s\.?\s*sharma", r"satish\s*chandra", r"bipan\s*chandra", r"इतिहास", r"हमारे\s*अतीत"]),
+    ("History", [r"\bhistor", r"our\s*pasts?", r"themes\s*in.*history", r"contemporary\s*world", r"ancient\s*india", r"medieval\s*india", r"modern\s*india", r"r\.?\s*s\.?\s*sharma", r"satish\s*chandra", r"bipan\s*chandra", r"arjun\s*dev", r"romila\s*thapar", r"इतिहास", r"हमारे\s*अतीत", r"प्राचीन\s*भारत", r"मध्यकालीन\s*भारत", r"आधुनिक\s*भारत"]),
     ("Geography", [r"\bgeograph", r"earth.*habitat", r"resources.*development", r"contemporary\s*india", r"physical\s*geography", r"physical\s*environment", r"human\s*geography", r"people\s*and\s*economy", r"भूगोल", r"पृथ्वी", r"समकालीन\s*भारत", r"संसाधन\s*एवं\s*विकास"]),
     ("Polity", [r"\bpolit", r"\bcivics", r"constitution", r"democratic\s*politics", r"social\s*and\s*political", r"राजनीति", r"राजव्यवस्था", r"संविधान", r"लोकतांत्रिक"]),
     ("Economy", [r"\beconom", r"microeconom", r"macroeconom", r"अर्थशास्त्र", r"अर्थव्यवस्था", r"आर्थिक\s*विकास"]),
@@ -158,7 +178,6 @@ SUBJECT_PATTERNS = [
 
 
 def load_env_file():
-    """Loads .env.local or .env from repo root if env vars aren't already set."""
     for fname in [".env.local", ".env"]:
         p = Path.cwd() / fname
         if not p.exists():
@@ -174,39 +193,45 @@ def load_env_file():
                 os.environ[k] = v
 
 
-def extract_pdf_head_text(pdf_path: Path) -> str:
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def extract_pdf_head_text(pdf_path: Path) -> tuple[str, int]:
     if PdfReader is None:
-        return ""
+        return "", 0
     try:
         reader = PdfReader(str(pdf_path))
+        pages_count = len(reader.pages)
         chunks = []
         if reader.metadata and reader.metadata.title:
             chunks.append(str(reader.metadata.title))
-        for page in reader.pages[:4]:
+        for page in reader.pages[:5]:
             try:
                 t = page.extract_text() or ""
                 if t:
                     chunks.append(t[:1200])
             except Exception:
                 continue
-        return "\n".join(chunks)
+        return "\n".join(chunks), pages_count
     except Exception:
-        return ""
+        return "", 0
 
 
 def detect_class(text: str) -> str:
-    # 1. Explicit Class 6..12 / कक्षा 6..12 / 6th..12th
     m = re.search(r"(?:class|std|standard|grade|कक्षा)\s*[-:.]?\s*(1[0-2]|[6-9])\b", text, re.I)
     if m:
         return f"Class {m.group(1)}"
     m2 = re.search(r"\b(1[0-2]|[6-9])(?:th)?\s*(?:class|std|ncert|कक्षा)\b", text, re.I)
     if m2:
         return f"Class {m2.group(1)}"
-    # 2. Roman numerals (Class VI .. XII)
     m3 = re.search(r"(?:class|कक्षा)\s*[-:.]?\s*(xii|xi|x|ix|viii|vii|vi)\b", text, re.I)
     if m3:
         return ROMAN_CLASS_MAP.get(m3.group(1).lower(), "General")
-    # 3. Standalone 6..12 in filename
     m4 = re.search(r"(?:^|[\s_\-])(1[0-2]|[6-9])(?:[\s_\-]|$)", text)
     if m4:
         return f"Class {m4.group(1)}"
@@ -221,31 +246,48 @@ def detect_subject(text: str) -> str:
     return "General"
 
 
-def detect_medium(filename: str, head_text: str) -> str:
-    low = filename.lower()
-    if any(tok in low for tok in ["hindi", "hin", "हिन्दी", "हिंदी", "_hi", "-hi"]):
+def detect_edition(text: str) -> str:
+    for pat in OLD_NCERT_PATTERNS:
+        if re.search(pat, text, re.I):
+            return "Old NCERT"
+    return "New NCERT"
+
+
+def detect_medium(hint: str, head_text: str) -> str:
+    low = hint.lower()
+    if any(tok in low for tok in ["hindi", "hin", "हिन्दी", "हिंदी", " hi ", "_hi", "-hi"]):
         return "hi"
-    if any(tok in low for tok in ["english", "eng", "_en", "-en"]):
+    if any(tok in low for tok in ["english", "eng", " en ", "_en", "-en"]):
         return "en"
-    devanagari_count = len(re.findall(r"[\u0900-\u097F]", filename + " " + head_text))
+    devanagari_count = len(re.findall(r"[\u0900-\u097F]", hint + " " + head_text))
     if devanagari_count >= 12:
         return "hi"
     return "en"
 
 
-def clean_title_from_filename(stem: str, cls: str, subject: str) -> str:
+def clean_title_from_filename(stem: str, cls: str, subject: str, edition: str) -> str:
     s = re.sub(r"[_\-]+", " ", stem).strip()
-    s = re.sub(r"\s+", " ", s)
+    s = re.sub(r"\s*\(\d+\)\s*$", "", s)  # strip Windows "(1)", "(2)" copy suffixes
+    s = re.sub(r"\bcopy\b", "", s, flags=re.I)
+    s = re.sub(r"\s+", " ", s).strip()
     if len(s) < 4 or re.fullmatch(r"[a-z]{4}\d+", s.lower()):
-        return f"{subject} — {cls} NCERT"
+        return f"{subject} — {cls} ({edition})"
     return s[:95]
+
+
+def normalize_dedup_key(cls: str, subj: str, med: str, edition: str, title: str, code: str) -> str:
+    if code:
+        return f"code:{code}:{edition}"
+    norm_title = re.sub(r"[^a-z0-9\u0900-\u097F]+", "", title.lower())
+    return f"{cls}|{subj}|{med}|{edition}|{norm_title}"
 
 
 def classify_pdf(pdf_path: Path) -> dict:
     stem = pdf_path.stem
     low_stem = stem.lower()
+    parent_chain = " ".join(p.name for p in list(pdf_path.parents)[:2])
+    path_hint = re.sub(r"[_\-]+", " ", f"{parent_chain} {stem}")
 
-    # 1. Check official NCERT code prefix (e.g. fess1, gess2, keps2, lehs1)
     code_match = re.search(r"\b([fghijkl][eh][a-z]{2}\d)\b", low_stem)
     if not code_match:
         code_match = re.match(r"^([fghijkl][eh][a-z]{2}\d)", low_stem)
@@ -253,35 +295,43 @@ def classify_pdf(pdf_path: Path) -> dict:
         code = code_match.group(1)
         if code in NCERT_CODE_MAP:
             cls, subj, med, title = NCERT_CODE_MAP[code]
+            edition = detect_edition(path_hint)
             return {
                 "className": cls,
                 "subject": subj,
                 "medium": med,
+                "edition": edition,
                 "title": title,
                 "sourceCode": code,
+                "pages": 0,
             }
 
-    # 2. Combine filename + parent folder name + first 4 pages of PDF
-    path_hint = f"{pdf_path.parent.name} {stem}"
     cls = detect_class(path_hint)
     subj = detect_subject(path_hint)
+    edition = detect_edition(path_hint)
     head_text = ""
+    pages = 0
 
-    if cls == "General" or subj == "General":
-        head_text = extract_pdf_head_text(pdf_path)
+    if cls == "General" or subj == "General" or edition == "New NCERT":
+        head_text, pages = extract_pdf_head_text(pdf_path)
+        combined = f"{path_hint}\n{head_text}"
         if cls == "General":
-            cls = detect_class(head_text)
+            cls = detect_class(combined)
         if subj == "General":
-            subj = detect_subject(head_text)
+            subj = detect_subject(combined)
+        if edition == "New NCERT":
+            edition = detect_edition(combined)
 
     med = detect_medium(path_hint, head_text)
-    title = clean_title_from_filename(stem, cls, subj)
+    title = clean_title_from_filename(stem, cls, subj, edition)
     return {
         "className": cls,
         "subject": subj,
         "medium": med,
+        "edition": edition,
         "title": title,
         "sourceCode": "",
+        "pages": pages,
     }
 
 
@@ -289,12 +339,12 @@ def gh_request(url: str, token: str, method="GET", data=None, content_type="appl
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.github+json",
-        "User-Agent": "ECA-NCERT-Uploader/1.0",
+        "User-Agent": "ECA-NCERT-Uploader/2.0",
     }
     if data is not None:
         headers["Content-Type"] = content_type
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=180) as resp:
+    with urllib.request.urlopen(req, timeout=240) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -306,7 +356,7 @@ def get_or_create_release(repo: str, token: str) -> dict:
             raise
         payload = json.dumps({
             "tag_name": RELEASE_TAG,
-            "name": "ECA NCERT Full Books Library",
+            "name": "ECA NCERT Full Books Library (Old & New)",
             "draft": False,
             "prerelease": False,
         }).encode("utf-8")
@@ -328,7 +378,6 @@ def sync_to_supabase(supabase_url: str, service_key: str, new_items: list):
         "Content-Type": "application/json",
         "Prefer": "resolution=merge-duplicates",
     }
-    # Fetch existing catalog so batch uploads merge cleanly
     existing = []
     try:
         get_url = f"{base}/rest/v1/site_cms_state?state_key=eq.{STATE_KEY}&select=state_value"
@@ -349,6 +398,7 @@ def sync_to_supabase(supabase_url: str, service_key: str, new_items: list):
         key=lambda x: (
             str(x.get("subject", "")),
             int(re.sub(r"\D", "", str(x.get("className", "99"))) or "99"),
+            str(x.get("edition", "New NCERT")),
             str(x.get("medium", "")),
             str(x.get("title", "")),
         ),
@@ -382,28 +432,87 @@ def main():
         print(f"No .pdf files found inside: {folder}")
         sys.exit(1)
 
-    print(f"\nFound {len(pdfs)} NCERT PDFs in {folder}")
+    print(f"\nScanning {len(pdfs)} PDFs in {folder} (deduplicating + classifying Old/New + Hindi/English)...")
     if PdfReader is None:
-        print("Tip: Run `pip install pypdf` once if any filenames are generic so I can read inside PDFs too.\n")
+        print("TIP: Run `pip install pypdf` once so I can also read inside generic PDFs!\n")
 
-    classified = []
-    print(f"{'#':<4} {'CLASS':<9} {'SUBJECT':<15} {'MED':<4} {'SIZE':<8} TITLE")
-    print("-" * 88)
-    for idx, p in enumerate(pdfs, 1):
+    seen_hashes = {}
+    seen_logical = {}
+    unique_books = []
+    skipped_dups = []
+
+    for p in pdfs:
+        size_bytes = p.stat().st_size
+        if size_bytes < 1024:
+            skipped_dups.append((str(p), "Empty/corrupt (<1 KB)"))
+            continue
+
+        file_hash = sha256_file(p)
+        if file_hash in seen_hashes:
+            skipped_dups.append((str(p), f"Exact duplicate of {seen_hashes[file_hash]}"))
+            continue
+        seen_hashes[file_hash] = p.name
+
         info = classify_pdf(p)
-        size_mb = round(p.stat().st_size / (1024 * 1024), 2)
         info["path"] = p
-        info["sizeMb"] = size_mb
-        classified.append(info)
-        print(f"{idx:<4} {info['className']:<9} {info['subject']:<15} {info['medium'].upper():<4} {size_mb:<7}M {info['title'][:45]}")
+        info["sizeMb"] = round(size_bytes / (1024 * 1024), 2)
+        info["sha12"] = file_hash[:12]
+
+        logical_key = normalize_dedup_key(
+            info["className"], info["subject"], info["medium"], info["edition"], info["title"], info["sourceCode"]
+        )
+        if logical_key in seen_logical:
+            prev_idx = seen_logical[logical_key]
+            prev = unique_books[prev_idx]
+            # Keep the larger/more complete file if same book appears twice
+            if info["sizeMb"] > prev["sizeMb"] and info["sizeMb"] <= 150:
+                skipped_dups.append((str(prev["path"]), f"Smaller duplicate replaced by {p.name}"))
+                unique_books[prev_idx] = info
+            else:
+                skipped_dups.append((str(p), f"Duplicate book of {prev['path'].name}"))
+            continue
+
+        seen_logical[logical_key] = len(unique_books)
+        unique_books.append(info)
+
+    # Save CSV review report
+    report_path = Path.cwd() / "ncert_classification_report.csv"
+    with report_path.open("w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f)
+        w.writerow(["Status", "Class", "Subject", "Edition", "Medium", "Size_MB", "Title", "FilePath"])
+        for b in unique_books:
+            w.writerow(["UNIQUE", b["className"], b["subject"], b["edition"], b["medium"].upper(), b["sizeMb"], b["title"], str(b["path"])])
+        for dup_path, reason in skipped_dups:
+            w.writerow(["SKIPPED_DUPLICATE", "", "", "", "", "", reason, dup_path])
+
+    old_cnt = sum(1 for b in unique_books if b["edition"] == "Old NCERT")
+    new_cnt = sum(1 for b in unique_books if b["edition"] == "New NCERT")
+    hi_cnt = sum(1 for b in unique_books if b["medium"] == "hi")
+    en_cnt = sum(1 for b in unique_books if b["medium"] == "en")
+    gen_cnt = sum(1 for b in unique_books if b["className"] == "General" or b["subject"] == "General")
+
+    print("\n================ CLASSIFICATION & DEDUP SUMMARY ================")
+    print(f"Total PDFs scanned        : {len(pdfs)}")
+    print(f"Double/Triple dups skipped: {len(skipped_dups)}")
+    print(f"Unique NCERT books kept   : {len(unique_books)}")
+    print(f"  -> New NCERT: {new_cnt} | Old NCERT: {old_cnt}")
+    print(f"  -> English  : {en_cnt}  | Hindi    : {hi_cnt}")
+    print(f"  -> Needs review (General): {gen_cnt}")
+    print(f"Full Excel report saved   : {report_path}")
+    print("================================================================\n")
+
+    for idx, b in enumerate(unique_books[:40], 1):
+        print(f"{idx:<3} {b['className']:<8} {b['subject']:<13} {b['edition']:<9} {b['medium'].upper():<3} {b['sizeMb']:<6}M {b['title'][:40]}")
+    if len(unique_books) > 40:
+        print(f"... and {len(unique_books) - 40} more unique books (open ncert_classification_report.csv to see all).")
 
     if dry_run:
-        print("\n[DRY-RUN COMPLETE] No files uploaded. Run without --dry-run to upload & publish!")
+        print("\n[DRY-RUN COMPLETE] Review ncert_classification_report.csv, then run without --dry-run to upload!")
         return
 
     gh_token = (os.environ.get("GITHUB_PAT") or os.environ.get("GITHUB_TOKEN") or "").strip()
     if not gh_token:
-        gh_token = input("\nEnter your GITHUB_PAT (from Vercel): ").strip()
+        gh_token = input("\nEnter your GITHUB_PAT: ").strip()
     repo = (os.environ.get("GITHUB_REPO") or REPO_DEFAULT).strip()
 
     sb_url = (os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or "").strip()
@@ -419,25 +528,31 @@ def main():
     existing_assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
 
     catalog_entries = []
-    for idx, item in enumerate(classified, 1):
+    for idx, item in enumerate(unique_books, 1):
         p: Path = item["path"]
         cls_slug = re.sub(r"[^a-zA-Z0-9]+", "", item["className"])
         subj_slug = re.sub(r"[^a-zA-Z0-9]+", "", item["subject"])
-        base_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", p.stem)[:55]
-        asset_name = f"NCERT_{cls_slug}_{subj_slug}_{item['medium'].upper()}_{base_slug}.pdf"
+        ed_slug = "OLD" if item["edition"] == "Old NCERT" else "NEW"
+        base_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", p.stem)[:45]
+        asset_name = f"NCERT_{ed_slug}_{cls_slug}_{subj_slug}_{item['medium'].upper()}_{base_slug}_{item['sha12'][:6]}.pdf"
 
         if asset_name in existing_assets:
             url = existing_assets[asset_name]
-            print(f"[{idx}/{len(classified)}] Already on GitHub: {asset_name}")
+            print(f"[{idx}/{len(unique_books)}] Already on GitHub: {asset_name}")
         else:
-            print(f"[{idx}/{len(classified)}] Uploading ({item['sizeMb']} MB): {asset_name} ...")
-            url = upload_asset(upload_base, gh_token, asset_name, p)
+            print(f"[{idx}/{len(unique_books)}] Uploading ({item['sizeMb']} MB): {asset_name} ...")
+            try:
+                url = upload_asset(upload_base, gh_token, asset_name, p)
+            except Exception as e:
+                print(f"  !! Upload failed for {p.name}: {e} (will continue with next)")
+                continue
 
         book_id = re.sub(r"[^a-z0-9]+", "-", asset_name.lower()).strip("-")
         catalog_entries.append({
             "id": book_id,
             "className": item["className"],
             "subject": item["subject"],
+            "edition": item["edition"],
             "medium": item["medium"],
             "title": item["title"],
             "pdfUrl": url,
@@ -445,9 +560,13 @@ def main():
             "fileName": asset_name,
         })
 
-    print(f"\nSyncing {len(catalog_entries)} books to Supabase ({STATE_KEY})...")
+        # Checkpoint sync every 15 books so progress is never lost
+        if idx % 15 == 0:
+            total = sync_to_supabase(sb_url, sb_key, catalog_entries)
+            print(f"  [Checkpoint Saved] {total} NCERT books live on website so far...")
+
     total = sync_to_supabase(sb_url, sb_key, catalog_entries)
-    print(f"DONE! Total {total} NCERT books are now LIVE on eternalcivilacademy.com -> Material -> NCERT Books!")
+    print(f"\nALL DONE! {total} unique NCERT books (Old + New, Hindi + English) are LIVE on eternalcivilacademy.com!")
 
 
 if __name__ == "__main__":
