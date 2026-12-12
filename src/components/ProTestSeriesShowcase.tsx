@@ -43,6 +43,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     } catch {}
   }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeSectionTab, setActiveSectionTab] = useState<"sectional" | "full">("sectional");
   const [showScheduleModalId, setShowScheduleModalId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [refreshTick, setRefreshTick] = useState(0);
@@ -216,20 +217,25 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         </div>
         </div>
 
-        {/* Date-Wise Test Schedule & Cards */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base sm:text-lg font-extrabold text-[#0B1B3D] flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-[#E60000]" />
-              {isHi ? "तिथि के अनुसार टेस्ट शेड्यूल एवं टेस्ट्स" : "Date-Wise Test Schedule & Papers"}
-            </h3>
-            <span className="text-[11px] font-bold text-slate-500">
-              {isHi ? "निर्धारित तिथि पर ऑटो-ओपन" : "Auto-Opens on Exact Scheduled Date"}
-            </span>
-          </div>
+        {/* SECTIONAL TESTS & FULL LENGTH TESTS 2-Box Switcher */}
+        {(() => {
+          const isFullLengthTest = (t: ScheduledSeriesTest) => {
+            const syl = (t.syllabus || "").toLowerCase();
+            const ttl = (t.titleEn || "").toLowerCase();
+            return (
+              syl.includes("full") ||
+              ttl.includes("general studies paper-1") ||
+              ttl.includes("general studies paper-2") ||
+              ttl.includes("csat") ||
+              ttl.includes("सामान्य अध्ययन पेपर-1") ||
+              ttl.includes("सामान्य अध्ययन पेपर-2") ||
+              ttl.includes("सीसैट")
+            );
+          };
+          const sectionalTests = tests.filter((t) => !isFullLengthTest(t));
+          const fullLengthTests = tests.filter((t) => isFullLengthTest(t));
 
-          <div className="space-y-3">
-            {tests.map((t: ScheduledSeriesTest) => {
+          const renderTestCard = (t: ScheduledSeriesTest) => {
               const timeOpen = isTestTimeReached(t, nowMs);
               const isFreeDemo = t.isDemoFree || t.manualOverride === "force_unlocked";
               const canAccess = timeOpen && (isFreeDemo || isSeriesPaidUnlocked);
@@ -420,9 +426,79 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   </div>
                 </div>
               );
-            })}
-          </div>
-        </div>
+          };
+
+          return (
+            <div className="space-y-4">
+              {/* Two Side-by-Side Section Boxes: Left = SECTIONAL TESTS, Right = FULL LENGTH TESTS */}
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionTab("sectional")}
+                  className={`rounded-2xl border-2 px-3 sm:px-4 py-3.5 text-center font-extrabold text-xs sm:text-sm uppercase tracking-wide transition shadow-xs ${
+                    activeSectionTab === "sectional"
+                      ? "bg-[#0B1B3D] text-white border-[#0B1B3D] shadow"
+                      : "bg-white text-[#0B1B3D] border-slate-200 hover:border-[#0B1B3D]/40"
+                  }`}
+                >
+                  SECTIONAL TESTS ({sectionalTests.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSectionTab("full")}
+                  className={`rounded-2xl border-2 px-3 sm:px-4 py-3.5 text-center font-extrabold text-xs sm:text-sm uppercase tracking-wide transition shadow-xs ${
+                    activeSectionTab === "full"
+                      ? "bg-[#E60000] text-white border-[#E60000] shadow"
+                      : "bg-white text-[#0B1B3D] border-slate-200 hover:border-[#E60000]/40"
+                  }`}
+                >
+                  FULL LENGTH TESTS ({fullLengthTests.length})
+                </button>
+              </div>
+
+              {activeSectionTab === "sectional" ? (
+                <div className="space-y-4">
+                  <div className="space-y-3">
+                    {sectionalTests.length > 0 ? (
+                      sectionalTests.map(renderTestCard)
+                    ) : (
+                      <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
+                        Sectional Tests will be uploaded soon.
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Automatically show FULL LENGTH TESTS section below once Sectional Tests finish */}
+                  {fullLengthTests.length > 0 && (
+                    <div className="pt-3 space-y-3">
+                      <div className="rounded-2xl bg-[#E60000] text-white px-4 py-3 flex items-center justify-between shadow-xs">
+                        <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wide">
+                          FULL LENGTH TESTS ({fullLengthTests.length})
+                        </span>
+                        <span className="text-[11px] font-bold text-red-100">
+                          Complete Paper Simulation
+                        </span>
+                      </div>
+                      <div className="space-y-3">
+                        {fullLengthTests.map(renderTestCard)}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {fullLengthTests.length > 0 ? (
+                    fullLengthTests.map(renderTestCard)
+                  ) : (
+                    <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
+                      Full Length Tests will be uploaded soon.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     );
   }
@@ -446,7 +522,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
             >
               {prog.bannerUrl && (
                 <div
-                  onClick={() => setSelectedId(prog.id)}
+                  onClick={() => { setSelectedId(prog.id); setActiveSectionTab("sectional"); }}
                   className="relative w-full aspect-video bg-slate-900 cursor-pointer overflow-hidden border-b border-slate-200"
                 >
                   <img
@@ -483,7 +559,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 </div>
 
                 <h2
-                  onClick={() => setSelectedId(prog.id)}
+                  onClick={() => { setSelectedId(prog.id); setActiveSectionTab("sectional"); }}
                   className="text-lg font-extrabold text-[#0B1B3D] hover:text-[#E60000] cursor-pointer leading-snug"
                 >
                   {isHi ? prog.titleHi || prog.titleEn : prog.titleEn}
@@ -520,7 +596,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setSelectedId(prog.id)}
+                  onClick={() => { setSelectedId(prog.id); setActiveSectionTab("sectional"); }}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
                 >
                   {isUnlocked
