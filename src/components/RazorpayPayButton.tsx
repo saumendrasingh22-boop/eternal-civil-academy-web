@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import { Lock, Loader2, Tag, CheckCircle2, X, Gift } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Lock, Loader2, Tag, CheckCircle2, X, Gift, ShieldCheck } from "lucide-react";
 import { submitUpiOrder } from "@/lib/paymentOrdersStore";
 
 declare global {
@@ -51,6 +52,8 @@ export interface RazorpayPayButtonProps {
   unlockStatus?: "locked" | "pending" | "approved" | "rejected";
   pendingUtr?: string;
   buttonLabel?: string;
+  compact?: boolean;
+  hidePriceInButton?: boolean;
   onUnlocked?: () => void;
   onOrderSubmitted?: () => void;
 }
@@ -69,18 +72,36 @@ export default function RazorpayPayButton({
   itemTitle,
   priceInr,
   buttonLabel = "Pay & Unlock",
+  compact = false,
+  hidePriceInButton = false,
   onUnlocked,
   onOrderSubmitted,
 }: RazorpayPayButtonProps) {
+  const [mounted, setMounted] = useState(false);
+  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errMsg, setErrMsg] = useState("");
-  const [showCouponBox, setShowCouponBox] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [checkingCoupon, setCheckingCoupon] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponState | null>(null);
 
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const cleanLabel = /upi/i.test(buttonLabel) ? "Pay & Unlock" : buttonLabel;
   const effectivePrice = appliedCoupon ? appliedCoupon.finalPrice : priceInr;
+
+  const openModal = () => {
+    setErrMsg("");
+    setShowCheckoutModal(true);
+  };
+
+  const closeModal = () => {
+    if (loading) return;
+    setShowCheckoutModal(false);
+    setErrMsg("");
+  };
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -152,6 +173,7 @@ export default function RazorpayPayButton({
         utrNumber: payId,
       });
       markLocalRazorpayApproved(payId);
+      setShowCheckoutModal(false);
       if (onUnlocked) onUnlocked();
       if (onOrderSubmitted) onOrderSubmitted();
     } catch (e: any) {
@@ -195,6 +217,8 @@ export default function RazorpayPayButton({
         return;
       }
 
+      setShowCheckoutModal(false);
+
       const rzp = new window.Razorpay({
         key: data.keyId,
         amount: data.amount,
@@ -236,6 +260,7 @@ export default function RazorpayPayButton({
             if (onOrderSubmitted) onOrderSubmitted();
           } else {
             setErrMsg(vData?.error || "Verification failed. Contact support with Payment ID.");
+            setShowCheckoutModal(true);
           }
         },
         modal: {
@@ -250,98 +275,175 @@ export default function RazorpayPayButton({
     }
   };
 
+  const modalNode =
+    showCheckoutModal && mounted
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={closeModal}
+          >
+            <div
+              className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="bg-[#0B1B3D] text-white px-5 py-3.5 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                    Enroll &amp; Instant Unlock
+                  </div>
+                  <h3 className="text-sm sm:text-base font-extrabold leading-snug mt-0.5 line-clamp-2">
+                    {itemTitle}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeModal}
+                  disabled={loading}
+                  className="text-slate-300 hover:text-white p-1 rounded-lg hover:bg-white/10 transition shrink-0"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-5 space-y-4">
+                {/* Price Breakdown */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2 text-xs">
+                  <div className="flex items-center justify-between text-slate-600 font-semibold">
+                    <span>Program Fee</span>
+                    <span className="font-bold text-slate-800">₹{priceInr}</span>
+                  </div>
+
+                  {appliedCoupon && (
+                    <div className="flex items-center justify-between text-emerald-700 font-bold">
+                      <span className="inline-flex items-center gap-1">
+                        <Tag className="w-3.5 h-3.5" />
+                        Coupon ({appliedCoupon.code})
+                      </span>
+                      <span>-₹{appliedCoupon.discountAmount}</span>
+                    </div>
+                  )}
+
+                  <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-sm font-black text-[#0B1B3D]">
+                    <span>Total Payable</span>
+                    <span className={appliedCoupon?.isFree ? "text-emerald-600" : "text-[#E60000]"}>
+                      {appliedCoupon?.isFree ? "₹0 (FREE)" : `₹${effectivePrice}`}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Coupon Code Box Inside Enrollment Modal */}
+                <div className="space-y-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0B1B3D]">
+                    <Tag className="w-3.5 h-3.5 text-indigo-600" />
+                    Have a Coupon Code? <span className="font-semibold text-slate-400">(Optional)</span>
+                  </label>
+
+                  {appliedCoupon ? (
+                    <div className="flex items-center justify-between gap-2 bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-extrabold px-3 py-2 rounded-xl">
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span className="truncate">{appliedCoupon.label}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAppliedCoupon(null);
+                          setCouponInput("");
+                          setErrMsg("");
+                        }}
+                        className="text-emerald-700 hover:text-red-600 text-[11px] font-extrabold shrink-0 inline-flex items-center gap-0.5"
+                      >
+                        <X className="w-3.5 h-3.5" /> Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleApplyCoupon} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={couponInput}
+                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                        placeholder="Enter coupon code"
+                        maxLength={32}
+                        className="flex-1 min-w-0 px-3 py-2 text-xs font-extrabold uppercase text-[#0B1B3D] bg-slate-50 rounded-xl border border-slate-300 focus:outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="submit"
+                        disabled={checkingCoupon || !couponInput.trim()}
+                        className="bg-[#0B1B3D] hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition shrink-0"
+                      >
+                        {checkingCoupon ? "Checking..." : "Apply"}
+                      </button>
+                    </form>
+                  )}
+                </div>
+
+                {errMsg && (
+                  <div className="text-xs font-bold text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-xl">
+                    {errMsg}
+                  </div>
+                )}
+
+                {/* Primary Pay / Unlock CTA */}
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={startRazorpay}
+                  className={`w-full inline-flex items-center justify-center gap-2 disabled:opacity-60 text-white text-sm font-extrabold px-4 py-3 rounded-xl shadow-md transition ${
+                    appliedCoupon?.isFree
+                      ? "bg-emerald-600 hover:bg-emerald-700"
+                      : "bg-[#E60000] hover:bg-red-700"
+                  }`}
+                >
+                  {loading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : appliedCoupon?.isFree ? (
+                    <Gift className="w-4 h-4" />
+                  ) : (
+                    <Lock className="w-4 h-4" />
+                  )}
+                  <span>
+                    {appliedCoupon?.isFree
+                      ? "Unlock Free Now (₹0)"
+                      : `Proceed to Pay ₹${effectivePrice}`}
+                  </span>
+                </button>
+
+                <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-500">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>100% Secure Checkout • Instant Auto-Unlock</span>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
-    <div className="inline-flex flex-col items-end gap-1.5">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <button
-          type="button"
-          disabled={loading}
-          onClick={startRazorpay}
-          className={`inline-flex items-center justify-center gap-1.5 disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold px-4 py-2.5 rounded-xl shadow transition ${
-            appliedCoupon?.isFree
-              ? "bg-emerald-600 hover:bg-emerald-700"
-              : "bg-[#E60000] hover:bg-red-700"
-          }`}
-        >
-          {loading ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          ) : appliedCoupon?.isFree ? (
-            <Gift className="w-3.5 h-3.5" />
-          ) : (
-            <Lock className="w-3.5 h-3.5" />
-          )}
-          <span>
-            {appliedCoupon?.isFree ? (
-              "Unlock Free Now (₹0)"
-            ) : appliedCoupon ? (
-              <>
-                {cleanLabel} (₹{effectivePrice}){" "}
-                <span className="line-through opacity-75 text-[11px] ml-0.5">₹{priceInr}</span>
-              </>
-            ) : (
-              `${cleanLabel} (₹${priceInr})`
-            )}
-          </span>
-        </button>
-
-        {!appliedCoupon && (
-          <button
-            type="button"
-            onClick={() => {
-              setShowCouponBox((v) => !v);
-              setErrMsg("");
-            }}
-            className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-300 sm:text-indigo-700 bg-white/95 hover:bg-indigo-50 border border-indigo-200 px-2.5 py-2 rounded-xl transition"
-          >
-            <Tag className="w-3 h-3" /> {showCouponBox ? "Hide Coupon" : "Have Coupon?"}
-          </button>
+    <>
+      <button
+        type="button"
+        disabled={loading}
+        onClick={openModal}
+        className={`inline-flex items-center justify-center gap-1.5 disabled:opacity-60 bg-[#E60000] hover:bg-red-700 text-white font-extrabold shadow transition ${
+          compact
+            ? "text-xs px-3.5 py-2 rounded-lg"
+            : "text-xs sm:text-sm px-4 py-2.5 rounded-xl"
+        }`}
+      >
+        {loading ? (
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        ) : (
+          <Lock className="w-3.5 h-3.5" />
         )}
-      </div>
-
-      {appliedCoupon && (
-        <div className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-300 text-emerald-900 text-[11px] font-extrabold px-2.5 py-1 rounded-lg">
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <span>{appliedCoupon.label}</span>
-          <button
-            type="button"
-            onClick={() => {
-              setAppliedCoupon(null);
-              setCouponInput("");
-              setErrMsg("");
-            }}
-            className="text-emerald-700 hover:text-red-600 ml-1"
-            title="Remove coupon"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {showCouponBox && !appliedCoupon && (
-        <form onSubmit={handleApplyCoupon} className="flex items-center gap-1.5 bg-white p-1.5 rounded-xl border border-slate-300 shadow-xs">
-          <input
-            type="text"
-            value={couponInput}
-            onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-            placeholder="COUPON CODE"
-            maxLength={32}
-            className="w-32 sm:w-36 px-2.5 py-1 text-xs font-extrabold uppercase text-[#0B1B3D] bg-slate-50 rounded-lg border border-slate-200 focus:outline-none focus:border-indigo-500"
-          />
-          <button
-            type="submit"
-            disabled={checkingCoupon || !couponInput.trim()}
-            className="bg-[#0B1B3D] hover:bg-slate-800 disabled:opacity-50 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg transition"
-          >
-            {checkingCoupon ? "..." : "Apply"}
-          </button>
-        </form>
-      )}
-
-      {errMsg && (
-        <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-md">
-          {errMsg}
+        <span>
+          {hidePriceInButton ? cleanLabel : `${cleanLabel} (₹${priceInr})`}
         </span>
-      )}
-    </div>
+      </button>
+      {modalNode}
+    </>
   );
 }

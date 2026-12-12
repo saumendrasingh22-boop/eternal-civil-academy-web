@@ -11,9 +11,13 @@ import {
   Lock,
   Play,
   ArrowLeft,
-  Sparkles,
   Unlock,
   ExternalLink,
+  ClipboardList,
+  BookOpen,
+  Timer,
+  FileDown,
+  Award,
 } from "lucide-react";
 import {
   formatIstDateOnly,
@@ -25,6 +29,33 @@ import {
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import RazorpayPayButton from "@/components/RazorpayPayButton";
 import SeriesOverallLeaderboard from "@/components/SeriesOverallLeaderboard";
+
+function renderHighlightIcon(text: string) {
+  const t = String(text || "").toLowerCase();
+  if (/(bilingual|hindi|english|medium|द्विभाषी|हिंदी)/.test(t)) {
+    return (
+      <span className="inline-flex items-center justify-center w-5 h-5 text-[11px] font-black text-amber-400 leading-none shrink-0 tracking-tight">
+        A/अ
+      </span>
+    );
+  }
+  if (/(pdf|download|revision|solution|paper|पीडीएफ)/.test(t)) {
+    return <FileDown className="w-4 h-4 text-amber-400 shrink-0" />;
+  }
+  if (/(full[-\s]?length|full\s+test|mock|exam[-\s]?level|speed|accuracy|timer|फुल)/.test(t)) {
+    return <Timer className="w-4 h-4 text-amber-400 shrink-0" />;
+  }
+  if (/(sectional|subject[-\s]?wise|topic|सेक्शनल|विषय)/.test(t)) {
+    return <BookOpen className="w-4 h-4 text-amber-400 shrink-0" />;
+  }
+  if (/(total|syllabus|scheduled|complete|coverage|टेस्ट)/.test(t)) {
+    return <ClipboardList className="w-4 h-4 text-amber-400 shrink-0" />;
+  }
+  if (/(rank|leaderboard|analysis|topper|रैंक)/.test(t)) {
+    return <Award className="w-4 h-4 text-amber-400 shrink-0" />;
+  }
+  return <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />;
+}
 
 export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "hi" }) {
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
@@ -212,18 +243,18 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               </p>
             </div>
 
-            <div className="bg-white/10 rounded-2xl p-4 min-w-[220px] space-y-2.5 text-center border border-white/15">
+            <div className="bg-white/10 rounded-xl px-3.5 py-2.5 border border-white/15 w-fit max-w-full space-y-2">
               {isSeriesPaidUnlocked ? (
-                <div className="inline-flex items-center gap-1.5 text-emerald-300 text-sm font-extrabold">
-                  <CheckCircle2 className="w-5 h-5" />
+                <div className="inline-flex items-center gap-1.5 text-emerald-300 text-xs font-extrabold">
+                  <CheckCircle2 className="w-4 h-4" />
                   {isHi ? "टेस्ट सीरीज़ अनलॉक है" : "Enrolled & Unlocked"}
                 </div>
               ) : (
-                <>
-                  <div className="flex items-baseline justify-center gap-2">
-                    <span className="text-2xl font-black text-white">₹{activeProgram.priceInr}</span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-xl font-black text-white leading-none">₹{activeProgram.priceInr}</span>
                     {activeProgram.originalPriceInr && activeProgram.originalPriceInr > activeProgram.priceInr && (
-                      <span className="text-xs text-slate-300 line-through">₹{activeProgram.originalPriceInr}</span>
+                      <span className="text-[11px] text-slate-300 line-through leading-none">₹{activeProgram.originalPriceInr}</span>
                     )}
                   </div>
                   {activeProgram.customPaymentUrl ? (
@@ -231,10 +262,10 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       href={activeProgram.customPaymentUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full inline-flex items-center justify-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
+                      className="inline-flex items-center justify-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-lg shadow transition"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      {isHi ? "अभी पेमेंट करें" : "Pay & Enroll Now"}
+                      {isHi ? "अभी पेमेंट करें" : "Enroll & Unlock"}
                     </a>
                   ) : (
                     <RazorpayPayButton
@@ -245,17 +276,19 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       unlockStatus={unlockState.status}
                       pendingUtr={unlockState.utr}
                       buttonLabel={isHi ? "अनलॉक करें" : "Enroll & Unlock"}
+                      compact
+                      hidePriceInButton
                       onUnlocked={() => setRefreshTick((t) => t + 1)}
                     />
                   )}
-                </>
+                </div>
               )}
 
               {activeProgram.schedulePdfUrl && (
                 <button
                   type="button"
                   onClick={() => downloadTestPdf(activeProgram.id, "", "schedule")}
-                  className="w-full inline-flex items-center justify-center gap-1.5 bg-white text-[#0B1B3D] hover:bg-slate-100 text-xs font-extrabold px-3 py-2 rounded-xl transition"
+                  className="w-full inline-flex items-center justify-center gap-1.5 bg-white text-[#0B1B3D] hover:bg-slate-100 text-[11px] font-extrabold px-3 py-1.5 rounded-lg transition"
                 >
                   <Download className="w-3.5 h-3.5" />
                   {isHi ? "पूरा शेड्यूल PDF डाउनलोड करें" : "Download Schedule PDF"}
@@ -265,11 +298,15 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           </div>
 
           {activeProgram.highlights.length > 0 && (
-            <div className="flex flex-wrap gap-2 pt-2 border-t border-white/15">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-white/15">
               {activeProgram.highlights.map((h, i) => (
-                <span key={i} className="inline-flex items-center gap-1 bg-white/10 text-slate-100 text-[11px] font-bold px-2.5 py-1 rounded-lg">
-                  <Sparkles className="w-3 h-3 text-amber-300" /> {h}
-                </span>
+                <div
+                  key={i}
+                  className="flex items-center gap-2.5 bg-white/10 border border-white/10 text-slate-100 text-xs font-bold px-3.5 py-2.5 rounded-xl"
+                >
+                  {renderHighlightIcon(h)}
+                  <span className="leading-snug">{h}</span>
+                </div>
               ))}
             </div>
           )}
