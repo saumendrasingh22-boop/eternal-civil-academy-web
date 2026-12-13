@@ -125,7 +125,7 @@ export default function Navbar() {
                 className={`px-2.5 py-1.5 rounded-md transition flex items-center gap-1.5 whitespace-nowrap ${
                   active
                     ? "bg-[#0B1B3D] text-white shadow-sm ring-1 ring-[#E60000]/40"
-                    : item.highlight
+                    : item.highlight && item.href !== "/batches"
                     ? "text-[#E60000] bg-red-50/70 hover:bg-red-100"
                     : "hover:bg-red-50 hover:text-[#E60000]"
                 }`}

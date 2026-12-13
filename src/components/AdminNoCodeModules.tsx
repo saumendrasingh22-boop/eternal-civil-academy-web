@@ -23,6 +23,7 @@ import {
   loadNoCodeCms,
   saveNoCodeCms,
   DEFAULT_NOCODE_CMS,
+  DEFAULT_TEST_SERIES_EXAM_TABS,
   NoCodeCmsState,
   HomeSectionsConfig,
 } from "@/lib/noCodeCmsStore";

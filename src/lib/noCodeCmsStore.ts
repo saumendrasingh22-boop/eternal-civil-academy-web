@@ -274,6 +274,10 @@ export function loadNoCodeCms(): NoCodeCmsState {
       inquiries: Array.isArray(parsed.inquiries)
         ? parsed.inquiries
         : DEFAULT_NOCODE_CMS.inquiries,
+      testSeriesExamTabs:
+        Array.isArray(parsed.testSeriesExamTabs) && parsed.testSeriesExamTabs.length > 0
+          ? parsed.testSeriesExamTabs
+          : DEFAULT_TEST_SERIES_EXAM_TABS,
     };
   } catch {
     return DEFAULT_NOCODE_CMS;
