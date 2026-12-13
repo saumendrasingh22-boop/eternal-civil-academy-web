@@ -349,7 +349,6 @@ export default function HomePage() {
                     src={heroGraphics[heroGraphicIdx].src}
                     width={200}
                     height={240}
-                    fetchPriority={heroGraphicIdx === 0 ? "high" : "auto"}
                     decoding="async"
                     alt={heroGraphics[heroGraphicIdx].alt}
                     className="eca-hero-graphic-in relative z-10 w-full h-full object-contain block select-none drop-shadow-sm"

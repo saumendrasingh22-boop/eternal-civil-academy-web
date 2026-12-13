@@ -411,11 +411,14 @@ export default function LiveCbtSimulatorPage() {
       }
     } catch {}
     allowLeaveRef.current = true;
-    const refUrl = typeof document !== "undefined" ? document.referrer : "";
-    if (refUrl && refUrl.includes("/test-series") && !refUrl.includes("/live-cbt")) {
-      window.location.href = refUrl;
+    (window as any).__ecaTestActive = false;
+    setShowExitModal(false);
+    const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
+    const stepsBack = hasGuard ? -2 : -1;
+    if (window.history.length > (hasGuard ? 2 : 1)) {
+      window.history.go(stepsBack);
     } else {
-      window.location.href = "/test-series";
+      window.location.replace("/test-series");
     }
   };
 
@@ -1228,7 +1231,12 @@ export default function LiveCbtSimulatorPage() {
                   allowLeaveRef.current = true;
                   (window as any).__ecaTestActive = false;
                   setShowExitModal(false);
-                  window.history.go(-2);
+                  const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
+                  if (window.history.length > (hasGuard ? 2 : 1)) {
+                    window.history.go(hasGuard ? -2 : -1);
+                  } else {
+                    window.location.replace("/test-series");
+                  }
                 }}
                 className="w-full bg-red-50 hover:bg-red-100 text-[#E60000] border border-red-200 text-xs sm:text-sm font-extrabold py-2.5 px-4 rounded-xl transition"
               >

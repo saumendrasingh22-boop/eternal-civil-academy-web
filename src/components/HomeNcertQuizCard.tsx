@@ -157,6 +157,10 @@ export default function HomeNcertQuizCard() {
     setIsExpanded(false);
     if (typeof window !== "undefined") {
       (window as any).__ecaTestActive = false;
+      if (guardPushedRef.current && window.history.state?.ecaQuizGuard) {
+        guardPushedRef.current = false;
+        window.history.back();
+      }
     }
   }, [savePausedProgress]);
 
@@ -170,6 +174,10 @@ export default function HomeNcertQuizCard() {
     setSecondsLeft(questions.length > 0 ? questions.length * 60 : DEFAULT_DURATION_SEC);
     if (typeof window !== "undefined") {
       (window as any).__ecaTestActive = false;
+      if (guardPushedRef.current && window.history.state?.ecaQuizGuard) {
+        guardPushedRef.current = false;
+        window.history.back();
+      }
     }
   }, [clearPausedProgress, questions.length]);
 
