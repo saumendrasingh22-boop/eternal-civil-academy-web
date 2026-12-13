@@ -17,6 +17,7 @@ export interface HomeSectionsConfig {
   coverHero: boolean;
   quickTiles: boolean;
   examCountdown: boolean;
+  testSeriesShowcase: boolean;
   newBatches: boolean;
   dashboardColumns: boolean;
   materialShowcase: boolean;
@@ -170,7 +171,8 @@ export const DEFAULT_NOCODE_CMS: NoCodeCmsState = {
     coverHero: true,
     quickTiles: true,
     examCountdown: true,
-    newBatches: true,
+    testSeriesShowcase: true,
+    newBatches: false,
     dashboardColumns: true,
     materialShowcase: true,
   },

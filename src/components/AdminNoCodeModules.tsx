@@ -247,12 +247,13 @@ export default function AdminNoCodeModules({
               </div>
               {(
                 [
-                  ["coverHero", "Cover Page Hero Carousel"],
+                  ["coverHero", "Panoramic Hero Banner (Bhawan + Aspirants)"],
+                  ["testSeriesShowcase", "Featured Test Series (Backend Synced)"],
                   ["quickTiles", "Quick Access Icon Grid"],
                   ["examCountdown", "Exam Countdown & Bookmarks Bar"],
-                  ["newBatches", "New Batches Showcase"],
-                  ["dashboardColumns", "MCQs + Current Affairs + Notifications"],
+                  ["dashboardColumns", "Daily NCERT Quiz + Current Affairs + CA Quiz"],
                   ["materialShowcase", "Material & Premium Notes Showcase"],
+                  ["newBatches", "New Batches Showcase (Optional)"],
                 ] as [keyof HomeSectionsConfig, string][]
               ).map(([key, label]) => (
                 <label
@@ -262,7 +263,7 @@ export default function AdminNoCodeModules({
                   <span>{label}</span>
                   <input
                     type="checkbox"
-                    checked={cms.homeSections[key]}
+                    checked={Boolean(cms.homeSections[key])}
                     onChange={(e) =>
                       updateCms({
                         ...cms,

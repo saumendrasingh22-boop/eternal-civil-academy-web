@@ -15,29 +15,28 @@ import {
   Award,
   PenTool,
   ListChecks,
-  Bell,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  CheckCircle2,
-  XCircle,
   GraduationCap,
   Calendar,
   ArrowRight,
+  Zap,
+  BookOpenCheck,
+  FileDown,
+  Lock,
+  Play,
 } from "lucide-react";
-import {
-  PREMIUM_BOOK_COVERS,
-  STRUCTURED_CURRENT_AFFAIRS,
-} from "@/lib/siteData";
-import { loadCoverSlides, DEFAULT_COVER_SLIDES, CoverSlideItem } from "@/lib/coverPageStore";
+import { PREMIUM_BOOK_COVERS } from "@/lib/siteData";
 import { loadBatches, DEFAULT_BATCHES, BatchItem } from "@/lib/batchesStore";
 import { loadNoCodeCms, DEFAULT_NOCODE_CMS, NoCodeCmsState } from "@/lib/noCodeCmsStore";
+import type { TestSeriesProgram } from "@/lib/testSeriesProgramsTypes";
 import DualPdfButton from "@/components/DualPdfButton";
 import ExamCountdownBar from "@/components/ExamCountdownBar";
 
 export default function HomePage() {
   const [liveCa, setLiveCa] = useState<any[]>([]);
-  const [caLang, setCaLang] = useState<"en" | "hi">("hi");
+  const [caLang] = useState<"en" | "hi">("hi");
+  const [testSeriesPrograms, setTestSeriesPrograms] = useState<TestSeriesProgram[]>([]);
+  const [testSeriesLoading, setTestSeriesLoading] = useState(true);
+
   useEffect(() => {
     fetch("/api/current-affairs?_t=" + Date.now(), { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -45,10 +44,26 @@ export default function HomePage() {
         if (Array.isArray(d?.articles) && d.articles.length > 0) setLiveCa(d.articles);
       })
       .catch(() => {});
+
+    fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.programs)) {
+          setTestSeriesPrograms(d.programs);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setTestSeriesLoading(false));
   }, []);
+
   const [premiumBooks, setPremiumBooks] = useState(PREMIUM_BOOK_COVERS);
   useEffect(() => {
-    const normalize = (arr: any[]) => arr.map((b: any) => ({ ...b, priceInr: Number(b?.priceInr || 0), isPaid: Number(b?.priceInr || 0) > 0 }));
+    const normalize = (arr: any[]) =>
+      arr.map((b: any) => ({
+        ...b,
+        priceInr: Number(b?.priceInr || 0),
+        isPaid: Number(b?.priceInr || 0) > 0,
+      }));
     const loadBooks = () => {
       try {
         const raw = window.localStorage.getItem("eca_premium_books_v1");
@@ -65,7 +80,9 @@ export default function HomePage() {
         if (d?.synced && Array.isArray(d.value)) {
           const norm = normalize(d.value);
           setPremiumBooks(norm);
-          try { window.localStorage.setItem("eca_premium_books_v1", JSON.stringify(norm)); } catch {}
+          try {
+            window.localStorage.setItem("eca_premium_books_v1", JSON.stringify(norm));
+          } catch {}
         }
       })
       .catch(() => {});
@@ -73,54 +90,32 @@ export default function HomePage() {
     return () => window.removeEventListener("eca-premium-books-updated", loadBooks);
   }, []);
 
-  // Dynamic Cover Page Carousel State (Controlled by Super Admin & Admin)
-  const [heroSlides, setHeroSlides] = useState<CoverSlideItem[]>(DEFAULT_COVER_SLIDES);
   const [batches, setBatches] = useState<BatchItem[]>(DEFAULT_BATCHES);
   const [cms, setCms] = useState<NoCodeCmsState>(DEFAULT_NOCODE_CMS);
-  const [slideIdx, setSlideIdx] = useState(0);
-  // Interactive Home Page Daily MCQs State
-  const [mcqIdx, setMcqIdx] = useState(0);
-  const [selectedOpt, setSelectedOpt] = useState<"A" | "B" | "C" | "D" | null>(null);
-  // Notifications Commission Filter
-  const [activeCommission, setActiveCommission] = useState<string>("ALL");
 
   useEffect(() => {
-    const syncCover = () => {
-      const activeOnly = loadCoverSlides().filter((s) => s.active);
-      setHeroSlides(activeOnly.length > 0 ? activeOnly : DEFAULT_COVER_SLIDES);
-      setSlideIdx(0);
-    };
     const syncBatches = () => setBatches(loadBatches());
     const syncCms = () => setCms(loadNoCodeCms());
-    syncCover();
     syncBatches();
     syncCms();
-    window.addEventListener("eca-cover-slides-updated", syncCover);
     window.addEventListener("eca-batches-updated", syncBatches);
     window.addEventListener("eca-nocode-cms-updated", syncCms);
     return () => {
-      window.removeEventListener("eca-cover-slides-updated", syncCover);
       window.removeEventListener("eca-batches-updated", syncBatches);
       window.removeEventListener("eca-nocode-cms-updated", syncCms);
     };
   }, []);
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setSlideIdx((prev) => (prev + 1) % heroSlides.length);
-    }, 5500);
-    return () => clearInterval(timer);
-  }, [heroSlides.length]);
-
-  const currentSlide = heroSlides[slideIdx] || heroSlides[0];
-  const mcqsList = cms.dailyMcqs.length > 0 ? cms.dailyMcqs : DEFAULT_NOCODE_CMS.dailyMcqs;
-  const currentMcq = mcqsList[mcqIdx] || mcqsList[0];
+  const scrollToDashboard = () => {
+    const el = document.getElementById("home-dashboard");
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const quickTiles = [
-    { label: "New Batches", href: "/batches", icon: GraduationCap, color: "bg-[#E60000]" },
     { label: "Free Live Test Series", href: "/test-series", icon: FileCheck2, color: "bg-[#0B1B3D]" },
     { label: "Daily Current Affairs", href: "/current-affairs", icon: Newspaper, color: "bg-red-700" },
     { label: "Material", href: "/material", icon: BookOpen, color: "bg-amber-600" },
+    { label: "New Batches", href: "/batches", icon: GraduationCap, color: "bg-[#E60000]" },
     { label: "PYQ", href: "/pyq", icon: History, color: "bg-emerald-700" },
     { label: "State Special", href: "/state-special", icon: MapPin, color: "bg-indigo-700" },
     { label: "Monthly Magazine", href: "/monthly-magazine", icon: BookMarked, color: "bg-rose-700" },
@@ -131,118 +126,139 @@ export default function HomePage() {
     { label: "Student Hub", href: "/student-hub", icon: Award, color: "bg-[#E60000]" },
   ];
 
-  const filteredNotifications =
-    activeCommission === "ALL"
-      ? cms.notifications
-      : cms.notifications.filter((n) => n.commission === activeCommission);
+  const showTestSeriesSection = cms.homeSections.testSeriesShowcase !== false;
 
   return (
     <div>
-      {/* 1. Dynamic Cover Page Hero Showcase Carousel */}
+      {/* 1. Compact Panoramic Premium Hero Banner (Bhawan + Aspirants, Zero Bloat) */}
       {cms.homeSections.coverHero && (
-        <section className="bg-gradient-to-r from-[#08132B] via-[#0B1B3D] to-[#162F66] text-white relative overflow-hidden border-b-4 border-[#E60000]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              {/* Left Content */}
-              <div className="lg:col-span-7 space-y-4">
-                <span className="inline-block bg-[#E60000] text-white text-[11px] font-extrabold px-3 py-1 rounded-full tracking-wider">
-                  {currentSlide.badge}
-                </span>
+        <section className="bg-[#071127] text-white relative overflow-hidden border-b border-slate-200">
+          <div className="relative max-w-7xl mx-auto">
+            <img
+              src="/hero/civil-services-bhawan.jpg"
+              alt="Civil Services Commission Bhawan"
+              className="absolute inset-0 w-full h-full object-cover object-center opacity-90"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#071127] via-[#0B1B3D]/88 to-[#071127]/20" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#071127]/85 via-transparent to-[#071127]/25" />
 
-                <div>
-                  <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white">
-                    {currentSlide.title}
-                  </h1>
-                  <p className="text-sm sm:text-base italic text-yellow-300 mt-1">
-                    {currentSlide.tagline}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5 pt-2 max-w-lg">
-                  {currentSlide.highlights.map((item) => (
-                    <div
-                      key={item}
-                      className="flex items-center gap-2 bg-white/10 border border-white/15 px-3 py-2 rounded-xl text-xs font-bold"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-yellow-400 shrink-0" />
-                      <span className="truncate">{item}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap gap-3 pt-2">
-                  <Link
-                    href={currentSlide.ctaPrimary.href}
-                    className="bg-[#E60000] hover:bg-red-700 text-white font-bold px-5 py-3 rounded-xl text-xs sm:text-sm shadow-lg transition"
-                  >
-                    {currentSlide.ctaPrimary.label} →
-                  </Link>
-                  <Link
-                    href={currentSlide.ctaSecondary.href}
-                    className="bg-white text-[#0B1B3D] hover:bg-slate-100 font-bold px-5 py-3 rounded-xl text-xs sm:text-sm shadow transition"
-                  >
-                    {currentSlide.ctaSecondary.label}
-                  </Link>
-                </div>
-              </div>
-
-              {/* Right 3D Book / Cover Showcase */}
-              <div className="lg:col-span-5 flex items-center justify-center gap-3 sm:gap-4">
-                {currentSlide.books.map((imgSrc, i) => (
-                  <div
-                    key={imgSrc + i}
-                    className={`rounded-xl overflow-hidden border-2 border-white/30 shadow-2xl transition-transform duration-300 ${
-                      i === 1 ? "w-32 sm:w-40 scale-105 z-10 ring-2 ring-yellow-400" : "w-24 sm:w-32 opacity-90"
-                    }`}
-                  >
-                    <img
-                      src={imgSrc}
-                      alt="Cover Showcase"
-                      className="w-full h-40 sm:h-52 object-cover"
-                    />
+            <div className="relative px-4 sm:px-6 lg:px-8 py-7 sm:py-9">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
+                {/* Left: Institutional Exam Pill + 4 Compact Action Chips */}
+                <div className="lg:col-span-7 space-y-4">
+                  <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-md border border-white/15 px-3 py-1 rounded-full text-[11px] font-bold tracking-wide text-amber-300">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>UPSC CSE &bull; UPPSC PCS &bull; BPSC &bull; RO/ARO</span>
                   </div>
-                ))}
-              </div>
-            </div>
 
-            {/* Slider Controls */}
-            <div className="flex items-center justify-between mt-6 pt-4 border-t border-white/10">
-              <div className="flex gap-2">
-                {heroSlides.map((_, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => setSlideIdx(idx)}
-                    className={`h-2 rounded-full transition-all ${
-                      slideIdx === idx ? "w-8 bg-[#E60000]" : "w-2 bg-white/40"
-                    }`}
-                    aria-label={`Slide ${idx + 1}`}
-                  />
-                ))}
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setSlideIdx((slideIdx - 1 + heroSlides.length) % heroSlides.length)}
-                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setSlideIdx((slideIdx + 1) % heroSlides.length)}
-                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl">
+                    <button
+                      type="button"
+                      onClick={scrollToDashboard}
+                      className="group flex items-center justify-between gap-2.5 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 hover:border-white/35 rounded-xl px-3.5 py-2.5 text-left transition"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Zap className="w-4 h-4 text-amber-300 shrink-0" />
+                        <span className="text-xs font-bold text-white truncate">
+                          Daily Current Affairs MCQ
+                        </span>
+                      </div>
+                      <span className="text-[9px] font-extrabold uppercase bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 px-1.5 py-0.5 rounded shrink-0">
+                        Free
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={scrollToDashboard}
+                      className="group flex items-center justify-between gap-2.5 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 hover:border-white/35 rounded-xl px-3.5 py-2.5 text-left transition"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <BookOpenCheck className="w-4 h-4 text-sky-300 shrink-0" />
+                        <span className="text-xs font-bold text-white truncate">
+                          Daily 20 NCERT Quiz
+                        </span>
+                      </div>
+                      <span className="text-[9px] font-extrabold uppercase bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 px-1.5 py-0.5 rounded shrink-0">
+                        Free
+                      </span>
+                    </button>
+
+                    <Link
+                      href="/material?tab=daily-pdf"
+                      className="group flex items-center justify-between gap-2.5 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 hover:border-white/35 rounded-xl px-3.5 py-2.5 text-left transition"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <FileDown className="w-4 h-4 text-emerald-300 shrink-0" />
+                        <span className="text-xs font-bold text-white truncate">
+                          Free Daily Current Affairs PDF
+                        </span>
+                      </div>
+                      <span className="text-[9px] font-extrabold uppercase bg-white/15 text-white px-1.5 py-0.5 rounded shrink-0">
+                        PDF
+                      </span>
+                    </Link>
+
+                    <Link
+                      href="/test-series"
+                      className="group flex items-center justify-between gap-2.5 bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 text-[#071127] rounded-xl px-3.5 py-2.5 text-left shadow-lg transition"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Lock className="w-4 h-4 text-[#071127] shrink-0" />
+                        <span className="text-xs font-black truncate">
+                          Premium Test Series
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-black shrink-0">
+                        <span>PRO</span>
+                        <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition" />
+                      </span>
+                    </Link>
+                  </div>
+                </div>
+
+                {/* Right: Sleek Floating Aspirant Portraits Frame */}
+                <div className="lg:col-span-5 flex items-end justify-start lg:justify-end gap-3">
+                  <div className="flex items-center gap-2.5 bg-[#071127]/75 backdrop-blur-md border border-white/20 rounded-2xl p-2 shadow-2xl">
+                    <div className="w-16 h-14 sm:w-20 sm:h-16 rounded-xl overflow-hidden ring-1 ring-white/25 shrink-0">
+                      <img
+                        src="/hero/aspirant-female.jpg"
+                        alt="Aspirant attempting online mock test"
+                        className="w-full h-full object-cover object-top"
+                      />
+                    </div>
+                    <div className="w-16 h-14 sm:w-20 sm:h-16 rounded-xl overflow-hidden ring-1 ring-white/25 shrink-0">
+                      <img
+                        src="/hero/aspirant-male.jpg"
+                        alt="Aspirant practicing daily exam tests"
+                        className="w-full h-full object-cover object-top"
+                      />
+                    </div>
+                    <div className="pr-2 pl-0.5 hidden sm:block">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                        Live CBT Portal
+                      </div>
+                      <div className="text-xs font-bold text-white leading-snug">
+                        Bilingual Prep
+                        <br />
+                        <span className="text-slate-300 font-medium text-[11px]">
+                          Hindi &amp; English
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </section>
       )}
 
-      {/* 2. Mobile-App Style Quick Access Icon Grid (Includes Batches next to Test Series) */}
+      {/* 2. Quick Access Icon Grid (Toggleable in Admin) */}
       {cms.homeSections.quickTiles && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-5 relative z-10">
-          <div className="bg-white rounded-2xl shadow-md border border-slate-200 p-4 sm:p-6">
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-11 gap-2.5">
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5 relative z-10">
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-12 gap-2.5">
               {quickTiles.map((tile) => {
                 const Icon = tile.icon;
                 return (
@@ -252,11 +268,11 @@ export default function HomePage() {
                     className="flex flex-col items-center justify-center p-2.5 rounded-xl border border-slate-100 hover:border-red-300 hover:bg-red-50/40 transition text-center group"
                   >
                     <div
-                      className={`w-10 h-10 rounded-xl ${tile.color} text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition`}
+                      className={`w-9 h-9 rounded-xl ${tile.color} text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition`}
                     >
-                      <Icon className="w-5 h-5" />
+                      <Icon className="w-4 h-4" />
                     </div>
-                    <span className="text-[11px] font-bold text-[#0B1B3D] mt-2 leading-tight">
+                    <span className="text-[11px] font-bold text-[#0B1B3D] mt-1.5 leading-tight">
                       {tile.label}
                     </span>
                   </Link>
@@ -269,7 +285,156 @@ export default function HomePage() {
 
       <ExamCountdownBar />
 
-      {/* 2B. New Batches Showcase Section */}
+      {/* 2B. Featured Test Series Showcase (Backend Synced via /api/test-series-programs — Replaces New Batches) */}
+      {showTestSeriesSection && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-7">
+          <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold text-[#E60000] uppercase tracking-widest">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
+                <span>Live Exam Portal</span>
+              </div>
+              <h2 className="text-lg sm:text-2xl font-black text-[#0B1B3D] tracking-tight mt-0.5">
+                Featured Test Series
+              </h2>
+            </div>
+            <Link
+              href="/test-series"
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition"
+            >
+              <span>View All Test Series</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          {testSeriesLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="bg-white rounded-2xl border border-slate-200 p-4 h-40 animate-pulse flex flex-col justify-between"
+                >
+                  <div className="space-y-2.5">
+                    <div className="h-4 w-24 bg-slate-200 rounded" />
+                    <div className="h-5 w-3/4 bg-slate-200 rounded" />
+                    <div className="h-3 w-full bg-slate-100 rounded" />
+                  </div>
+                  <div className="h-8 w-full bg-slate-100 rounded-xl" />
+                </div>
+              ))}
+            </div>
+          ) : testSeriesPrograms.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {testSeriesPrograms.slice(0, 6).map((program) => {
+                const isPaid = Number(program.priceInr || 0) > 0;
+                const totalTests =
+                  program.totalPlannedTests ||
+                  (Array.isArray(program.tests) ? program.tests.length : 0);
+                const freeDemoCount = Array.isArray(program.tests)
+                  ? program.tests.filter((t) => t.isDemoFree).length
+                  : 0;
+                return (
+                  <div
+                    key={program.id}
+                    className="bg-white rounded-2xl border border-slate-200/90 hover:border-[#0B1B3D]/40 shadow-xs hover:shadow-md transition p-4 flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-[#0B1B3D] text-white px-2.5 py-0.5 rounded-md">
+                          {program.examTag || "TEST SERIES"}
+                        </span>
+                        {isPaid ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                            <Lock className="w-2.5 h-2.5" />
+                            <span>Premium</span>
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                            FREE SERIES
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="text-sm font-extrabold text-[#0B1B3D] leading-snug line-clamp-2">
+                        {program.titleEn}
+                      </h3>
+
+                      <p className="text-[11px] text-slate-500 mt-1.5 line-clamp-2">
+                        {totalTests > 0 ? `${totalTests} Tests` : "Live Schedule"} &bull; Bilingual
+                        (EN &amp; हिन्दी) &bull; CBT + PDF
+                        {freeDemoCount > 0 ? ` • ${freeDemoCount} Free Demo` : ""}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <div>
+                        {isPaid ? (
+                          <>
+                            {program.originalPriceInr &&
+                              Number(program.originalPriceInr) > Number(program.priceInr) && (
+                                <span className="text-[11px] font-semibold text-slate-400 line-through mr-1.5">
+                                  ₹{program.originalPriceInr}
+                                </span>
+                              )}
+                            <span className="text-base font-black text-[#0B1B3D]">
+                              ₹{program.priceInr}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-xs font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                            FREE
+                          </span>
+                        )}
+                      </div>
+
+                      <Link
+                        href="/test-series"
+                        className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl transition ${
+                          isPaid
+                            ? "bg-[#0B1B3D] hover:bg-[#E60000]"
+                            : "bg-[#E60000] hover:bg-red-700"
+                        }`}
+                      >
+                        {isPaid ? (
+                          <>
+                            <span>View Tests</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </>
+                        ) : (
+                          <>
+                            <span>Start Free</span>
+                            <Play className="w-3 h-3 fill-white" />
+                          </>
+                        )}
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
+                  UPSC &amp; UPPSC Prelims CBT Test Series
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Bilingual Full-Length &amp; Sectional Mock Tests with Instant Solutions &amp; PDFs.
+                </p>
+              </div>
+              <Link
+                href="/test-series"
+                className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
+              >
+                <span>Open Test Series Portal</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Optional New Batches Showcase (Off by default; Admin can enable from Home Page Sections ON/OFF) */}
       {cms.homeSections.newBatches && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
           <div className="flex items-center justify-between mb-4">
@@ -315,12 +480,18 @@ export default function HomePage() {
                     </h3>
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-semibold mt-2">
                       <Calendar className="w-3.5 h-3.5 text-[#E60000]" />
-                      <span>{batch.startDate} • {batch.duration}</span>
+                      <span>
+                        {batch.startDate} • {batch.duration}
+                      </span>
                     </div>
                   </div>
                 </div>
                 <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between">
-                  <span className={`text-sm font-extrabold ${batch.isPaid ? "text-[#0B1B3D]" : "text-emerald-700"}`}>
+                  <span
+                    className={`text-sm font-extrabold ${
+                      batch.isPaid ? "text-[#0B1B3D]" : "text-emerald-700"
+                    }`}
+                  >
                     {batch.isPaid ? `₹${batch.priceInr}` : "FREE"}
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#E60000]">
@@ -333,14 +504,14 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* 3. Three-Column Institute Dashboard (Live Daily MCQs + Structured Current Affairs + Syllabus & Auto Notifications) */}
+      {/* 3. Three-Column Institute Dashboard (Daily NCERT Quiz + Structured Current Affairs + Daily CA Quiz) */}
       {cms.homeSections.dashboardColumns && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+        <section id="home-dashboard" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 scroll-mt-20">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Column 1: Interactive Daily MCQs (4 cols) */}
+            {/* Column 1: Daily NCERT Quiz (4 cols) */}
             <HomeNcertQuizCard />
 
-          {/* Column 2: Structured Daily Current Affairs (4 cols) */}
+            {/* Column 2: Structured Daily Current Affairs (4 cols) */}
             <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between">
               <div>
                 <div className="bg-[#E60000] text-white px-5 py-3.5 flex items-center justify-between">
@@ -351,35 +522,41 @@ export default function HomePage() {
                 </div>
 
                 <div className="divide-y divide-slate-100">
-                  {liveCa.length === 0 ? (<div className="p-5 text-xs text-slate-500">Loading latest Daily Current Affairs...</div>) : liveCa.slice(0, 4).map((ca) => (
-                    <div key={ca.id} className="p-4 hover:bg-slate-50 transition">
-                      <div className="flex items-center gap-2 text-[11px] mb-1">
-                        <span className="bg-red-50 text-[#E60000] font-bold px-2 py-0.5 rounded">
-                          {ca.examRelevance}
-                        </span>
-                        <span className="text-slate-400 font-semibold">{ca.date}</span>
-                      </div>
-                      <Link href={`/current-affairs/${ca.slug}?lang=${caLang}`}>
-                        <h3 className="text-sm font-bold text-[#0B1B3D] hover:text-[#E60000] leading-snug">
-                          {caLang === "hi" ? (ca.titleHi || ca.title_hi || ca.title) : ca.title}
-                        </h3>
-                      </Link>
-                      <div className="mt-2.5 flex items-center justify-between">
-                        <Link
-                          href={`/current-affairs/${ca.slug}?lang=${caLang}`}
-                          className="text-xs font-bold text-[#0B1B3D] hover:text-[#E60000]"
-                        >
-                          Read Article →
-                        </Link>
-                        <DualPdfButton
-                          title={ca.title}
-                          englishUrl={ca.englishPdfUrl}
-                          hindiUrl={ca.hindiPdfUrl}
-                          compact
-                        />
-                      </div>
+                  {liveCa.length === 0 ? (
+                    <div className="p-5 text-xs text-slate-500">
+                      Loading latest Daily Current Affairs...
                     </div>
-                  ))}
+                  ) : (
+                    liveCa.slice(0, 4).map((ca) => (
+                      <div key={ca.id} className="p-4 hover:bg-slate-50 transition">
+                        <div className="flex items-center gap-2 text-[11px] mb-1">
+                          <span className="bg-red-50 text-[#E60000] font-bold px-2 py-0.5 rounded">
+                            {ca.examRelevance}
+                          </span>
+                          <span className="text-slate-400 font-semibold">{ca.date}</span>
+                        </div>
+                        <Link href={`/current-affairs/${ca.slug}?lang=${caLang}`}>
+                          <h3 className="text-sm font-bold text-[#0B1B3D] hover:text-[#E60000] leading-snug">
+                            {caLang === "hi" ? ca.titleHi || ca.title_hi || ca.title : ca.title}
+                          </h3>
+                        </Link>
+                        <div className="mt-2.5 flex items-center justify-between">
+                          <Link
+                            href={`/current-affairs/${ca.slug}?lang=${caLang}`}
+                            className="text-xs font-bold text-[#0B1B3D] hover:text-[#E60000]"
+                          >
+                            Read Article →
+                          </Link>
+                          <DualPdfButton
+                            title={ca.title}
+                            englishUrl={ca.englishPdfUrl}
+                            hindiUrl={ca.hindiPdfUrl}
+                            compact
+                          />
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
 
@@ -388,12 +565,13 @@ export default function HomePage() {
                   href="/schemes"
                   className="text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] flex items-center justify-between"
                 >
-                  <span>Central & State Schemes</span>
+                  <span>Central &amp; State Schemes</span>
                   <span>→</span>
                 </Link>
               </div>
             </div>
 
+            {/* Column 3: Daily CA Quiz (4 cols) */}
             <HomeCaQuizCard />
           </div>
         </section>
@@ -405,7 +583,7 @@ export default function HomePage() {
           <div className="flex items-center justify-between mb-5">
             <div>
               <h2 className="text-xl sm:text-2xl font-extrabold text-[#0B1B3D]">
-                Material & Premium Notes
+                Material &amp; Premium Notes
               </h2>
             </div>
             <Link
