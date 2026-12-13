@@ -169,7 +169,7 @@ export const DEFAULT_NOCODE_CMS: NoCodeCmsState = {
   navItems: DEFAULT_NAV_ITEMS,
   homeSections: {
     coverHero: true,
-    quickTiles: true,
+    quickTiles: false,
     examCountdown: true,
     testSeriesShowcase: true,
     newBatches: false,
