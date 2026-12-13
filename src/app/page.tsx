@@ -314,7 +314,11 @@ export default function HomePage() {
               <div className="lg:col-span-3 flex items-center justify-center lg:justify-end">
                 <div className="relative w-36 sm:w-44 lg:w-[190px]">
                   <img
-                    src="/hero/aspirant-circle.png"
+                    src="/hero/aspirant-circle.webp"
+                    width={200}
+                    height={242}
+                    fetchPriority="high"
+                    decoding="async"
                     alt="Indian UPSC Aspirant with Study Book"
                     className="w-full h-auto block select-none drop-shadow-sm"
                   />

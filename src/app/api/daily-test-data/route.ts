@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
     const data = await upstream.json();
     return NextResponse.json(data, {
       status: 200,
-      headers: { "Cache-Control": "no-store" },
+      headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" },
     });
   } catch {
     return NextResponse.json({ error: "Test load error" }, { status: 502 });

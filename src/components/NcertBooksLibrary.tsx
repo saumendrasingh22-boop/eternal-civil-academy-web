@@ -58,10 +58,25 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    fetch("/api/ncert-books?_t=" + Date.now(), { cache: "no-store" })
+    try {
+      const cached = sessionStorage.getItem("eca_fast_ncert_v1");
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setBooks(parsed);
+          setLoading(false);
+        }
+      }
+    } catch {}
+    fetch("/api/ncert-books")
       .then((r) => r.json())
       .then((d) => {
-        if (Array.isArray(d?.books)) setBooks(d.books);
+        if (Array.isArray(d?.books)) {
+          setBooks(d.books);
+          try {
+            sessionStorage.setItem("eca_fast_ncert_v1", JSON.stringify(d.books));
+          } catch {}
+        }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
