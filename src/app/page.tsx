@@ -37,6 +37,35 @@ export default function HomePage() {
   const [testSeriesLoading, setTestSeriesLoading] = useState(true);
   const [selectedExamTag, setSelectedExamTag] = useState<string>("ALL");
   const [liveFlowIdx, setLiveFlowIdx] = useState(0);
+  const [heroGraphicIdx, setHeroGraphicIdx] = useState(0);
+
+  const heroGraphics = useMemo(
+    () => [
+      {
+        src: "/hero/aspirant-circle.webp",
+        alt: "UPSC & State PCS Aspirant",
+        caption: "UPSC & State PCS",
+      },
+      {
+        src: "/hero/smart-cbt-circle.webp",
+        alt: "Smart CBT Test Series & NCERT Books",
+        caption: "Smart CBT + NCERT",
+      },
+      {
+        src: "/hero/aspirant-male-circle.webp",
+        alt: "Indian Civil Services Aspirant",
+        caption: "All-India Live Rank",
+      },
+    ],
+    []
+  );
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setHeroGraphicIdx((prev) => (prev + 1) % 3);
+    }, 4200);
+    return () => window.clearInterval(id);
+  }, []);
   const [liveFlowPaused, setLiveFlowPaused] = useState(false);
 
   useEffect(() => {
@@ -310,18 +339,37 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Right: Compact Circular Pop-Out Indian Female Aspirant */}
-              <div className="lg:col-span-3 flex items-center justify-center lg:justify-end">
-                <div className="relative w-36 sm:w-44 lg:w-[190px]">
+              {/* Right: Flowing Rotating Editorial Hero Graphics (Lightweight WebP, Zero Extra Height) */}
+              <div className="lg:col-span-3 flex flex-col items-center justify-center lg:items-end">
+                <div className="relative w-36 sm:w-44 lg:w-[190px] aspect-[5/6] flex items-center justify-center">
+                  {/* Subtle Brand Halo Backdrop */}
+                  <div className="absolute inset-x-2 bottom-2 top-5 rounded-full bg-gradient-to-tr from-[#FF9933]/15 via-[#14347A]/10 to-[#E60000]/15 border border-[#FF9933]/25 pointer-events-none" />
                   <img
-                    src="/hero/aspirant-circle.webp"
+                    key={heroGraphics[heroGraphicIdx].src}
+                    src={heroGraphics[heroGraphicIdx].src}
                     width={200}
-                    height={242}
-                    fetchPriority="high"
+                    height={240}
+                    fetchPriority={heroGraphicIdx === 0 ? "high" : "auto"}
                     decoding="async"
-                    alt="Indian UPSC Aspirant with Study Book"
-                    className="w-full h-auto block select-none drop-shadow-sm"
+                    alt={heroGraphics[heroGraphicIdx].alt}
+                    className="eca-hero-graphic-in relative z-10 w-full h-full object-contain block select-none drop-shadow-sm"
                   />
+                </div>
+                {/* Minimal Tap-to-Switch Progress Dots */}
+                <div className="flex items-center gap-1.5 mt-1.5" aria-label="Hero showcase switcher">
+                  {heroGraphics.map((g, i) => (
+                    <button
+                      key={g.src}
+                      type="button"
+                      onClick={() => setHeroGraphicIdx(i)}
+                      aria-label={g.caption}
+                      className={`h-1.5 rounded-full transition-all duration-300 ${
+                        heroGraphicIdx === i
+                          ? "w-5 bg-[#E60000]"
+                          : "w-1.5 bg-slate-300 hover:bg-[#0B1B3D]/50"
+                      }`}
+                    />
+                  ))}
                 </div>
               </div>
             </div>

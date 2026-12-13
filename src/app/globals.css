@@ -253,6 +253,22 @@ html.eca-dark a.border-\[\#0B1B3D\] {
   animation: ecaLiveFlowIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* ECA_HERO_FLOW_GRAPHIC_V1 */
+@keyframes ecaHeroGraphicIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.eca-hero-graphic-in {
+  animation: ecaHeroGraphicIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* ECA_CLEAN_PRINT_V1 */
 @media print {
   @page {
