@@ -119,6 +119,11 @@ export default function HomeNcertQuizCard() {
   } | null>(null);
   const guardPushedRef = useRef(false);
 
+  const selectedMeta = useMemo(
+    () => tests.find((t) => t.date === selectedDate) || null,
+    [tests, selectedDate]
+  );
+
   const savePausedProgress = useCallback(() => {
     if (!selectedMeta || !started || submitted || questions.length === 0) return;
     const snap = {
@@ -288,10 +293,6 @@ export default function HomeNcertQuizCard() {
     };
   }, []);
 
-  const selectedMeta = useMemo(
-    () => tests.find((t) => t.date === selectedDate) || null,
-    [tests, selectedDate]
-  );
 
   useEffect(() => {
     if (!selectedMeta?.jsonUrl) {
@@ -389,7 +390,7 @@ export default function HomeNcertQuizCard() {
     try {
       localStorage.setItem(STORAGE_PREFIX + selectedMeta.date, JSON.stringify(payload));
     } catch {}
-  }, [selectedMeta, questions.length, answers, stats.netScore]);
+  }, [selectedMeta, questions.length, answers, stats.netScore, clearPausedProgress]);
 
   // Countdown timer: runs ONLY after Start Test is clicked
   useEffect(() => {
@@ -592,8 +593,8 @@ export default function HomeNcertQuizCard() {
                   </h3>
                   <p className="text-[11px] sm:text-xs text-slate-500">
                     {lang === "hi"
-                      ? "NCERT की मूल अवधारणाओं को मज़बूत करने के लिए रोज़ाना 20 प्रश्नों का लक्षित अभ्यास।"
-                      : "20 targeted daily NCERT questions to sharpen core concepts for UPSC & State PCS."}
+                      ? "Daily 20 NCERT Quiz, Eternal Civil Academy टीम द्वारा शुरू किया गया एक निःशुल्क (Free) इनिशिएटिव है।"
+                      : "Daily 20 NCERT Quiz is a free initiative by the Eternal Civil Academy team."}
                   </p>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">

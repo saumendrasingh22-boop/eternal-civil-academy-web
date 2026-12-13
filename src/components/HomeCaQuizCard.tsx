@@ -119,6 +119,11 @@ export default function HomeCaQuizCard() {
   } | null>(null);
   const guardPushedRef = useRef(false);
 
+  const selectedMeta = useMemo(
+    () => tests.find((t) => t.date === selectedDate) || null,
+    [tests, selectedDate]
+  );
+
   const savePausedProgress = useCallback(() => {
     if (!selectedMeta || !started || submitted || questions.length === 0) return;
     const snap = {
@@ -288,10 +293,6 @@ export default function HomeCaQuizCard() {
     };
   }, []);
 
-  const selectedMeta = useMemo(
-    () => tests.find((t) => t.date === selectedDate) || null,
-    [tests, selectedDate]
-  );
 
   useEffect(() => {
     if (!selectedMeta?.jsonUrl) {
@@ -389,7 +390,7 @@ export default function HomeCaQuizCard() {
     try {
       localStorage.setItem(STORAGE_PREFIX + selectedMeta.date, JSON.stringify(payload));
     } catch {}
-  }, [selectedMeta, questions.length, answers, stats.netScore]);
+  }, [selectedMeta, questions.length, answers, stats.netScore, clearPausedProgress]);
 
   // Countdown timer: runs ONLY after Start Test is clicked
   useEffect(() => {
@@ -592,8 +593,8 @@ export default function HomeCaQuizCard() {
                   </h3>
                   <p className="text-[11px] sm:text-xs text-slate-500">
                     {lang === "hi"
-                      ? "रोज़ाना के प्रमुख करंट अफेयर्स पर आधारित UPSC व State PCS स्तर का लाइव अभ्यास टेस्ट।"
-                      : "Daily UPSC & State PCS standard current affairs practice test with instant analysis."}
+                      ? "Daily Current Affairs Live Quiz, Eternal Civil Academy टीम द्वारा शुरू किया गया एक निःशुल्क (Free) इनिशिएटिव है।"
+                      : "Daily Current Affairs Live Quiz is a free initiative by the Eternal Civil Academy team."}
                   </p>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
