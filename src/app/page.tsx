@@ -275,10 +275,11 @@ export default function HomePage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
               {/* Left: 1-Line Laptop / 2-Line Mobile Headline + Pure English Copy + Side-by-Side Mobile Buttons */}
               <div className="lg:col-span-8 space-y-2.5">
-                <h1 className="text-[20px] sm:text-2xl lg:text-[26px] xl:text-[30px] font-black text-[#0B1B3D] tracking-tight leading-[1.2] md:whitespace-nowrap">
-                  India&apos;s Smartest <span className="text-[#E60000]">Test Series</span>{" "}
-                  <br className="md:hidden" />
-                  for <span className="text-[#14347A]">UPSC &amp; State PCS</span> Exams.
+                <h1 className="text-[17.5px] sm:text-2xl lg:text-[26px] xl:text-[29px] font-black text-[#0B1B3D] tracking-tight leading-[1.22] text-center lg:text-left mx-auto lg:mx-0 max-w-[360px] sm:max-w-none [text-wrap:balance]">
+                  India&apos;s Smartest <span className="text-[#E60000]">Test Series &amp;</span>
+                  <br className="sm:hidden" />{" "}
+                  <span className="text-[#E60000]">Guidance</span> for{" "}
+                  <span className="text-[#14347A]">UPSC &amp; State PCS</span> Exams.
                 </h1>
 
                 <p className="text-xs sm:text-[13px] text-slate-600 max-w-2xl leading-relaxed">
