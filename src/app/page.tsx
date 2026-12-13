@@ -275,11 +275,17 @@ export default function HomePage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
               {/* Left: 1-Line Laptop / 2-Line Mobile Headline + Pure English Copy + Side-by-Side Mobile Buttons */}
               <div className="lg:col-span-8 space-y-2.5">
-                <h1 className="text-[17.5px] sm:text-2xl lg:text-[26px] xl:text-[29px] font-black text-[#0B1B3D] tracking-tight leading-[1.22] text-center lg:text-left mx-auto lg:mx-0 max-w-[360px] sm:max-w-none [text-wrap:balance]">
-                  India&apos;s Smartest <span className="text-[#E60000]">Test Series &amp;</span>
-                  <br className="sm:hidden" />{" "}
-                  <span className="text-[#E60000]">Guidance</span> for{" "}
-                  <span className="text-[#14347A]">UPSC &amp; State PCS</span> Exams.
+                <h1 className="w-full font-black text-[#0B1B3D] tracking-tight leading-[1.2] text-center lg:text-left">
+                  <span className="block text-[clamp(15px,4.35vw,26px)] xl:text-[28px] whitespace-nowrap">
+                    India&apos;s Smartest{" "}
+                    <span className="text-[#E60000]">Test Series &amp; Guidance</span>
+                  </span>
+                  <span className="block mt-0.5 whitespace-nowrap">
+                    <span className="text-[clamp(15px,4.35vw,25px)] xl:text-[27px]">for </span>
+                    <span className="text-[clamp(18.5px,5.35vw,30px)] xl:text-[32px] text-[#14347A]">
+                      UPSC &amp; State PCS Exams.
+                    </span>
+                  </span>
                 </h1>
 
                 {/* Synchronized Flowing English Spotlight (Matches Active Right Visual) */}
