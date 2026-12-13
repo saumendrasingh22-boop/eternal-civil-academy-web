@@ -4,12 +4,8 @@ import FlagshipSchemesGrid from "@/components/FlagshipSchemesGrid";
 import StateSchemesGrid from "@/components/StateSchemesGrid";
 
 import React, { useState, useEffect } from "react";
-import Link from "next/link";
-import { STATES_LIST, STRUCTURED_CURRENT_AFFAIRS } from "@/lib/siteData";
-import { getLocalizedCa } from "@/lib/bilingualCaMap";
-import RichText from "@/components/RichText";
+import { STATES_LIST } from "@/lib/siteData";
 import { loadNoCodeCms } from "@/lib/noCodeCmsStore";
-import DualPdfButton from "@/components/DualPdfButton";
 import { Languages } from "lucide-react";
 
 export default function SchemesPage() {
@@ -27,12 +23,6 @@ export default function SchemesPage() {
     window.addEventListener("eca-nocode-cms-updated", sync);
     return () => window.removeEventListener("eca-nocode-cms-updated", sync);
   }, []);
-
-  const schemeItems = STRUCTURED_CURRENT_AFFAIRS.filter((item) =>
-    scope === "central"
-      ? false
-      : item.sectionType === "state_scheme" && item.stateName === selectedState
-  );
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
@@ -101,45 +91,7 @@ export default function SchemesPage() {
         </div>
       )}
 
-      <div className="space-y-4">
-        {true ? null : schemeItems.length > 0 ? (
-          schemeItems.map((sc) => {
-            const loc = getLocalizedCa(sc, lang);
-            return (
-              <div
-                key={sc.id}
-                className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm"
-              >
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="bg-red-50 text-[#E60000] text-xs font-extrabold px-2.5 py-0.5 rounded">
-                    {sc.stateName || "Central"} • {sc.examRelevance}
-                  </span>
-                  <DualPdfButton article={sc} title={loc.title.replace(/\*\*/g, "")} compact />
-                </div>
-                <Link href={`/current-affairs/${sc.slug}?lang=${lang}`}>
-                  <h2 className="text-lg font-extrabold text-[#0B1B3D] hover:text-[#E60000]">
-                    <RichText text={loc.title} />
-                  </h2>
-                </Link>
-                <p className="text-sm text-slate-700 mt-2"><RichText text={loc.whyInNews} boldClassName="font-bold text-[#0B1B3D]" /></p>
-              </div>
-            );
-          })
-        ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex items-center justify-between">
-            <div>
-              <span className="text-xs font-extrabold text-[#E60000]">
-                {selectedState} • {lang === "hi" ? "हिन्दी" : "English"}
-              </span>
-              <h2 className="text-base font-extrabold text-[#0B1B3D]">
-                {selectedState} Government Schemes Compilation
-              </h2>
-            </div>
-            <DualPdfButton title={`${selectedState} Schemes`} compact />
-          </div>
-        )}
-      </div>
-          {scope === "central" && <FlagshipSchemesGrid lang={lang} />}
+      {scope === "central" && <FlagshipSchemesGrid lang={lang} />}
       {scope === "state" && <StateSchemesGrid lang={lang} selectedState={selectedState} />}
       <LiveAdminSectionFeed sectionMatch="Schemes" />
     </div>

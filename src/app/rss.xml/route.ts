@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { STRUCTURED_CURRENT_AFFAIRS } from "@/lib/siteData";
-import { DEFAULT_BATCHES } from "@/lib/batchesStore";
 
 function esc(str: string): string {
   return (str || "")
@@ -22,7 +20,7 @@ export async function GET() {
         process.env.NEXT_PUBLIC_SUPABASE_URL,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
       );
-      const [{ data: caRows }, { data: cmsRow }] = await Promise.all([
+      const [{ data: caRows }, { data: cmsRow }, { data: batchCmsRow }] = await Promise.all([
         supabase
           .from("current_affairs")
           .select("slug, title, why_in_news, exam_relevance, created_at")
@@ -32,6 +30,11 @@ export async function GET() {
           .from("site_cms_state")
           .select("state_value")
           .eq("state_key", "nocode_cms")
+          .single(),
+        supabase
+          .from("site_cms_state")
+          .select("state_value")
+          .eq("state_key", "batches")
           .single(),
       ]);
 
@@ -60,30 +63,24 @@ export async function GET() {
             });
           });
       }
+
+      const liveBatches = batchCmsRow?.state_value;
+      if (Array.isArray(liveBatches)) {
+        liveBatches
+          .filter((b: any) => b && b.slug && b.title)
+          .slice(0, 6)
+          .forEach((b: any) => {
+            entries.push({
+              title: `Batch: ${b.title}`,
+              link: `${siteUrl}/batches/${b.slug}`,
+              description: b.description || b.title,
+              pubDate: new Date().toUTCString(),
+              category: `${b.examTag || "ECA"} Batch`,
+            });
+          });
+      }
     } catch {}
   }
-
-  if (entries.length === 0) {
-    STRUCTURED_CURRENT_AFFAIRS.forEach((ca) => {
-      entries.push({
-        title: ca.title,
-        link: `${siteUrl}/current-affairs/${ca.slug}`,
-        description: ca.whyInNews,
-        pubDate: new Date().toUTCString(),
-        category: ca.examRelevance,
-      });
-    });
-  }
-
-  DEFAULT_BATCHES.slice(0, 4).forEach((b) => {
-    entries.push({
-      title: `New Batch: ${b.title}`,
-      link: `${siteUrl}/batches/${b.slug}`,
-      description: b.description,
-      pubDate: new Date().toUTCString(),
-      category: `${b.examTag} Batch`,
-    });
-  });
 
   const itemsXml = entries
     .map(

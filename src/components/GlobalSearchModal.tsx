@@ -1,16 +1,29 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { Search, X, GraduationCap, Newspaper, BookOpen, Bell } from "lucide-react";
-import { STRUCTURED_CURRENT_AFFAIRS, PREMIUM_BOOK_COVERS, STATES_LIST } from "@/lib/siteData";
+import { STATES_LIST } from "@/lib/siteData";
 import { loadBatches } from "@/lib/batchesStore";
+import { loadPremiumBooks } from "@/lib/premiumBooksStore";
 import { loadNoCodeCms } from "@/lib/noCodeCmsStore";
 import { STUDENT_HUB_TOOLS } from "@/lib/studentHubCatalog";
+import { BilingualCurrentAffairItem } from "@/lib/bilingualCaMap";
 
 export default function GlobalSearchModal() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [liveArticles, setLiveArticles] = useState<BilingualCurrentAffairItem[]>([]);
+
+  useEffect(() => {
+    if (!open || liveArticles.length > 0) return;
+    fetch("/api/current-affairs?_t=" + Date.now(), { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (Array.isArray(d?.articles)) setLiveArticles(d.articles);
+      })
+      .catch(() => {});
+  }, [open, liveArticles.length]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -26,9 +39,12 @@ export default function GlobalSearchModal() {
         href: `/batches/${b.slug}`,
       }));
 
-    const ca = STRUCTURED_CURRENT_AFFAIRS.filter((a) =>
-      `${a.title} ${a.examRelevance} ${a.stateName || ""} ${a.whyInNews}`.toLowerCase().includes(q)
-    )
+    const ca = liveArticles
+      .filter((a) =>
+        `${a.title} ${a.titleHi || ""} ${a.examRelevance} ${a.stateName || ""} ${a.whyInNews}`
+          .toLowerCase()
+          .includes(q)
+      )
       .slice(0, 4)
       .map((a) => ({
         type: "Current Affairs",
@@ -37,15 +53,14 @@ export default function GlobalSearchModal() {
         href: `/current-affairs/${a.slug}`,
       }));
 
-    const books = PREMIUM_BOOK_COVERS.filter((bk) =>
-      `${bk.title} ${bk.subject}`.toLowerCase().includes(q)
-    )
+    const books = loadPremiumBooks()
+      .filter((bk) => `${bk.title} ${bk.subject}`.toLowerCase().includes(q))
       .slice(0, 4)
       .map((bk) => ({
         type: "Material",
         title: bk.title,
         subtitle: `${bk.subject} • ${bk.isPaid ? `₹${bk.priceInr}` : "FREE"}`,
-        href: "/material",
+        href: "/material?tab=premium-notes",
       }));
 
     const notifs = loadNoCodeCms()
@@ -60,12 +75,15 @@ export default function GlobalSearchModal() {
 
     const tools = STUDENT_HUB_TOOLS.filter((t) =>
       `${t.title} ${t.description} ${t.badge} ${t.keywords.join(" ")}`.toLowerCase().includes(q)
-    ).slice(0, 6).map((t) => ({
-      type: "Student Tool",
-      title: t.title,
-      subtitle: `${t.category} • ${t.badge}`,
-      href: `/student-hub/${t.slug}`,
-    }));
+    )
+      .slice(0, 6)
+      .map((t) => ({
+        type: "Student Tool",
+        title: t.title,
+        subtitle: `${t.category} • ${t.badge}`,
+        href: `/student-hub/${t.slug}`,
+      }));
+
     const statePages = STATES_LIST.filter((st) =>
       `${st} state special current affairs gk`.toLowerCase().includes(q)
     ).map((st) => ({
@@ -74,8 +92,9 @@ export default function GlobalSearchModal() {
       subtitle: "Bilingual (English & हिन्दी)",
       href: `/state-special/${st.toLowerCase().replace(/\s+/g, "-")}`,
     }));
+
     return [...tools, ...statePages, ...batches, ...ca, ...books, ...notifs];
-  }, [query, open]);
+  }, [query, open, liveArticles]);
 
   return (
     <>
@@ -115,7 +134,7 @@ export default function GlobalSearchModal() {
               {!query.trim() ? (
                 <div className="text-center py-6 text-xs text-slate-500">
                   Type keywords like <strong>UPSC</strong>, <strong>UPPSC</strong>,{" "}
-                  <strong>Polity</strong>, <strong>Green Hydrogen</strong>, or <strong>NCERT</strong>
+                  <strong>Polity</strong>, <strong>History</strong>, or <strong>NCERT</strong>
                 </div>
               ) : results.length === 0 ? (
                 <div className="text-center py-6 text-xs text-slate-500">

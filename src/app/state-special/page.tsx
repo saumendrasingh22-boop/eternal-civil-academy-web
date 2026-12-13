@@ -4,7 +4,7 @@ import LiveAdminSectionFeed from "@/components/LiveAdminSectionFeed";
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { STATES_LIST, STRUCTURED_CURRENT_AFFAIRS } from "@/lib/siteData";
+import { STATES_LIST } from "@/lib/siteData";
 import { BilingualCurrentAffairItem, getLocalizedCa } from "@/lib/bilingualCaMap";
 import RichText from "@/components/RichText";
 import { loadNoCodeCms } from "@/lib/noCodeCmsStore";
@@ -16,9 +16,8 @@ export default function StateSpecialPage() {
   const [selectedState, setSelectedState] = useState("Uttar Pradesh");
   const [lang, setLang] = useState<"en" | "hi">("en");
   const [sectionTab, setSectionTab] = useState<"state_ca" | "state_gs">("state_ca");
-  const [allArticles, setAllArticles] = useState<BilingualCurrentAffairItem[]>(
-    STRUCTURED_CURRENT_AFFAIRS
-  );
+  const [allArticles, setAllArticles] = useState<BilingualCurrentAffairItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const syncStates = () => {
@@ -31,14 +30,20 @@ export default function StateSpecialPage() {
   }, []);
 
   useEffect(() => {
-    fetch(`/api/current-affairs?state=${encodeURIComponent(selectedState)}`)
+    setLoading(true);
+    fetch(`/api/current-affairs?state=${encodeURIComponent(selectedState)}&_t=${Date.now()}`, {
+      cache: "no-store",
+    })
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.articles)) {
           setAllArticles(d.articles);
+        } else {
+          setAllArticles([]);
         }
       })
-      .catch(() => {});
+      .catch(() => setAllArticles([]))
+      .finally(() => setLoading(false));
   }, [selectedState]);
 
   const stateNews = allArticles.filter((item) => item.stateName === selectedState);
@@ -115,7 +120,11 @@ export default function StateSpecialPage() {
 
       {sectionTab === "state_ca" ? (
         <div className="space-y-4">
-          {stateNews.length > 0 ? (
+          {loading ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs font-bold text-slate-500">
+              {lang === "hi" ? `${selectedState} करंट अफेयर्स लोड हो रहे हैं...` : `Loading ${selectedState} Current Affairs...`}
+            </div>
+          ) : stateNews.length > 0 ? (
             stateNews.map((news) => {
               const loc = getLocalizedCa(news, lang);
               return (
@@ -127,7 +136,8 @@ export default function StateSpecialPage() {
                     <span className="bg-red-50 text-[#E60000] text-xs font-extrabold px-2.5 py-0.5 rounded">
                       {selectedState} • {news.date}
                     </span>
-                    <DualPdfButton article={news}
+                    <DualPdfButton
+                      article={news}
                       title={loc.title.replace(/\*\*/g, "")}
                       englishUrl={news.englishPdfUrl}
                       hindiUrl={news.hindiPdfUrl}
@@ -143,7 +153,12 @@ export default function StateSpecialPage() {
                     <div className="text-[11px] font-extrabold text-[#0B1B3D] uppercase">
                       {lang === "hi" ? "खबरों में क्यों है (Why in News)" : "Why in News"}
                     </div>
-                    <p className="text-xs sm:text-sm text-slate-700 mt-1"><RichText text={(loc.whyInNews || "").replace(/\*\*/g, "")} boldClassName="font-bold text-[#0B1B3D]" /></p>
+                    <p className="text-xs sm:text-sm text-slate-700 mt-1">
+                      <RichText
+                        text={(loc.whyInNews || "").replace(/\*\*/g, "")}
+                        boldClassName="font-bold text-[#0B1B3D]"
+                      />
+                    </p>
                   </div>
                   <div className="mt-3 flex items-center justify-between">
                     <span className="text-xs font-bold text-amber-700 flex items-center gap-1">
@@ -161,45 +176,39 @@ export default function StateSpecialPage() {
               );
             })
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <span className="text-xs font-extrabold text-[#E60000]">
-                  {selectedState} • {lang === "hi" ? "हिन्दी माध्यम" : "English Medium"}
-                </span>
-                <h2 className="text-base font-extrabold text-[#0B1B3D] mt-1">
-                  {selectedState} Daily & Monthly State Current Affairs Compilation
-                </h2>
-              </div>
-              <DualPdfButton title={`${selectedState} State Current Affairs`} compact />
+            <div className="bg-slate-50 rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+              <p className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
+                {lang === "hi"
+                  ? `${selectedState} के नए करंट अफेयर्स जल्द अपडेट होंगे`
+                  : `${selectedState} Current Affairs Coming Soon`}
+              </p>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                {lang === "hi"
+                  ? "इस राज्य के सभी आधिकारिक करंट अफेयर्स और PDFs अपलोड होते ही यहाँ दिखेंगे।"
+                  : "Published state-specific current affairs articles and PDFs will appear here automatically."}
+              </p>
             </div>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[
-            `${selectedState} History, Art & Culture`,
-            `${selectedState} Geography, Rivers & Minerals`,
-            `${selectedState} Polity, Governance & Districts`,
-            `${selectedState} Budget, Economy & Census`,
-          ].map((topic, idx) => (
-            <div
-              key={idx}
-              className="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between gap-3 shadow-sm"
-            >
-              <div>
-                <span className="text-[11px] font-bold text-slate-500">
-                  State GS • {lang === "hi" ? "हिन्दी" : "English"}
-                </span>
-                <h3 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">{topic}</h3>
-              </div>
-              <DualPdfButton title={topic} compact />
-            </div>
-          ))}
-        </div>
+        <LiveAdminSectionFeed
+          sectionMatch={`${selectedState} GS`}
+          hideHeader
+          emptyTitle={
+            lang === "hi"
+              ? `${selectedState} State GS नोट्स जल्द अपलोड होंगे`
+              : `${selectedState} State GS Notes Coming Soon`
+          }
+          emptyDescription={
+            lang === "hi"
+              ? "एडमिन पैनल से अपलोड किए गए State GS PDFs यहाँ दिखेंगे।"
+              : "Uploaded State GS study material PDFs will appear here automatically."
+          }
+        />
       )}
-          <LiveAdminSectionFeed sectionMatch="State Special" />
-    
+
+      <LiveAdminSectionFeed sectionMatch="State Special" />
       <SmartQuizzesFeed targetSection="state_special" />
-</div>
+    </div>
   );
 }

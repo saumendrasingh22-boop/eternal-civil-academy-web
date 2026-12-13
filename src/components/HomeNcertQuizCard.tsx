@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
+  Clock,
   Download,
+  Lock,
   Maximize2,
   Minimize2,
+  Play,
   RotateCcw,
   Trophy,
   XCircle,
@@ -42,6 +45,7 @@ interface SavedAttempt {
 }
 
 const STORAGE_PREFIX = "eca_daily_25mcq_attempt_v1_";
+const DEFAULT_DURATION_SEC = 20 * 60;
 
 function fmtDate(iso: string): string {
   try {
@@ -55,6 +59,13 @@ function fmtDate(iso: string): string {
   } catch {
     return iso;
   }
+}
+
+function fmtTimer(sec: number): string {
+  const s = Math.max(0, sec);
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
 }
 
 function renderInlineBold(text: string) {
@@ -92,6 +103,8 @@ export default function HomeNcertQuizCard() {
 
   const [lang, setLang] = useState<"en" | "hi">("hi");
   const [isExpanded, setIsExpanded] = useState(false);
+  const [started, setStarted] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(DEFAULT_DURATION_SEC);
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, "A" | "B" | "C" | "D">>({});
   const [submitted, setSubmitted] = useState(false);
@@ -151,10 +164,12 @@ export default function HomeNcertQuizCard() {
   useEffect(() => {
     if (!selectedMeta?.jsonUrl) {
       setQuestions([]);
+      setStarted(false);
       return;
     }
     let active = true;
     setLoadingQ(true);
+    setStarted(false);
     setIdx(0);
     setFilter("all");
     fetch("/api/daily-test-data?url=" + encodeURIComponent(selectedMeta.jsonUrl) + "&_t=" + Date.now(), {
@@ -165,6 +180,7 @@ export default function HomeNcertQuizCard() {
         if (!active) return;
         const qs: DailyQuestion[] = Array.isArray(d?.questions) ? d.questions : [];
         setQuestions(qs);
+        setSecondsLeft(qs.length > 0 ? qs.length * 60 : DEFAULT_DURATION_SEC);
         try {
           const raw = localStorage.getItem(STORAGE_PREFIX + selectedMeta.date);
           if (raw) {
@@ -205,9 +221,10 @@ export default function HomeNcertQuizCard() {
     return { correct, wrong, skipped, penalty, netScore, accuracy };
   }, [questions, answers]);
 
-  const handleSubmit = () => {
+  const handleSubmit = useCallback(() => {
     if (!selectedMeta || questions.length === 0) return;
     setSubmitted(true);
+    setStarted(false);
     setFilter("all");
     const payload: SavedAttempt = {
       answers,
@@ -222,6 +239,26 @@ export default function HomeNcertQuizCard() {
     try {
       localStorage.setItem(STORAGE_PREFIX + selectedMeta.date, JSON.stringify(payload));
     } catch {}
+  }, [selectedMeta, questions.length, answers, stats.netScore]);
+
+  // Countdown timer: runs ONLY after Start Test is clicked
+  useEffect(() => {
+    if (!started || submitted || questions.length === 0) return;
+    if (secondsLeft <= 0) {
+      handleSubmit();
+      return;
+    }
+    const t = setInterval(() => {
+      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [started, submitted, questions.length, secondsLeft, handleSubmit]);
+
+  const handleStartTest = () => {
+    if (questions.length === 0) return;
+    setIdx(0);
+    setSecondsLeft(questions.length * 60);
+    setStarted(true);
   };
 
   const handleReattempt = () => {
@@ -230,6 +267,8 @@ export default function HomeNcertQuizCard() {
     setSubmitted(false);
     setIdx(0);
     setFilter("all");
+    setSecondsLeft(questions.length > 0 ? questions.length * 60 : DEFAULT_DURATION_SEC);
+    setStarted(true);
     try {
       localStorage.removeItem(STORAGE_PREFIX + selectedMeta.date);
     } catch {}
@@ -243,6 +282,8 @@ export default function HomeNcertQuizCard() {
       ),
     [questions, answers, filter]
   );
+
+  const totalMins = Math.max(1, questions.length || 20);
 
   return (
     <div
@@ -272,15 +313,27 @@ export default function HomeNcertQuizCard() {
                 Daily NCERT Quiz
               </h2>
               <p className={isExpanded ? "text-[11px] sm:text-xs text-slate-300" : "text-[10px] text-slate-300"}>
-                20 MCQs &bull; +1 / -1/3 Negative Marking
+                {questions.length || 20} MCQs &bull; +1 / -1/3 Negative Marking
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {started && !submitted && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold tabular-nums ${
+                    secondsLeft <= 60
+                      ? "bg-[#E60000] text-white animate-pulse"
+                      : "bg-amber-400 text-[#0B1B3D]"
+                  }`}
+                >
+                  <Clock className="w-3 h-3" />
+                  {fmtTimer(secondsLeft)}
+                </span>
+              )}
               <div className="flex items-center gap-1 bg-white/10 p-0.5 rounded-lg">
                 <button
                   type="button"
                   onClick={() => setLang("en")}
-                  className={`px-2.5 py-1 rounded text-[11px] font-extrabold transition ${
+                  className={`px-2 py-1 rounded text-[11px] font-extrabold transition ${
                     lang === "en" ? "bg-[#E60000] text-white" : "text-slate-200 hover:text-white"
                   }`}
                 >
@@ -289,7 +342,7 @@ export default function HomeNcertQuizCard() {
                 <button
                   type="button"
                   onClick={() => setLang("hi")}
-                  className={`px-2.5 py-1 rounded text-[11px] font-extrabold transition ${
+                  className={`px-2 py-1 rounded text-[11px] font-extrabold transition ${
                     lang === "hi" ? "bg-[#E60000] text-white" : "text-slate-200 hover:text-white"
                   }`}
                 >
@@ -357,6 +410,44 @@ export default function HomeNcertQuizCard() {
                 <p className="text-[11px] sm:text-xs text-slate-500">
                   Today&apos;s quiz &amp; branded English/Hindi PDFs will appear here automatically.
                 </p>
+              </div>
+            ) : !submitted && !started ? (
+              <div className={isExpanded ? "py-10 text-center space-y-5 max-w-md mx-auto" : "p-5 text-center space-y-4"}>
+                <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-100 text-[#0B1B3D] flex items-center justify-center mx-auto">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
+                    {lang === "hi" ? "डेली NCERT प्रैक्टिस टेस्ट" : "Daily NCERT Practice Quiz"}
+                  </h3>
+                  <p className="text-[11px] sm:text-xs text-slate-500">
+                    {lang === "hi"
+                      ? "प्रश्न देखने के लिए पहले टेस्ट शुरू करें। टेस्ट शुरू होते ही टाइमर चालू हो जाएगा।"
+                      : "Start the test to unlock questions. The countdown timer begins automatically."}
+                  </p>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-2">
+                    <p className="text-[10px] font-bold text-slate-500">{lang === "hi" ? "प्रश्न" : "Questions"}</p>
+                    <p className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">{questions.length} MCQs</p>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-2">
+                    <p className="text-[10px] font-bold text-slate-500">{lang === "hi" ? "समय" : "Timer"}</p>
+                    <p className="text-xs sm:text-sm font-extrabold text-[#E60000]">{totalMins} Min</p>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-2">
+                    <p className="text-[10px] font-bold text-slate-500">{lang === "hi" ? "मार्किंग" : "Marking"}</p>
+                    <p className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">+1 / -1/3</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleStartTest}
+                  className="w-full inline-flex items-center justify-center gap-2 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs sm:text-sm font-extrabold px-5 py-3 rounded-xl shadow-sm transition"
+                >
+                  <Play className="w-4 h-4 fill-white" />
+                  <span>{lang === "hi" ? "टेस्ट शुरू करें (Start Test)" : "Start Test"}</span>
+                </button>
               </div>
             ) : !submitted ? (
               <div className={isExpanded ? "space-y-5" : "p-4 space-y-3"}>
@@ -520,7 +611,7 @@ export default function HomeNcertQuizCard() {
         }
       >
         <div className={isExpanded ? "max-w-4xl mx-auto w-full flex flex-wrap items-center justify-between gap-3" : "flex flex-wrap items-center justify-between gap-2"}>
-          {!submitted && questions.length > 0 ? (
+          {!submitted && started && questions.length > 0 ? (
             <>
               <div className="flex items-center gap-2">
                 <button
@@ -560,7 +651,7 @@ export default function HomeNcertQuizCard() {
                 Submit Quiz
               </button>
             </>
-          ) : (
+          ) : submitted ? (
             <div className="flex flex-wrap items-center gap-2.5 w-full">
               {selectedMeta?.englishPdfUrl && (
                 <a
@@ -582,9 +673,14 @@ export default function HomeNcertQuizCard() {
                   <Download className="w-4 h-4" /> Hindi PDF
                 </a>
               )}
-              {!selectedMeta && (
-                <span className="text-xs font-semibold text-slate-500">Auto-updates daily at 7:00 AM IST</span>
-              )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-between w-full text-[11px] font-bold text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-[#0B1B3D]" />
+                {lang === "hi" ? `${totalMins} मिनट टाइमर` : `${totalMins} Min Timed Test`}
+              </span>
+              <span>{selectedMeta ? fmtDate(selectedMeta.date) : "Daily 7:00 AM IST"}</span>
             </div>
           )}
         </div>

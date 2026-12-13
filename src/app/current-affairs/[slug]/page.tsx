@@ -1,34 +1,94 @@
 import React from "react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { STRUCTURED_CURRENT_AFFAIRS } from "@/lib/siteData";
-import { DEFAULT_BATCHES } from "@/lib/batchesStore";
 import BookmarkButton from "@/components/BookmarkButton";
 import CurrentAffairReader from "@/components/CurrentAffairReader";
 import { ArrowLeft, GraduationCap } from "lucide-react";
 
 import { createClient } from "@supabase/supabase-js";
 import { BilingualCurrentAffairItem } from "@/lib/bilingualCaMap";
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
-async function fetchArticleBySlug(slug: string): Promise<BilingualCurrentAffairItem> {
-  if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    try {
-      const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { global: { fetch: (u, o) => fetch(u, { ...o, cache: "no-store" }) } });
-      const { data: rows } = await sb.from("current_affairs").select("*").eq("slug", slug).order("created_at", { ascending: false }).limit(1);
-      const data = rows && rows[0];
-      if (data) {
-        return { id: data.id, slug: data.slug, sectionType: data.section_type, stateName: data.state_name || undefined, examRelevance: data.exam_relevance || "GS-2", title: data.title, titleHi: data.title_hi || undefined, whyInNews: data.why_in_news, whyInNewsHi: data.why_in_news_hi || undefined, keyHighlights: Array.isArray(data.key_highlights) ? data.key_highlights : [], keyHighlightsHi: Array.isArray(data.key_highlights_hi) ? data.key_highlights_hi : undefined, prelimsFacts: Array.isArray(data.prelims_facts) ? data.prelims_facts : [], prelimsFactsHi: Array.isArray(data.prelims_facts_hi) ? data.prelims_facts_hi : undefined, mainsPerspective: data.mains_perspective || "", mainsPerspectiveHi: data.mains_perspective_hi || undefined, date: data.published_date || new Date().toISOString().slice(0, 10), englishPdfUrl: data.english_pdf_url || "#download-english-ca", hindiPdfUrl: data.hindi_pdf_url || "#download-hindi-ca", uploadedBy: data.uploaded_by || "auto_sync", isLocked: Boolean(data.is_locked) };
-      }
-    } catch {}
-  }
-  return STRUCTURED_CURRENT_AFFAIRS.find((a) => a.slug === slug) || STRUCTURED_CURRENT_AFFAIRS[0];
+
+function mapRow(data: any): BilingualCurrentAffairItem {
+  return {
+    id: data.id,
+    slug: data.slug,
+    sectionType: data.section_type,
+    stateName: data.state_name || undefined,
+    examRelevance: data.exam_relevance || "GS-2",
+    title: data.title,
+    titleHi: data.title_hi || undefined,
+    whyInNews: data.why_in_news,
+    whyInNewsHi: data.why_in_news_hi || undefined,
+    keyHighlights: Array.isArray(data.key_highlights) ? data.key_highlights : [],
+    keyHighlightsHi: Array.isArray(data.key_highlights_hi) ? data.key_highlights_hi : undefined,
+    prelimsFacts: Array.isArray(data.prelims_facts) ? data.prelims_facts : [],
+    prelimsFactsHi: Array.isArray(data.prelims_facts_hi) ? data.prelims_facts_hi : undefined,
+    mainsPerspective: data.mains_perspective || "",
+    mainsPerspectiveHi: data.mains_perspective_hi || undefined,
+    date: data.published_date || new Date().toISOString().slice(0, 10),
+    englishPdfUrl: data.english_pdf_url || "#download-english-ca",
+    hindiPdfUrl: data.hindi_pdf_url || "#download-hindi-ca",
+    uploadedBy: data.uploaded_by || "auto_sync",
+    isLocked: Boolean(data.is_locked),
+  };
 }
+
+async function fetchArticleAndRelated(slug: string): Promise<{
+  article: BilingualCurrentAffairItem | null;
+  relatedArticles: BilingualCurrentAffairItem[];
+  relatedBatch: { title?: string; slug?: string; startDate?: string; medium?: string } | null;
+}> {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return { article: null, relatedArticles: [], relatedBatch: null };
+  }
+  try {
+    const sb = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      { global: { fetch: (u, o) => fetch(u, { ...o, cache: "no-store" }) } }
+    );
+    const [{ data: rows }, { data: recentRows }, { data: batchRow }] = await Promise.all([
+      sb
+        .from("current_affairs")
+        .select("*")
+        .eq("slug", slug)
+        .order("created_at", { ascending: false })
+        .limit(1),
+      sb
+        .from("current_affairs")
+        .select("*")
+        .neq("slug", slug)
+        .order("created_at", { ascending: false })
+        .limit(4),
+      sb
+        .from("site_cms_state")
+        .select("state_value")
+        .eq("state_key", "batches")
+        .maybeSingle(),
+    ]);
+
+    const article = rows && rows[0] ? mapRow(rows[0]) : null;
+    const relatedArticles = Array.isArray(recentRows) ? recentRows.slice(0, 3).map(mapRow) : [];
+    const liveBatches = Array.isArray(batchRow?.state_value) ? batchRow.state_value : [];
+    const relatedBatch = liveBatches.length > 0 ? liveBatches[0] : null;
+    return { article, relatedArticles, relatedBatch };
+  } catch {
+    return { article: null, relatedArticles: [], relatedBatch: null };
+  }
+}
+
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://eternalcivilacademy.com").replace(/\/$/, "");
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
-  const article = await fetchArticleBySlug(params.slug);
+  const { article } = await fetchArticleAndRelated(params.slug);
+  if (!article) {
+    return { title: "Current Affairs — ETERNAL CIVIL ACADEMY" };
+  }
   const desc = article.whyInNews.slice(0, 158);
   const url = `${siteUrl}/current-affairs/${article.slug}`;
 
@@ -48,12 +108,10 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 }
 
 export default async function CurrentAffairDetailPage({ params }: { params: { slug: string } }) {
-  const article = await fetchArticleBySlug(params.slug);
-  const relatedArticles = STRUCTURED_CURRENT_AFFAIRS.filter((a) => a.slug !== article.slug).slice(
-    0,
-    3
-  );
-  const relatedBatch = DEFAULT_BATCHES[0];
+  const { article, relatedArticles, relatedBatch } = await fetchArticleAndRelated(params.slug);
+  if (!article) {
+    notFound();
+  }
 
   const newsSchema = {
     "@context": "https://schema.org",
@@ -99,36 +157,46 @@ export default async function CurrentAffairDetailPage({ params }: { params: { sl
 
       {/* Automatic Internal Linking: Related Articles + Recommended Batch */}
       <div className="mt-8 grid grid-cols-1 md:grid-cols-12 gap-5">
-        <div className="md:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm print:hidden">
-          <h3 className="text-sm font-extrabold text-[#0B1B3D] uppercase tracking-wider mb-3">
-            Related Current Affairs
-          </h3>
-          <div className="divide-y divide-slate-100">
-            {relatedArticles.map((rel) => (
-              <Link
-                key={rel.id}
-                href={`/current-affairs/${rel.slug}`}
-                className="py-2.5 block hover:text-[#E60000] transition"
-              >
-                <span className="text-[10px] font-extrabold bg-red-50 text-[#E60000] px-2 py-0.5 rounded mr-2">
-                  {rel.examRelevance}
-                </span>
-                <span className="text-xs sm:text-sm font-bold text-[#0B1B3D] hover:text-[#E60000]">
-                  {rel.title}
-                </span>
-              </Link>
-            ))}
+        {relatedArticles.length > 0 && (
+          <div className="md:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm print:hidden">
+            <h3 className="text-sm font-extrabold text-[#0B1B3D] uppercase tracking-wider mb-3">
+              Related Current Affairs
+            </h3>
+            <div className="divide-y divide-slate-100">
+              {relatedArticles.map((rel) => (
+                <Link
+                  key={rel.id}
+                  href={`/current-affairs/${rel.slug}`}
+                  className="py-2.5 block hover:text-[#E60000] transition"
+                >
+                  <span className="text-[10px] font-extrabold bg-red-50 text-[#E60000] px-2 py-0.5 rounded mr-2">
+                    {rel.examRelevance}
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-[#0B1B3D] hover:text-[#E60000]">
+                    {rel.title}
+                  </span>
+                </Link>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        <div className="md:col-span-4 bg-gradient-to-br from-[#0B1B3D] to-[#162F66] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between">
+        <div
+          className={`${
+            relatedArticles.length > 0 ? "md:col-span-4" : "md:col-span-12"
+          } bg-gradient-to-br from-[#0B1B3D] to-[#162F66] text-white rounded-2xl p-5 shadow-sm flex flex-col justify-between`}
+        >
           <div>
             <div className="flex items-center gap-1.5 text-xs font-extrabold text-yellow-300">
               <GraduationCap className="w-4 h-4" /> Featured Batch
             </div>
-            <h3 className="text-sm font-extrabold mt-2 leading-snug">{relatedBatch?.title || "Explore Our Coaching Batches"}</h3>
+            <h3 className="text-sm font-extrabold mt-2 leading-snug">
+              {relatedBatch?.title || "Explore Our Coaching Batches"}
+            </h3>
             <p className="text-[11px] text-slate-300 mt-1">
-              {relatedBatch ? `Starts ${relatedBatch.startDate} • ${relatedBatch.medium}` : "UPSC & State PCS Bilingual Batches"}
+              {relatedBatch?.startDate
+                ? `Starts ${relatedBatch.startDate}${relatedBatch.medium ? ` • ${relatedBatch.medium}` : ""}`
+                : "UPSC & State PCS Bilingual Batches"}
             </p>
           </div>
           <Link

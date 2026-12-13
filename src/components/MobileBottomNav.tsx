@@ -11,8 +11,8 @@ export default function MobileBottomNav() {
   const items = [
     { href: "/", label: "Home", icon: Home },
     { href: "/current-affairs", label: "Daily CA", icon: Newspaper },
-    { href: "/material", label: "Material", icon: BookOpen },
     { href: "/test-series", label: "Test Series", icon: FileCheck2 },
+    { href: "/material", label: "Material", icon: BookOpen },
     { href: "/batches", label: "Batch", icon: GraduationCap },
   ];
 

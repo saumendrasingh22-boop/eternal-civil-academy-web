@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { SAMPLE_TELEGRAM_MISTAKES } from "@/lib/siteData";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -50,9 +49,9 @@ export async function GET(req: NextRequest) {
   }
 
   return NextResponse.json({
-    attempt: attempt || "TG-ATTEMPT-142",
-    user: user || "aspirant",
-    mistakes: SAMPLE_TELEGRAM_MISTAKES,
+    attempt: attempt || "",
+    user: user || "",
+    mistakes: [],
   });
 }
 

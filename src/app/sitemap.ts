@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
-import { STRUCTURED_CURRENT_AFFAIRS, STATES_LIST } from "@/lib/siteData";
-import { DEFAULT_BATCHES } from "@/lib/batchesStore";
+import { STATES_LIST } from "@/lib/siteData";
 import { STUDENT_HUB_TOOLS } from "@/lib/studentHubCatalog";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -35,8 +34,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: ["", "/current-affairs", "/test-series", "/state-special", "/material", "/syllabus"].includes(route) ? 1.0 : 0.7,
   }));
 
-  const caSlugs = new Set<string>(STRUCTURED_CURRENT_AFFAIRS.map((a) => a.slug));
-  const batchSlugs = new Set<string>(DEFAULT_BATCHES.map((b) => b.slug));
+  const caSlugs = new Set<string>();
+  const batchSlugs = new Set<string>();
   const customPageSlugs = new Set<string>(["about-us"]);
 
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
@@ -45,11 +44,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         process.env.NEXT_PUBLIC_SUPABASE_URL,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
       );
-      const [{ data: caRows }, { data: batchRows }, { data: cmsRow }] = await Promise.all([
-        supabase.from("current_affairs").select("slug").order("created_at", { ascending: false }).limit(200),
-        supabase.from("batches").select("slug").order("created_at", { ascending: false }).limit(50),
-        supabase.from("site_cms_state").select("state_value").eq("state_key", "nocode_cms").single(),
-      ]);
+      const [{ data: caRows }, { data: batchRows }, { data: cmsRow }, { data: batchCmsRow }] =
+        await Promise.all([
+          supabase.from("current_affairs").select("slug").order("created_at", { ascending: false }).limit(200),
+          supabase.from("batches").select("slug").order("created_at", { ascending: false }).limit(50),
+          supabase.from("site_cms_state").select("state_value").eq("state_key", "nocode_cms").single(),
+          supabase.from("site_cms_state").select("state_value").eq("state_key", "batches").single(),
+        ]);
       if (Array.isArray(cmsRow?.state_value?.customPages)) {
         cmsRow.state_value.customPages.forEach((p: { slug?: string; active?: boolean }) => {
           if (p.slug && p.active !== false) customPageSlugs.add(p.slug);
@@ -61,6 +62,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       batchRows?.forEach((r: { slug?: string }) => {
         if (r.slug) batchSlugs.add(r.slug);
       });
+      if (Array.isArray(batchCmsRow?.state_value)) {
+        batchCmsRow.state_value.forEach((b: { slug?: string }) => {
+          if (b?.slug) batchSlugs.add(b.slug);
+        });
+      }
     } catch {}
   }
 

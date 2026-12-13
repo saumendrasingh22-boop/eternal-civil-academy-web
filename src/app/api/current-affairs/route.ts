@@ -3,7 +3,6 @@ export const revalidate = 0;
 export const fetchCache = "force-no-store";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { STRUCTURED_CURRENT_AFFAIRS } from "@/lib/siteData";
 import { BilingualCurrentAffairItem } from "@/lib/bilingualCaMap";
 
 export async function GET(req: NextRequest) {
@@ -15,7 +14,11 @@ export async function GET(req: NextRequest) {
 
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     try {
-      const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { global: { fetch: (u, o) => fetch(u, { ...o, cache: "no-store" }) } });
+      const supabase = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+        { global: { fetch: (u, o) => fetch(u, { ...o, cache: "no-store" }) } }
+      );
       let query = supabase
         .from("current_affairs")
         .select("*")
@@ -28,8 +31,20 @@ export async function GET(req: NextRequest) {
       const { data } = await query;
       if (data && data.length > 0) {
         const hasHi = (v: unknown) => /[\u0900-\u097F]/.test(String(v || ""));
-      const isCleanBilingual = (r: any) => !hasHi(r.title) && !hasHi(r.why_in_news) && hasHi(r.title_hi) && hasHi(r.why_in_news_hi) && hasHi(r.mains_perspective_hi) && Array.isArray(r.key_highlights_hi) && r.key_highlights_hi.length > 0 && hasHi(r.key_highlights_hi[0]) && Array.isArray(r.prelims_facts_hi) && r.prelims_facts_hi.length > 0 && hasHi(r.prelims_facts_hi[0]);
-      liveArticles = data.filter(isCleanBilingual).map((row: any) => ({
+        const isCleanBilingual = (r: any) =>
+          !hasHi(r.title) &&
+          !hasHi(r.why_in_news) &&
+          hasHi(r.title_hi) &&
+          hasHi(r.why_in_news_hi) &&
+          hasHi(r.mains_perspective_hi) &&
+          Array.isArray(r.key_highlights_hi) &&
+          r.key_highlights_hi.length > 0 &&
+          hasHi(r.key_highlights_hi[0]) &&
+          Array.isArray(r.prelims_facts_hi) &&
+          r.prelims_facts_hi.length > 0 &&
+          hasHi(r.prelims_facts_hi[0]);
+
+        liveArticles = data.filter(isCleanBilingual).map((row: any) => ({
           id: row.id,
           slug: row.slug,
           sectionType: row.section_type,
@@ -55,16 +70,19 @@ export async function GET(req: NextRequest) {
     } catch {}
   }
 
-  const seenSlugs = new Set(liveArticles.map((a) => a.slug));
-  const fallbackFiltered = STRUCTURED_CURRENT_AFFAIRS.filter((a) => {
-    if (seenSlugs.has(a.slug)) return false;
-    if (state && a.stateName !== state) return false;
-    if (section && a.sectionType !== section) return false;
-    return true;
-  });
-
-  const _STOP_WORDS = new Set(["the","and","for","with","from","into","that","this","india","indias","scheme","yojana","news","update","state","pradesh","madhya","uttar","bihar","rajasthan","haryana","jharkhand","uttarakhand","first","new","govt","government","union","national","central","2024","2025","2026","2027"]);
-  const _kwSet = (t: string) => new Set(String(t || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !_STOP_WORDS.has(w)));
+  const _STOP_WORDS = new Set([
+    "the", "and", "for", "with", "from", "into", "that", "this", "india", "indias",
+    "scheme", "yojana", "news", "update", "state", "pradesh", "madhya", "uttar",
+    "bihar", "rajasthan", "haryana", "jharkhand", "uttarakhand", "first", "new",
+    "govt", "government", "union", "national", "central", "2024", "2025", "2026", "2027",
+  ]);
+  const _kwSet = (t: string) =>
+    new Set(
+      String(t || "")
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 3 && !_STOP_WORDS.has(w))
+    );
   const dedupeByTopic = (list: typeof liveArticles) => {
     const out: typeof liveArticles = [];
     const seenKws: Set<string>[] = [];
@@ -74,19 +92,27 @@ export async function GET(req: NextRequest) {
       if (k.size >= 2) {
         for (const ex of seenKws) {
           let inter = 0;
-          k.forEach((w) => { if (ex.has(w)) inter++; });
+          k.forEach((w) => {
+            if (ex.has(w)) inter++;
+          });
           const denom = Math.min(k.size, ex.size);
-          if (denom >= 2 && (inter / denom >= 0.6 || inter >= 3)) { isDup = true; break; }
+          if (denom >= 2 && (inter / denom >= 0.6 || inter >= 3)) {
+            isDup = true;
+            break;
+          }
         }
       }
-      if (!isDup) { out.push(art); if (k.size >= 2) seenKws.push(k); }
+      if (!isDup) {
+        out.push(art);
+        if (k.size >= 2) seenKws.push(k);
+      }
     }
     return out;
   };
   const dedupedLive = dedupeByTopic(liveArticles);
 
   return NextResponse.json({
-    source: dedupedLive.length > 0 ? "supabase_live_plus_curated" : "curated_default",
-    articles: dedupedLive.length > 0 ? dedupedLive : fallbackFiltered,
+    source: "supabase_live",
+    articles: dedupedLive,
   });
 }

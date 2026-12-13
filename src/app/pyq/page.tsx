@@ -4,7 +4,6 @@ import LiveAdminSectionFeed from "@/components/LiveAdminSectionFeed";
 import React, { useState, useEffect } from "react";
 import { COMMISSIONS_LIST } from "@/lib/siteData";
 import { loadNoCodeCms } from "@/lib/noCodeCmsStore";
-import DualPdfButton from "@/components/DualPdfButton";
 import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
 import { Languages } from "lucide-react";
 
@@ -22,29 +21,6 @@ export default function PyqPage() {
     window.addEventListener("eca-nocode-cms-updated", sync);
     return () => window.removeEventListener("eca-nocode-cms-updated", sync);
   }, []);
-
-  const papers = [
-    {
-      year: "2025",
-      titleEn: `${selectedComm} Prelims General Studies Paper-I (Solved)`,
-      titleHi: `${selectedComm} प्रारंभिक परीक्षा सामान्य अध्ययन पेपर-I (हल सहित)`,
-    },
-    {
-      year: "2024",
-      titleEn: `${selectedComm} Prelims General Studies Paper-I (Solved)`,
-      titleHi: `${selectedComm} प्रारंभिक परीक्षा सामान्य अध्ययन पेपर-I (हल सहित)`,
-    },
-    {
-      year: "2023",
-      titleEn: `${selectedComm} Prelims General Studies Paper-I (Solved)`,
-      titleHi: `${selectedComm} प्रारंभिक परीक्षा सामान्य अध्ययन पेपर-I (हल सहित)`,
-    },
-    {
-      year: "2011–2025",
-      titleEn: `${selectedComm} 15 Years Subject-Wise PYQ Compilation`,
-      titleHi: `${selectedComm} पिछले 15 वर्षों का विषयवार PYQ संकलन`,
-    },
-  ];
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
@@ -87,29 +63,24 @@ export default function PyqPage() {
           </button>
         ))}
       </div>
+
       <SmartQuizzesFeed targetSection="pyq" lang={lang} commissionFilter={selectedComm} />
 
-
-      <div className="space-y-4">
-        {papers.map((p, i) => {
-          const title = lang === "hi" ? p.titleHi : p.titleEn;
-          return (
-            <div
-              key={i}
-              className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm"
-            >
-              <div>
-                <span className="bg-blue-50 text-[#0B1B3D] text-xs font-extrabold px-2.5 py-0.5 rounded">
-                  {selectedComm} • {p.year} • {lang === "hi" ? "हिन्दी" : "English"}
-                </span>
-                <h2 className="text-base font-extrabold text-[#0B1B3D] mt-1">{title}</h2>
-              </div>
-              <DualPdfButton title={title} compact />
-            </div>
-          );
-        })}
+      <div className="mt-6">
+        <LiveAdminSectionFeed
+          sectionMatch="PYQ"
+          emptyTitle={
+            lang === "hi"
+              ? `${selectedComm} PYQ PDFs जल्द अपलोड होंगे`
+              : `${selectedComm} PYQ PDFs Coming Soon`
+          }
+          emptyDescription={
+            lang === "hi"
+              ? "एडमिन पैनल से अपलोड किए गए सभी पिछले वर्षों के प्रश्न-पत्र (PYQ PDFs) यहाँ दिखेंगे।"
+              : "Uploaded Previous Year Question Papers (PYQ PDFs) will appear here automatically."
+          }
+        />
       </div>
-          <LiveAdminSectionFeed sectionMatch="PYQ" />
     </div>
   );
 }

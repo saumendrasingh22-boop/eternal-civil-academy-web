@@ -36,11 +36,11 @@ export default function MonthlyMagazinePage() {
           Bilingual Monthly Compilation
         </span>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B1B3D] mt-3">
-          Monthly Current Affairs Magazine &amp; 300-MCQ Bank
+          Monthly Current Affairs Magazine &amp; 150-MCQ Bank
         </h1>
         <p className="text-sm sm:text-base text-slate-600 mt-2 max-w-3xl">
           Every 1st of the month, our automated editorial pipeline publishes the complete
-          English &amp; Hindi Monthly Current Affairs Magazine along with the 300 Objective
+          English &amp; Hindi Monthly Current Affairs Magazine along with the 150 Objective
           Questions Bank right here for UPSC, UPPCS, BPSC, and State PCS preparation.
         </p>
       </div>
@@ -53,12 +53,12 @@ export default function MonthlyMagazinePage() {
             New Monthly Editions Auto-Publish on the 1st of Every Month
           </p>
           <p className="text-sm text-slate-600 mt-1">
-            The upcoming bilingual Monthly Magazine &amp; 300-MCQ PDFs will appear here automatically once published.
+            The upcoming bilingual Monthly Magazine &amp; 150-MCQ PDFs will appear here automatically once published.
           </p>
         </div>
       )}
-    
+
       <SmartQuizzesFeed targetSection="monthly_magazine" />
-</div>
+    </div>
   );
 }

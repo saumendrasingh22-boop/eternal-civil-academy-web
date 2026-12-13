@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { STRUCTURED_CURRENT_AFFAIRS } from "@/lib/siteData";
 
 function escapeXml(str: string): string {
   return (str || "")
@@ -64,17 +63,6 @@ export async function GET() {
         }
       }
     } catch {}
-  }
-
-  if (items.length === 0) {
-    for (const ca of STRUCTURED_CURRENT_AFFAIRS) {
-      items.push({
-        loc: `${siteUrl}/current-affairs/${ca.slug}`,
-        title: ca.title,
-        pubDate: new Date().toISOString(),
-        keywords: `UPSC Current Affairs, State PCS, ${ca.examRelevance}${ca.stateName ? `, ${ca.stateName}` : ""}`,
-      });
-    }
   }
 
   const urlsXml = items

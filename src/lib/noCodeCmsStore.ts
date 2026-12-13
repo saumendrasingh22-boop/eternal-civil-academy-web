@@ -2,8 +2,6 @@ import { getAdminAuthHeaders, syncCmsKeyToCloud } from "@/lib/adminTokenHelper";
 import {
   STATES_LIST,
   COMMISSIONS_LIST,
-  OFFICIAL_NOTIFICATIONS,
-  CBT_QUESTIONS,
   BilingualCbtQuestion,
 } from "@/lib/siteData";
 
@@ -108,12 +106,21 @@ export interface NoCodeCmsState {
   inquiries: StudentInquiryItem[];
 }
 
-// State Special Current Affairs placed right next to Daily Current Affairs
+// Required primary navigation order:
+// 1. Home -> 2. Daily Current Affairs -> 3. Test Series -> 4. Material -> 5. Batch
+export const PRIORITY_NAV_HREFS = [
+  "/",
+  "/current-affairs",
+  "/test-series",
+  "/material",
+  "/batches",
+] as const;
+
 export const DEFAULT_NAV_ITEMS: NavTabItem[] = [
   { id: "nav-home", href: "/", label: "Home", visible: true },
   { id: "nav-ca", href: "/current-affairs", label: "Daily Current Affairs", visible: true },
-  { id: "nav-material", href: "/material", label: "Material", visible: true },
   { id: "nav-test-series", href: "/test-series", label: "Test Series", visible: true, highlight: true },
+  { id: "nav-material", href: "/material", label: "Material", visible: true },
   { id: "nav-batches", href: "/batches", label: "Batch", visible: true },
   { id: "nav-state", href: "/state-special", label: "State Special Current Affairs", visible: true },
   { id: "nav-syllabus", href: "/syllabus", label: "Syllabus", visible: true },
@@ -124,6 +131,36 @@ export const DEFAULT_NAV_ITEMS: NavTabItem[] = [
   { id: "nav-eval", href: "/answer-evaluation", label: "Answer Evaluation", visible: true },
   { id: "nav-student-hub", href: "/student-hub", label: "Student Hub", visible: true },
 ];
+
+export function normalizeNavItems(items?: NavTabItem[] | null): NavTabItem[] {
+  const source = Array.isArray(items) && items.length > 0 ? items : DEFAULT_NAV_ITEMS;
+  const byHref = new Map<string, NavTabItem>();
+  for (const item of source) {
+    if (item && typeof item.href === "string" && !byHref.has(item.href)) {
+      byHref.set(item.href, item);
+    }
+  }
+
+  const ordered: NavTabItem[] = [];
+  const usedHrefs = new Set<string>();
+
+  for (const href of PRIORITY_NAV_HREFS) {
+    const existing = byHref.get(href) || DEFAULT_NAV_ITEMS.find((d) => d.href === href);
+    if (existing) {
+      ordered.push(existing);
+      usedHrefs.add(href);
+    }
+  }
+
+  for (const item of source) {
+    if (item && typeof item.href === "string" && !usedHrefs.has(item.href)) {
+      ordered.push(item);
+      usedHrefs.add(item.href);
+    }
+  }
+
+  return ordered;
+}
 
 export const DEFAULT_EXAM_COUNTDOWNS: ExamCountdownItem[] = [];
 
@@ -177,10 +214,7 @@ export function loadNoCodeCms(): NoCodeCmsState {
     if (!raw) return DEFAULT_NOCODE_CMS;
     const parsed = JSON.parse(raw) as Partial<NoCodeCmsState>;
     return {
-      navItems:
-        Array.isArray(parsed.navItems) && parsed.navItems.length > 0
-          ? parsed.navItems
-          : DEFAULT_NOCODE_CMS.navItems,
+      navItems: normalizeNavItems(parsed.navItems),
       homeSections: {
         ...DEFAULT_NOCODE_CMS.homeSections,
         ...(parsed.homeSections || {}),
@@ -233,10 +267,14 @@ export function loadNoCodeCms(): NoCodeCmsState {
 
 export function saveNoCodeCms(state: NoCodeCmsState) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  const normalizedState: NoCodeCmsState = {
+    ...state,
+    navItems: normalizeNavItems(state.navItems),
+  };
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedState));
   window.dispatchEvent(new Event("eca-nocode-cms-updated"));
   // Non-blocking cloud sync to Supabase for cross-device updates
-  syncCmsKeyToCloud("nocode_cms", state, 400);
+  syncCmsKeyToCloud("nocode_cms", normalizedState, 400);
 }
 
 export function submitStudentInquiry(
