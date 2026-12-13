@@ -106,7 +106,7 @@ export default function DailyPdfArchiveSection() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-extrabold text-[#0B1B3D] flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-[#E60000]" /> Daily Current Affairs PDF Archive
+              <Calendar className="w-4 h-4 text-[#E60000]" /> Daily CA Pdfs
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Filter by exact date or browse full month English &amp; Hindi daily PDFs.
