@@ -27,6 +27,13 @@ const ALL_12_MONTHS = [
   { num: "12", label: "December" },
 ];
 
+function formatStandardDailyTitle(iso: string): string {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return `Daily Current Affairs — ${iso}`;
+  const found = ALL_12_MONTHS.find((x) => x.num === m[2]);
+  return `Daily Current Affairs — ${Number(m[3])} ${found ? found.label : m[2]} ${m[1]}`;
+}
+
 function formatReadableDate(iso: string): string {
   try {
     const d = new Date(iso + "T00:00:00");
@@ -92,7 +99,7 @@ export default function DailyPdfArchiveSection() {
             const sec = String(c?.section || "").toLowerCase();
             if (!sec.includes("daily") && !sec.includes("current affairs")) continue;
             const d = String(c?.createdAt || "").slice(0, 10) || new Date().toISOString().slice(0, 10);
-            const title = String(c?.title || `Daily Current Affairs PDF - ${d}`);
+            const title = formatStandardDailyTitle(d);
             const k = `${d}::${title}`;
             if (!seen.has(k)) {
               seen.add(k);
@@ -336,16 +343,16 @@ export default function DailyPdfArchiveSection() {
               key={item.id}
               className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"
             >
-              <div>
+              <div className="flex-1 min-w-[200px]">
                 <span className="inline-block bg-red-50 text-[#E60000] text-[11px] font-extrabold px-2.5 py-0.5 rounded">
                   {formatReadableDate(item.date)}
                 </span>
                 <h3 className="text-sm font-extrabold text-[#0B1B3D] mt-1.5">
-                  {item.title}
+                  {formatStandardDailyTitle(item.date)}
                 </h3>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {item.englishPdfUrl && (
                   <a
                     href={`/api/download-pdf?url=${encodeURIComponent(item.englishPdfUrl)}`}

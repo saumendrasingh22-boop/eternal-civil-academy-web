@@ -12,6 +12,17 @@ export interface DailyPdfEntry {
   source?: string;
 }
 
+function formatStandardDailyTitle(iso: string): string {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return `Daily Current Affairs — ${iso}`;
+  const months = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+  ];
+  const monthName = months[Number(m[2]) - 1] || m[2];
+  return `Daily Current Affairs — ${Number(m[3])} ${monthName} ${m[1]}`;
+}
+
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -43,7 +54,7 @@ export async function GET() {
             byDate.set(key, {
               id: String(c?.id || key),
               date: d,
-              title: String(c?.title || `Daily Current Affairs PDF - ${d}`),
+              title: formatStandardDailyTitle(d),
               englishPdfUrl: String(c?.englishPdfUrl || ""),
               hindiPdfUrl: String(c?.hindiPdfUrl || ""),
               source: "admin",
@@ -58,7 +69,7 @@ export async function GET() {
             byDate.set(`bot::${d}`, {
               id: String(b?.id || `bot-${d}`),
               date: d,
-              title: String(b?.title || `Daily Current Affairs PDF - ${d}`),
+              title: formatStandardDailyTitle(d),
               englishPdfUrl: String(b?.englishPdfUrl || ""),
               hindiPdfUrl: String(b?.hindiPdfUrl || ""),
               source: "bot",
