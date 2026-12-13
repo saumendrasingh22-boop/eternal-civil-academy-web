@@ -166,14 +166,15 @@ OLD_NCERT_PATTERNS = [
 ]
 
 SUBJECT_PATTERNS = [
-    ("Art & Culture", [r"\bfine\s*art", r"\bindian\s*art", r"\bart\s*(&|and)\s*culture", r"कला\s*का\s*परिचय", r"ललित\s*कला", r"हस्तकला"]),
-    ("Sociology", [r"\bsociolog", r"indian\s*society", r"understanding\s*society", r"समाजशास्त्र", r"भारतीय\s*समाज"]),
-    ("Environment", [r"\benvironment", r"\becolog", r"\bbiodiversity", r"पर्यावरण", r"पारिस्थितिकी"]),
-    ("History", [r"\bhistor", r"our\s*pasts?", r"themes\s*in.*history", r"contemporary\s*world", r"ancient\s*india", r"medieval\s*india", r"modern\s*india", r"r\.?\s*s\.?\s*sharma", r"satish\s*chandra", r"bipan\s*chandra", r"arjun\s*dev", r"romila\s*thapar", r"इतिहास", r"हमारे\s*अतीत", r"प्राचीन\s*भारत", r"मध्यकालीन\s*भारत", r"आधुनिक\s*भारत"]),
-    ("Geography", [r"\bgeograph", r"earth.*habitat", r"resources.*development", r"contemporary\s*india", r"physical\s*geography", r"physical\s*environment", r"human\s*geography", r"people\s*and\s*economy", r"भूगोल", r"पृथ्वी", r"समकालीन\s*भारत", r"संसाधन\s*एवं\s*विकास"]),
-    ("Polity", [r"\bpolit", r"\bcivics", r"constitution", r"democratic\s*politics", r"social\s*and\s*political", r"राजनीति", r"राजव्यवस्था", r"संविधान", r"लोकतांत्रिक"]),
-    ("Economy", [r"\beconom", r"microeconom", r"macroeconom", r"अर्थशास्त्र", r"अर्थव्यवस्था", r"आर्थिक\s*विकास"]),
-    ("Science", [r"\bscience", r"\bphysics", r"\bchemistry", r"\bbiology", r"विज्ञान", r"भौतिकी", r"रसायन", r"जीव\s*विज्ञान"]),
+    ("Art & Culture", [r"\bfine\s*art", r"\bindian\s*art", r"\bart\s*(&|and)\s*culture", r"\bkala\b", r"कला\s*का\s*परिचय", r"ललित\s*कला", r"हस्तकला"]),
+    ("Sociology", [r"\bsociolog", r"\bsamajshastra\b", r"indian\s*society", r"understanding\s*society", r"समाजशास्त्र", r"भारतीय\s*समाज"]),
+    ("Environment", [r"\benvironment", r"\becolog", r"\bbiodiversity", r"\bparyavaran\b", r"पर्यावरण", r"पारिस्थितिकी"]),
+    ("Mathematics", [r"\bmath(?:ematics|s)?\b", r"\bganit\b", r"गणित"]),
+    ("History", [r"\bhistor", r"\bitihas\b", r"our\s*pasts?", r"themes\s*in.*history", r"contemporary\s*world", r"ancient\s*india", r"medieval\s*india", r"modern\s*india", r"r\.?\s*s\.?\s*sharma", r"satish\s*chandra", r"bipan\s*chandra", r"arjun\s*dev", r"romila\s*thapar", r"इतिहास", r"हमारे\s*अतीत", r"प्राचीन\s*भारत", r"मध्यकालीन\s*भारत", r"आधुनिक\s*भारत"]),
+    ("Geography", [r"\bgeograph", r"\bbhugol\b", r"prayogatmak", r"earth.*habitat", r"resources.*development", r"contemporary\s*india", r"physical\s*geography", r"physical\s*environment", r"human\s*geography", r"people\s*and\s*economy", r"भूगोल", r"पृथ्वी", r"समकालीन\s*भारत", r"संसाधन\s*एवं\s*विकास"]),
+    ("Polity", [r"\bpolit", r"\bcivics", r"\brajniti", r"\bsamvidhan", r"\bswatantra", r"\bnagrik\b", r"constitution", r"democratic\s*politics", r"social\s*and\s*political", r"राजनीति", r"राजव्यवस्था", r"संविधान", r"लोकतांत्रिक"]),
+    ("Economy", [r"\beconom", r"\barthshastra\b", r"\barthashastra\b", r"\barthvyavastha\b", r"microeconom", r"macroeconom", r"अर्थशास्त्र", r"अर्थव्यवस्था", r"आर्थिक\s*विकास"]),
+    ("Science", [r"\bscience", r"\bvigyan\b", r"\bphysics", r"\bchemistry", r"\bbiology", r"विज्ञान", r"भौतिकी", r"रसायन", r"जीव\s*विज्ञान"]),
 ]
 
 
@@ -223,15 +224,32 @@ def extract_pdf_head_text(pdf_path: Path) -> tuple[str, int]:
 
 
 def detect_class(text: str) -> str:
+    # 0. Combined multi-class compilations (e.g. "6th to 12th", "6 to 10", "Class 11 12", "11th & 12th")
+    if re.search(r"\b(?:6|7|8|9|10|11)(?:th)?\s*(?:to|-)\s*(?:10|11|12)(?:th)?\b", text, re.I):
+        return "Combined"
+    if re.search(r"\bclass\s*11\s*(?:&|and|\s)\s*12\b", text, re.I):
+        return "Combined"
+    # 1. Explicit ordinal like "6th", "7th", "8th", "9th", "10th", "11th", "12th"
+    m_ord = re.search(r"\b(1[0-2]|[6-9])(?:th)\b", text, re.I)
+    if m_ord:
+        return f"Class {m_ord.group(1)}"
+    # 2. Explicit "Class 6..12" / "कक्षा 6..12"
     m = re.search(r"(?:class|std|standard|grade|कक्षा)\s*[-:.]?\s*(1[0-2]|[6-9])\b", text, re.I)
     if m:
         return f"Class {m.group(1)}"
     m2 = re.search(r"\b(1[0-2]|[6-9])(?:th)?\s*(?:class|std|ncert|कक्षा)\b", text, re.I)
     if m2:
         return f"Class {m2.group(1)}"
+    # 3. Roman numerals (Class VI .. XII)
     m3 = re.search(r"(?:class|कक्षा)\s*[-:.]?\s*(xii|xi|x|ix|viii|vii|vi)\b", text, re.I)
     if m3:
         return ROMAN_CLASS_MAP.get(m3.group(1).lower(), "General")
+    # 4. Famous Old NCERT authors with fixed classes
+    if re.search(r"r\.?\s*s\.?\s*sharma|ram\s*sharan\s*sharma|satish\s*chandra|ancient\s*india|medieval\s*india", text, re.I):
+        return "Class 11"
+    if re.search(r"bipan\s*chandra|modern\s*india", text, re.I):
+        return "Class 12"
+    # 5. Standalone 6..12 in filename
     m4 = re.search(r"(?:^|[\s_\-])(1[0-2]|[6-9])(?:[\s_\-]|$)", text)
     if m4:
         return f"Class {m4.group(1)}"
@@ -254,10 +272,15 @@ def detect_edition(text: str) -> str:
 
 
 def detect_medium(hint: str, head_text: str) -> str:
-    low = hint.lower()
-    if any(tok in low for tok in ["hindi", "hin", "हिन्दी", "हिंदी", " hi ", "_hi", "-hi"]):
+    low = " " + hint.lower() + " "
+    hinglish_hi = [
+        "hindi", "हिन्दी", "हिंदी", " hi ", "bhugol", "prayogatmak", "karya",
+        "swatantra", "itihas", "vigyan", "rajniti", "samvidhan", "arthshastra",
+        "arthashastra", "samajshastra", "ganit", "bhautiki", "rasayan", "paryavaran"
+    ]
+    if any(tok in low for tok in hinglish_hi):
         return "hi"
-    if any(tok in low for tok in ["english", "eng", " en ", "_en", "-en"]):
+    if any(tok in low for tok in ["english", " eng ", " en "]):
         return "en"
     devanagari_count = len(re.findall(r"[\u0900-\u097F]", hint + " " + head_text))
     if devanagari_count >= 12:
@@ -266,8 +289,9 @@ def detect_medium(hint: str, head_text: str) -> str:
 
 
 def clean_title_from_filename(stem: str, cls: str, subject: str, edition: str) -> str:
-    s = re.sub(r"[_\-]+", " ", stem).strip()
-    s = re.sub(r"\s*\(\d+\)\s*$", "", s)  # strip Windows "(1)", "(2)" copy suffixes
+    s = re.sub(r"\.pdf\b.*$", "", stem, flags=re.I)
+    s = re.sub(r"[_\-]+", " ", s).strip()
+    s = re.sub(r"\s*\(\d+\)\s*", " ", s)
     s = re.sub(r"\bcopy\b", "", s, flags=re.I)
     s = re.sub(r"\s+", " ", s).strip()
     if len(s) < 4 or re.fullmatch(r"[a-z]{4}\d+", s.lower()):

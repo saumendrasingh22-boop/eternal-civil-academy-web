@@ -24,6 +24,7 @@ const DEFAULT_SUBJECTS = [
   "Environment",
   "Art & Culture",
   "Sociology",
+  "Mathematics",
 ];
 
 const DEFAULT_CLASSES = [
@@ -35,6 +36,7 @@ const DEFAULT_CLASSES = [
   "Class 10",
   "Class 11",
   "Class 12",
+  "Combined",
 ];
 
 function resolveDownloadUrl(rawUrl: string): string {
