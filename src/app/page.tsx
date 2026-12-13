@@ -44,17 +44,26 @@ export default function HomePage() {
       {
         src: "/hero/aspirant-circle.webp",
         alt: "UPSC & State PCS Aspirant",
-        caption: "UPSC & State PCS",
+        kicker: "START YOUR PREPARATION",
+        tagline:
+          "Start your UPSC & State PCS preparation with Eternal Civil Academy — structured daily practice, NCERT mastery, and trusted exam guidance under one roof.",
+        caption: "Start Your Preparation",
       },
       {
         src: "/hero/smart-cbt-circle.webp",
-        alt: "Smart CBT Test Series & NCERT Books",
-        caption: "Smart CBT + NCERT",
+        alt: "Eternal Civil Academy Live CBT Quiz on Laptop",
+        kicker: "INDIA'S FINEST CBT PLATFORM",
+        tagline:
+          "Attempt UPSC & State PCS mock tests on India's best exam platform — real-time CBT timer, bilingual live quizzes, instant rank analysis, and detailed solutions.",
+        caption: "Live CBT Platform",
       },
       {
         src: "/hero/aspirant-male-circle.webp",
-        alt: "Indian Civil Services Aspirant",
-        caption: "All-India Live Rank",
+        alt: "Indian Civil Services Aspirant Aiming for Top Rank",
+        kicker: "AIM FOR TOP RANKS",
+        tagline:
+          "Prepare for top ranks with Eternal Civil Academy's expert guidance, high-yield daily quizzes, and premium-grade UPSC & State PCS test series.",
+        caption: "Top Rank Guidance",
       },
     ],
     []
@@ -63,7 +72,7 @@ export default function HomePage() {
   useEffect(() => {
     const id = window.setInterval(() => {
       setHeroGraphicIdx((prev) => (prev + 1) % 3);
-    }, 4200);
+    }, 5000);
     return () => window.clearInterval(id);
   }, []);
   const [liveFlowPaused, setLiveFlowPaused] = useState(false);
@@ -265,7 +274,7 @@ export default function HomePage() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
               {/* Left: 1-Line Laptop / 2-Line Mobile Headline + Pure English Copy + Side-by-Side Mobile Buttons */}
-              <div className="lg:col-span-9 space-y-2.5">
+              <div className="lg:col-span-8 space-y-2.5">
                 <h1 className="text-[20px] sm:text-2xl lg:text-[26px] xl:text-[30px] font-black text-[#0B1B3D] tracking-tight leading-[1.2] md:whitespace-nowrap">
                   India&apos;s Smartest <span className="text-[#E60000]">Test Series</span>{" "}
                   <br className="md:hidden" />
@@ -275,6 +284,20 @@ export default function HomePage() {
                 <p className="text-xs sm:text-[13px] text-slate-600 max-w-2xl leading-relaxed">
                   Daily Current Affairs MCQ, Daily 20 NCERT Quiz, Free Daily Current Affairs PDF, and much more related to UPSC &amp; State PCS exams &mdash; everything in one place on a trusted portal.
                 </p>
+
+                {/* Synchronized Flowing English Spotlight (Matches Active Right Visual) */}
+                <div
+                  key={heroGraphics[heroGraphicIdx].kicker}
+                  className="eca-hero-graphic-in rounded-xl bg-slate-50/90 border border-slate-200 border-l-[3px] border-l-[#FF9933] px-3.5 py-2.5 max-w-2xl"
+                >
+                  <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#E60000]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF9933]" />
+                    <span>{heroGraphics[heroGraphicIdx].kicker}</span>
+                  </div>
+                  <p className="mt-1 text-xs sm:text-[13px] font-bold text-[#0B1B3D] leading-snug">
+                    {heroGraphics[heroGraphicIdx].tagline}
+                  </p>
+                </div>
 
                 {/* Mobile Side-by-Side (~90% compact fit) | Desktop Clean Inline Row */}
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5 pt-0.5">
@@ -339,23 +362,23 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Right: Flowing Rotating Editorial Hero Graphics (Lightweight WebP, Zero Extra Height) */}
-              <div className="lg:col-span-3 flex flex-col items-center justify-center lg:items-end">
-                <div className="relative w-36 sm:w-44 lg:w-[190px] aspect-[5/6] flex items-center justify-center">
+              {/* Right: Larger Right-Aligned Flowing Hero Showcase (Female Aspirant -> Live CBT Laptop -> Male Aspirant) */}
+              <div className="lg:col-span-4 flex flex-col items-center justify-center lg:items-end lg:pl-4">
+                <div className="relative w-48 sm:w-56 lg:w-[244px] lg:ml-auto lg:-mr-2 aspect-[5/6] flex items-center justify-center">
                   {/* Subtle Brand Halo Backdrop */}
-                  <div className="absolute inset-x-2 bottom-2 top-5 rounded-full bg-gradient-to-tr from-[#FF9933]/15 via-[#14347A]/10 to-[#E60000]/15 border border-[#FF9933]/25 pointer-events-none" />
+                  <div className="absolute inset-x-2 bottom-2 top-4 rounded-full bg-gradient-to-tr from-[#FF9933]/15 via-[#14347A]/10 to-[#E60000]/15 border border-[#FF9933]/25 pointer-events-none" />
                   <img
                     key={heroGraphics[heroGraphicIdx].src}
                     src={heroGraphics[heroGraphicIdx].src}
-                    width={200}
-                    height={240}
+                    width={244}
+                    height={292}
                     decoding="async"
                     alt={heroGraphics[heroGraphicIdx].alt}
-                    className="eca-hero-graphic-in relative z-10 w-full h-full object-contain block select-none drop-shadow-sm"
+                    className="eca-hero-graphic-in relative z-10 w-full h-full object-contain block select-none drop-shadow-md"
                   />
                 </div>
                 {/* Minimal Tap-to-Switch Progress Dots */}
-                <div className="flex items-center gap-1.5 mt-1.5" aria-label="Hero showcase switcher">
+                <div className="flex items-center gap-1.5 mt-1.5 lg:mr-4" aria-label="Hero showcase switcher">
                   {heroGraphics.map((g, i) => (
                     <button
                       key={g.src}
@@ -364,7 +387,7 @@ export default function HomePage() {
                       aria-label={g.caption}
                       className={`h-1.5 rounded-full transition-all duration-300 ${
                         heroGraphicIdx === i
-                          ? "w-5 bg-[#E60000]"
+                          ? "w-6 bg-[#E60000]"
                           : "w-1.5 bg-slate-300 hover:bg-[#0B1B3D]/50"
                       }`}
                     />
