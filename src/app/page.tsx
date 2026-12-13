@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { PREMIUM_BOOK_COVERS } from "@/lib/siteData";
 import { loadBatches, DEFAULT_BATCHES, BatchItem } from "@/lib/batchesStore";
-import { loadNoCodeCms, DEFAULT_NOCODE_CMS, NoCodeCmsState } from "@/lib/noCodeCmsStore";
+import { loadNoCodeCms, DEFAULT_NOCODE_CMS, DEFAULT_TEST_SERIES_EXAM_TABS, NoCodeCmsState } from "@/lib/noCodeCmsStore";
 import type { TestSeriesProgram } from "@/lib/testSeriesProgramsTypes";
 import DualPdfButton from "@/components/DualPdfButton";
 import ExamCountdownBar from "@/components/ExamCountdownBar";
@@ -109,20 +109,34 @@ export default function HomePage() {
   }, []);
 
   const examFilterTags = useMemo(() => {
-    return Array.from(
-      new Set(
-        testSeriesPrograms
-          .map((p) => (p.examTag || "").trim())
-          .filter(Boolean)
-      )
-    );
-  }, [testSeriesPrograms]);
+    const configured =
+      Array.isArray(cms.testSeriesExamTabs) && cms.testSeriesExamTabs.length > 0
+        ? cms.testSeriesExamTabs
+        : DEFAULT_TEST_SERIES_EXAM_TABS;
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const t of configured) {
+      const clean = String(t || "").trim();
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase());
+        merged.push(clean);
+      }
+    }
+    return merged;
+  }, [cms.testSeriesExamTabs]);
 
   const filteredTestSeries = useMemo(() => {
     if (selectedExamTag === "ALL") return testSeriesPrograms;
-    return testSeriesPrograms.filter(
-      (p) => (p.examTag || "").trim() === selectedExamTag
-    );
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const target = norm(selectedExamTag);
+    return testSeriesPrograms.filter((p) => {
+      const hay = norm(`${p.examTag || ""} ${p.titleEn || ""}`);
+      if (!target) return true;
+      if (target === "uppcs") return hay.includes("uppcs") || hay.includes("uppsc");
+      if (target === "uppscroaro" || target === "roaro") return hay.includes("roaro");
+      if (target === "ras") return hay.includes("ras") || hay.includes("rpsc");
+      return hay.includes(target);
+    });
   }, [testSeriesPrograms, selectedExamTag]);
 
   const liveFlowItems = useMemo(() => {
@@ -345,53 +359,50 @@ export default function HomePage() {
       {/* 2. Featured Test Series Showcase (Backend Synced via /api/test-series-programs — Replaces New Batches) */}
       {showTestSeriesSection && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-6 rounded-full bg-[#E60000]" />
-                <h2 className="text-lg sm:text-xl font-black text-[#0B1B3D] tracking-tight">
-                  Featured Test Series
-                </h2>
-              </div>
-
-              {examFilterTags.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedExamTag("ALL")}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition ${
-                      selectedExamTag === "ALL"
-                        ? "bg-[#0B1B3D] text-white"
-                        : "bg-white text-slate-600 border border-slate-200 hover:border-[#0B1B3D]/40"
-                    }`}
-                  >
-                    All Exams
-                  </button>
-                  {examFilterTags.map((tag) => (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => setSelectedExamTag(tag)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                        selectedExamTag === tag
-                          ? "bg-[#0B1B3D] text-white"
-                          : "bg-white text-slate-600 border border-slate-200 hover:border-[#0B1B3D]/40"
-                      }`}
-                    >
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-              )}
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <div className="flex items-center gap-2">
+              <span className="w-1.5 h-6 rounded-full bg-[#E60000]" />
+              <h2 className="text-lg sm:text-xl font-black text-[#0B1B3D] tracking-tight">
+                Featured Test Series
+              </h2>
             </div>
 
             <Link
               href="/test-series"
-              className="inline-flex items-center gap-1 text-xs sm:text-sm font-extrabold text-[#E60000] hover:underline"
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-extrabold text-[#E60000] hover:underline shrink-0"
             >
               <span>View All Test Series</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
+          </div>
+
+          {/* Single-Line Compact Scrollable Exam Filter Strip (Managed from Admin Panel — Zero Extra Height) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3">
+            <button
+              type="button"
+              onClick={() => setSelectedExamTag("ALL")}
+              className={`px-3 py-1 rounded-lg text-[11px] font-extrabold transition whitespace-nowrap shrink-0 ${
+                selectedExamTag === "ALL"
+                  ? "bg-[#0B1B3D] text-white shadow-xs"
+                  : "bg-white text-slate-700 border border-slate-200 hover:border-[#0B1B3D]/40"
+              }`}
+            >
+              All Exams
+            </button>
+            {examFilterTags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setSelectedExamTag(tag)}
+                className={`px-3 py-1 rounded-lg text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
+                  selectedExamTag === tag
+                    ? "bg-[#E60000] text-white shadow-xs"
+                    : "bg-white text-slate-700 border border-slate-200 hover:border-[#0B1B3D]/40"
+                }`}
+              >
+                {tag}
+              </button>
+            ))}
           </div>
 
           {testSeriesLoading ? (
@@ -507,22 +518,35 @@ export default function HomePage() {
               })}
             </div>
           ) : (
-            <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-[#FF9933] p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+            <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-[#FF9933] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
               <div>
                 <h3 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
-                  UPSC &amp; UPPSC Prelims CBT Test Series
+                  {selectedExamTag === "ALL"
+                    ? "UPSC & State PCS Prelims CBT Test Series"
+                    : `${selectedExamTag} Test Series — Launching Soon`}
                 </h3>
                 <p className="text-xs text-slate-600 mt-0.5">
                   Bilingual Full-Length &amp; Sectional Mock Tests with Instant Solutions &amp; PDFs.
                 </p>
               </div>
-              <Link
-                href="/test-series"
-                className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-extrabold px-4 py-2.5 rounded-lg transition"
-              >
-                <span>Open Test Series Portal</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              <div className="flex items-center gap-2">
+                {selectedExamTag !== "ALL" && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedExamTag("ALL")}
+                    className="bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs font-extrabold px-3.5 py-2 rounded-lg transition"
+                  >
+                    Show All Exams
+                  </button>
+                )}
+                <Link
+                  href="/test-series"
+                  className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-extrabold px-4 py-2 rounded-lg transition"
+                >
+                  <span>Open Test Series</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
             </div>
           )}
         </section>

@@ -13,7 +13,7 @@ import { CheckCircle2 } from "lucide-react";
 
 export default function MaterialPage() {
   const [subTab, setSubTab] = useState<
-    "ncert-books" | "ncert-crux" | "editorial" | "daily-pdf" | "essay-material" | "premium-notes"
+    "ncert-books" | "ncert-crux" | "premium-notes" | "essay-editorial" | "daily-pdf"
   >("ncert-books");
   const [lang, setLang] = useState<"en" | "hi">("en");
   const [refreshTick, setRefreshTick] = useState(0);
@@ -59,10 +59,10 @@ export default function MaterialPage() {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get("tab");
       if (tab === "premium-notes") setSubTab("premium-notes");
-      if (tab === "essay-material") setSubTab("essay-material");
+      if (tab === "essay-material" || tab === "essay-editorial") setSubTab("essay-editorial");
       if (tab === "daily-pdf") setSubTab("daily-pdf");
       if (tab === "ncert-crux") setSubTab("ncert-crux");
-      if (tab === "editorial") setSubTab("editorial");
+      if (tab === "editorial") setSubTab("essay-editorial");
     }
     const handler = () => setRefreshTick((t) => t + 1);
     window.addEventListener("eca-upi-orders-updated", handler);
@@ -97,28 +97,50 @@ export default function MaterialPage() {
         </div>
       </div>
 
-      {/* Sub-Tabs */}
-      <div className="flex flex-wrap gap-2 bg-white p-1.5 rounded-xl border border-slate-200 mb-6">
-        {[
-          { id: "ncert-books", label: "NCERT Books" },
-          { id: "ncert-crux", label: "NCERT Crux" },
-          { id: "editorial", label: "Daily Editorial PDFs" },
-          { id: "daily-pdf", label: "Daily Current Affairs" },
-          { id: "essay-material", label: "Essay Material" },
-          { id: "premium-notes", label: "Premium Notes" },
-        ].map((tab) => (
+      {/* Sub-Tabs: Clean 2-Row Layout (Row 1: NCERT Books | NCERT Crux | Premium Notes, Row 2: Essay Material / Editorial PDFs | Daily Current Affairs) */}
+      <div className="bg-white p-1.5 rounded-xl border border-slate-200 mb-6 space-y-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            { id: "ncert-books", label: "NCERT Books" },
+            { id: "ncert-crux", label: "NCERT Crux" },
+            { id: "premium-notes", label: "Premium Notes" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setSubTab(tab.id as any)}
+              className={`px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition text-center whitespace-nowrap ${
+                subTab === tab.id
+                  ? "bg-[#E60000] text-white shadow-xs"
+                  : "text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-12 gap-1.5">
           <button
-            key={tab.id}
-            onClick={() => setSubTab(tab.id as any)}
-            className={`px-3.5 py-2 rounded-lg text-xs font-bold transition ${
-              subTab === tab.id
-                ? "bg-[#E60000] text-white"
+            onClick={() => setSubTab("essay-editorial")}
+            className={`col-span-7 sm:col-span-8 px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition text-center truncate ${
+              subTab === "essay-editorial"
+                ? "bg-[#E60000] text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-50"
             }`}
           >
-            {tab.label}
+            Essay Material / Editorial PDFs
           </button>
-        ))}
+          <button
+            onClick={() => setSubTab("daily-pdf")}
+            className={`col-span-5 sm:col-span-4 px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition text-center truncate ${
+              subTab === "daily-pdf"
+                ? "bg-[#E60000] text-white shadow-xs"
+                : "text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            Daily Current Affairs
+          </button>
+        </div>
       </div>
 
       {/* Sub-Tab 1: NCERT Books (Merged library including Class 6 History) */}
@@ -138,36 +160,34 @@ export default function MaterialPage() {
         />
       )}
 
-      {/* Sub-Tab 3: Daily Editorial PDFs (Live Admin Content Only) */}
-      {subTab === "editorial" && (
-        <LiveAdminSectionFeed
-          sectionMatch="Editorial"
-          hideHeader
-          emptyTitle={lang === "hi" ? "Daily Editorial PDFs जल्द अपलोड होंगे" : "Daily Editorial PDFs Coming Soon"}
-          emptyDescription={
-            lang === "hi"
-              ? "एडमिन पैनल से अपलोड किए गए सभी Daily Editorial PDFs यहाँ दिखेंगे।"
-              : "Uploaded Daily Editorial PDFs will appear here automatically."
-          }
-        />
+      {/* Sub-Tab 4: Combined Essay Material / Editorial PDFs */}
+      {subTab === "essay-editorial" && (
+        <div className="space-y-6">
+          <LiveAdminSectionFeed
+            sectionMatch="Essay"
+            hideHeader
+            emptyTitle={lang === "hi" ? "Essay Material जल्द अपलोड होगा" : "Essay Material Coming Soon"}
+            emptyDescription={
+              lang === "hi"
+                ? "एडमिन पैनल से अपलोड किए गए Essay Material PDFs यहाँ दिखेंगे।"
+                : "Uploaded Essay Material PDFs will appear here automatically."
+            }
+          />
+          <LiveAdminSectionFeed
+            sectionMatch="Editorial"
+            hideHeader
+            emptyTitle={lang === "hi" ? "Daily Editorial PDFs जल्द अपलोड होंगे" : "Daily Editorial PDFs Coming Soon"}
+            emptyDescription={
+              lang === "hi"
+                ? "एडमिन पैनल से अपलोड किए गए Daily Editorial PDFs यहाँ दिखेंगे।"
+                : "Uploaded Daily Editorial PDFs will appear here automatically."
+            }
+          />
+        </div>
       )}
 
       {/* Sub-Tab 4: Daily Current Affairs PDFs (12-Month Dropdown Filter) */}
       {subTab === "daily-pdf" && <DailyPdfArchiveSection />}
-
-      {/* Sub-Tab 5: Essay Material (Live Admin Content Only) */}
-      {subTab === "essay-material" && (
-        <LiveAdminSectionFeed
-          sectionMatch="Essay"
-          hideHeader
-          emptyTitle={lang === "hi" ? "Essay Material जल्द अपलोड होगा" : "Essay Material Coming Soon"}
-          emptyDescription={
-            lang === "hi"
-              ? "एडमिन पैनल से अपलोड किए गए सभी निबंध (Essay) PDFs यहाँ दिखेंगे।"
-              : "Uploaded Essay Material PDFs will appear here automatically."
-          }
-        />
-      )}
 
       {/* Sub-Tab 6: Premium Notes (Real Uploaded Books from Supabase) */}
       {subTab === "premium-notes" && (

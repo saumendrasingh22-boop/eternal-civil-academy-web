@@ -43,6 +43,7 @@ export default function AdminNoCodeModules({
   canManageContent,
 }: AdminNoCodeModulesProps) {
   const [cms, setCms] = useState<NoCodeCmsState>(DEFAULT_NOCODE_CMS);
+  const [newExamTabInput, setNewExamTabInput] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
 
   // 1. Add Custom Nav Tab
@@ -274,6 +275,108 @@ export default function AdminNoCodeModules({
                 </label>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1B. FEATURED TEST SERIES EXAM TABS MANAGER (ADD / REMOVE EXAMS ON HOME PAGE) */}
+      {canManageSiteSettings && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 className="text-base font-extrabold text-[#0B1B3D]">
+                Featured Test Series — Exam Filter Tabs (Home Page)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Add or remove UPSC / State PCS exams shown in the horizontal strip under Featured Test Series on the Home Page.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                updateCms({
+                  ...cms,
+                  testSeriesExamTabs: [...DEFAULT_TEST_SERIES_EXAM_TABS],
+                })
+              }
+              className="text-xs font-bold text-[#E60000] bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-lg transition"
+            >
+              Reset Default Exams
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-2 mb-4">
+            {(cms.testSeriesExamTabs && cms.testSeriesExamTabs.length > 0
+              ? cms.testSeriesExamTabs
+              : DEFAULT_TEST_SERIES_EXAM_TABS
+            ).map((exam) => (
+              <span
+                key={exam}
+                className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 text-[#0B1B3D] text-xs font-extrabold px-3 py-1.5 rounded-xl"
+              >
+                <span>{exam}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const current =
+                      cms.testSeriesExamTabs && cms.testSeriesExamTabs.length > 0
+                        ? cms.testSeriesExamTabs
+                        : DEFAULT_TEST_SERIES_EXAM_TABS;
+                    updateCms({
+                      ...cms,
+                      testSeriesExamTabs: current.filter((x) => x !== exam),
+                    });
+                  }}
+                  className="text-slate-400 hover:text-[#E60000] font-black ml-0.5"
+                  aria-label={`Remove ${exam}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-2 max-w-md">
+            <input
+              type="text"
+              value={newExamTabInput}
+              onChange={(e) => setNewExamTabInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  const val = newExamTabInput.trim();
+                  if (!val) return;
+                  const current =
+                    cms.testSeriesExamTabs && cms.testSeriesExamTabs.length > 0
+                      ? cms.testSeriesExamTabs
+                      : DEFAULT_TEST_SERIES_EXAM_TABS;
+                  if (!current.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                    updateCms({ ...cms, testSeriesExamTabs: [...current, val] });
+                  }
+                  setNewExamTabInput("");
+                }
+              }}
+              placeholder="New exam name (e.g. HPSC, CGPSC, EPFO)"
+              className="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:border-[#0B1B3D]"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const val = newExamTabInput.trim();
+                if (!val) return;
+                const current =
+                  cms.testSeriesExamTabs && cms.testSeriesExamTabs.length > 0
+                    ? cms.testSeriesExamTabs
+                    : DEFAULT_TEST_SERIES_EXAM_TABS;
+                if (!current.some((x) => x.toLowerCase() === val.toLowerCase())) {
+                  updateCms({ ...cms, testSeriesExamTabs: [...current, val] });
+                }
+                setNewExamTabInput("");
+              }}
+              className="bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-extrabold px-4 py-2 rounded-xl transition"
+            >
+              + Add Exam
+            </button>
           </div>
         </div>
       )}

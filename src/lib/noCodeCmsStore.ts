@@ -105,6 +105,7 @@ export interface NoCodeCmsState {
   notifications: DynamicNotificationItem[];
   dailyMcqs: BilingualCbtQuestion[];
   inquiries: StudentInquiryItem[];
+  testSeriesExamTabs?: string[];
 }
 
 // Required primary navigation order:
@@ -165,6 +166,17 @@ export function normalizeNavItems(items?: NavTabItem[] | null): NavTabItem[] {
 
 export const DEFAULT_EXAM_COUNTDOWNS: ExamCountdownItem[] = [];
 
+export const DEFAULT_TEST_SERIES_EXAM_TABS: string[] = [
+  "UPSC",
+  "UPPCS",
+  "UPPSC RO/ARO",
+  "BPSC",
+  "MPPSC",
+  "RAS",
+  "UKPSC",
+  "JPSC",
+];
+
 export const DEFAULT_NOCODE_CMS: NoCodeCmsState = {
   navItems: DEFAULT_NAV_ITEMS,
   homeSections: {
@@ -205,6 +217,7 @@ export const DEFAULT_NOCODE_CMS: NoCodeCmsState = {
   notifications: [],
   dailyMcqs: [],
   inquiries: [],
+  testSeriesExamTabs: [...DEFAULT_TEST_SERIES_EXAM_TABS],
 };
 
 const STORAGE_KEY = "eca_nocode_cms_state_v2";
