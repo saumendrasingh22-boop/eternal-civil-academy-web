@@ -29,6 +29,7 @@ import { loadNoCodeCms, DEFAULT_NOCODE_CMS, NoCodeCmsState } from "@/lib/noCodeC
 import type { TestSeriesProgram } from "@/lib/testSeriesProgramsTypes";
 import DualPdfButton from "@/components/DualPdfButton";
 import ExamCountdownBar from "@/components/ExamCountdownBar";
+import DarkModeToggle from "@/components/DarkModeToggle";
 
 export default function HomePage() {
   const [liveCa, setLiveCa] = useState<any[]>([]);
@@ -150,13 +151,19 @@ export default function HomePage() {
       {/* 1. Clean White Diagonal-Line Hero with Circular Indian Aspirant (Zero Wasted Space, Saffron-Red-Navy-White) */}
       {cms.homeSections.coverHero && (
         <section
-          className="bg-white border-b border-slate-200 overflow-hidden"
+          id="eca-hero-section"
+          className="bg-white border-b border-slate-200 overflow-hidden relative transition-colors duration-300"
           style={{
             backgroundImage:
               "repeating-linear-gradient(132deg, transparent 0px, transparent 118px, rgba(11, 27, 61, 0.045) 118px, rgba(11, 27, 61, 0.045) 120px)",
           }}
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-4 sm:pt-3.5 sm:pb-5 relative">
+            {/* Top-Right iPhone Mute-Style Dark/Bright Mode Switch */}
+            <div className="flex justify-end mb-1.5 sm:mb-0 sm:absolute sm:top-3.5 sm:right-6 lg:right-8 z-20">
+              <DarkModeToggle />
+            </div>
+
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
               {/* Left: Compact 2-Line Headline + Pure English Subtitle + 2 Crisp Buttons */}
               <div className="lg:col-span-8 space-y-2.5">
@@ -225,9 +232,9 @@ export default function HomePage() {
               <div className="lg:col-span-4 flex items-center justify-center lg:justify-end">
                 <div className="relative w-36 sm:w-44 lg:w-[195px]">
                   <img
-                    src="/hero/aspirant-circle.jpg"
+                    src="/hero/aspirant-circle.png"
                     alt="Indian UPSC Aspirant with Study Book"
-                    className="w-full h-auto block mix-blend-multiply select-none"
+                    className="w-full h-auto block select-none drop-shadow-sm"
                   />
                 </div>
               </div>

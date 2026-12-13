@@ -9,6 +9,110 @@
   }
 }
 
+
+/* ECA_DARK_MODE_V1 */
+html.eca-dark,
+html.eca-dark body {
+  background-color: #070E1F !important;
+  color: #F1F5F9 !important;
+  color-scheme: dark;
+}
+
+html.eca-dark .bg-\[\#F8FAFC\],
+html.eca-dark .bg-\[\#F4F6FA\],
+html.eca-dark .bg-slate-50 {
+  background-color: #091226 !important;
+}
+
+html.eca-dark .bg-white {
+  background-color: #101C36 !important;
+}
+
+html.eca-dark .bg-slate-100 {
+  background-color: #162442 !important;
+}
+
+html.eca-dark .border-slate-200,
+html.eca-dark .border-slate-200\/90,
+html.eca-dark .border-slate-100,
+html.eca-dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1E3156 !important;
+}
+
+html.eca-dark .text-\[\#0B1B3D\],
+html.eca-dark .text-slate-900,
+html.eca-dark .text-slate-800 {
+  color: #F8FAFC !important;
+}
+
+html.eca-dark .text-\[\#14347A\] {
+  color: #60A5FA !important;
+}
+
+html.eca-dark .text-slate-700,
+html.eca-dark .text-slate-600 {
+  color: #CBD5E1 !important;
+}
+
+html.eca-dark .text-slate-500,
+html.eca-dark .text-slate-400 {
+  color: #94A3B8 !important;
+}
+
+html.eca-dark .hover\:bg-slate-50:hover,
+html.eca-dark .hover\:bg-slate-100:hover {
+  background-color: #1A2B4C !important;
+}
+
+html.eca-dark #eca-hero-section {
+  background-color: #0B152B !important;
+  background-image: repeating-linear-gradient(
+    132deg,
+    transparent 0px,
+    transparent 118px,
+    rgba(255, 255, 255, 0.04) 118px,
+    rgba(255, 255, 255, 0.04) 120px
+  ) !important;
+  border-color: #1E3156 !important;
+}
+
+html.eca-dark .bg-\[\#FFF7ED\] {
+  background-color: rgba(255, 153, 51, 0.14) !important;
+}
+
+html.eca-dark .border-\[\#FDBA74\] {
+  border-color: rgba(255, 153, 51, 0.45) !important;
+}
+
+html.eca-dark .text-\[\#9A3412\] {
+  color: #FDBA74 !important;
+}
+
+html.eca-dark .bg-blue-50 {
+  background-color: rgba(59, 130, 246, 0.15) !important;
+}
+
+html.eca-dark .bg-red-50,
+html.eca-dark .bg-red-50\/80 {
+  background-color: rgba(230, 0, 0, 0.16) !important;
+}
+
+html.eca-dark .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+}
+
+html.eca-dark .text-emerald-700 {
+  color: #34D399 !important;
+}
+
+html.eca-dark input,
+html.eca-dark select,
+html.eca-dark textarea {
+  background-color: #0D182F !important;
+  color: #F8FAFC !important;
+  border-color: #263B63 !important;
+}
+
 /* ECA_CLEAN_PRINT_V1 */
 @media print {
   @page {
