@@ -25,6 +25,7 @@ const DEFAULT_SUBJECTS = [
   "Art & Culture",
   "Sociology",
   "Mathematics",
+  "General",
 ];
 
 const DEFAULT_CLASSES = [
@@ -117,9 +118,9 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
-      {/* Edition Switcher: All | New NCERT | Old NCERT */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Edition Switcher: All | New NCERT | Old NCERT (Locked 1-Row Grid on Mobile, Clean Flex on Laptop) */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-3 border-b border-slate-100">
+        <div className="grid grid-cols-3 gap-1.5 w-full sm:w-auto sm:flex sm:items-center sm:gap-2">
           {(["All", "New NCERT", "Old NCERT"] as const).map((ed) => {
             const cnt = countForEdition(ed);
             return (
@@ -127,18 +128,20 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
                 key={ed}
                 type="button"
                 onClick={() => setSelectedEdition(ed)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition inline-flex items-center gap-1.5 ${
+                className={`px-2 sm:px-3.5 py-2 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold border transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   selectedEdition === ed
                     ? ed === "Old NCERT"
-                      ? "bg-amber-600 text-white border-amber-600"
-                      : "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                      ? "bg-amber-600 text-white border-amber-600 shadow-xs"
+                      : "bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs"
                     : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
                 }`}
               >
-                <span>{ed === "All" ? (lang === "hi" ? "सभी NCERT" : "All NCERTs") : ed}</span>
+                <span className="truncate">
+                  {ed === "All" ? (lang === "hi" ? "सभी NCERT" : "All NCERTs") : ed}
+                </span>
                 {cnt > 0 && (
                   <span
-                    className={`text-[10px] px-1.5 rounded-full ${
+                    className={`hidden sm:inline-flex text-[10px] px-1.5 rounded-full ${
                       selectedEdition === ed ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
                     }`}
                   >
@@ -157,17 +160,24 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={lang === "hi" ? "किताब, कक्षा या विषय खोजें..." : "Search book, class, subject..."}
-            className="w-full pl-9 pr-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-[#0B1B3D]"
+            className="w-full pl-9 pr-3 py-2 sm:py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:outline-none focus:border-[#0B1B3D]"
           />
         </div>
       </div>
 
-      {/* 1. Subject Filter */}
+      {/* 1. Subject Filter (Zero-Shift 3-Col Mobile Grid, Clean Wrap on Laptop) */}
       <div>
-        <div className="text-xs font-extrabold text-[#0B1B3D] uppercase mb-2">
-          1. Subject
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="text-xs font-extrabold text-[#0B1B3D] uppercase">
+            1. Subject
+          </div>
+          {!loading && (
+            <span className="text-[11px] font-bold text-slate-500">
+              {filteredBooks.length} {lang === "hi" ? "किताबें" : filteredBooks.length === 1 ? "Book" : "Books"}
+            </span>
+          )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:gap-2">
           {subjects.map((subj) => {
             const cnt = countForSubject(subj);
             return (
@@ -175,16 +185,16 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
                 key={subj}
                 type="button"
                 onClick={() => setSelectedSubject(subj)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition inline-flex items-center gap-1.5 ${
+                className={`px-2 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-bold border transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   selectedSubject === subj
-                    ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                    ? "bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs"
                     : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#0B1B3D]/40"
                 }`}
               >
-                <span>{subj}</span>
+                <span className="truncate">{subj}</span>
                 {cnt > 0 && (
                   <span
-                    className={`text-[10px] font-extrabold px-1.5 rounded-full ${
+                    className={`hidden sm:inline-flex text-[10px] font-extrabold px-1.5 rounded-full ${
                       selectedSubject === subj
                         ? "bg-white/20 text-white"
                         : "bg-slate-200 text-slate-700"
@@ -199,12 +209,12 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
         </div>
       </div>
 
-      {/* 2. Class Filter */}
+      {/* 2. Class Filter (Zero-Shift 4-Col Mobile Grid, Clean Wrap on Laptop) */}
       <div>
         <div className="text-xs font-extrabold text-[#E60000] uppercase mb-2">
           2. Class
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:gap-2">
           {DEFAULT_CLASSES.map((cls) => {
             const cnt = countForClass(cls);
             return (
@@ -212,16 +222,16 @@ export default function NcertBooksLibrary({ lang = "en" }: { lang?: "en" | "hi" 
                 key={cls}
                 type="button"
                 onClick={() => setSelectedClass(cls)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition inline-flex items-center gap-1.5 ${
+                className={`px-1.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold border transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
                   selectedClass === cls
-                    ? "bg-[#E60000] text-white border-[#E60000]"
+                    ? "bg-[#E60000] text-white border-[#E60000] shadow-xs"
                     : "bg-white text-slate-700 border-slate-200 hover:border-[#E60000]/40"
                 }`}
               >
-                <span>{cls}</span>
+                <span className="truncate">{cls}</span>
                 {cnt > 0 && (
                   <span
-                    className={`text-[10px] font-extrabold px-1.5 rounded-full ${
+                    className={`hidden sm:inline-flex text-[10px] font-extrabold px-1.5 rounded-full ${
                       selectedClass === cls
                         ? "bg-white/20 text-white"
                         : "bg-slate-100 text-slate-600"
