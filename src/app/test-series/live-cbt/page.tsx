@@ -316,6 +316,7 @@ export default function LiveCbtSimulatorPage() {
   useEffect(() => {
     if (submitted || questions.length === 0 || typeof window === "undefined") return;
 
+    (window as any).__ecaTestActive = true;
     if (!window.history.state?.ecaCbtGuard) {
       window.history.pushState({ ecaCbtGuard: true }, "", window.location.href);
     }
@@ -340,6 +341,7 @@ export default function LiveCbtSimulatorPage() {
     window.addEventListener("popstate", onPopState);
     window.addEventListener("keydown", onKeyDown);
     return () => {
+      (window as any).__ecaTestActive = false;
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("keydown", onKeyDown);
     };
@@ -1212,6 +1214,25 @@ export default function LiveCbtSimulatorPage() {
                 className="w-full bg-[#E60000] hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold py-3 px-4 rounded-xl shadow-xs transition"
               >
                 ✓ {lang === "hi" ? "टेस्ट सबमिट करें और रिज़ल्ट देखें" : "Submit Test Now & View Result"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    const slugKey = getCbtSlugKey();
+                    const raw = window.localStorage.getItem("eca_cbt_paused_v1");
+                    const all = raw ? JSON.parse(raw) : {};
+                    delete all[slugKey];
+                    window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
+                  } catch {}
+                  allowLeaveRef.current = true;
+                  (window as any).__ecaTestActive = false;
+                  setShowExitModal(false);
+                  window.history.go(-2);
+                }}
+                className="w-full bg-red-50 hover:bg-red-100 text-[#E60000] border border-red-200 text-xs sm:text-sm font-extrabold py-2.5 px-4 rounded-xl transition"
+              >
+                ✕ {lang === "hi" ? "टेस्ट काटें / बंद करें (बिना सेव बाहर निकलें)" : "Close / Discard Test"}
               </button>
               <button
                 type="button"

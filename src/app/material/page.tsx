@@ -16,6 +16,19 @@ export default function MaterialPage() {
     "ncert-books" | "ncert-crux" | "premium-notes" | "essay-editorial" | "daily-pdf"
   >("ncert-books");
   const [lang, setLang] = useState<"en" | "hi">("en");
+  const selectSubTab = (
+    nextTab: "ncert-books" | "ncert-crux" | "premium-notes" | "essay-editorial" | "daily-pdf"
+  ) => {
+    setSubTab(nextTab);
+    if (typeof window !== "undefined") {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("tab", nextTab);
+        window.history.pushState({ ecaMaterialTab: nextTab }, "", url.toString());
+      } catch {}
+    }
+  };
+
   const [refreshTick, setRefreshTick] = useState(0);
   const [premiumBooks, setPremiumBooks] = useState<BookCoverItem[]>([]);
   const [booksLoading, setBooksLoading] = useState(true);
@@ -55,18 +68,24 @@ export default function MaterialPage() {
   }, []);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    const syncTabFromUrl = () => {
+      if (typeof window === "undefined") return;
       const params = new URLSearchParams(window.location.search);
       const tab = params.get("tab");
       if (tab === "premium-notes") setSubTab("premium-notes");
-      if (tab === "essay-material" || tab === "essay-editorial") setSubTab("essay-editorial");
-      if (tab === "daily-pdf") setSubTab("daily-pdf");
-      if (tab === "ncert-crux") setSubTab("ncert-crux");
-      if (tab === "editorial") setSubTab("essay-editorial");
-    }
+      else if (tab === "essay-material" || tab === "essay-editorial" || tab === "editorial") setSubTab("essay-editorial");
+      else if (tab === "daily-pdf") setSubTab("daily-pdf");
+      else if (tab === "ncert-crux") setSubTab("ncert-crux");
+      else setSubTab("ncert-books");
+    };
+    syncTabFromUrl();
+    window.addEventListener("popstate", syncTabFromUrl);
     const handler = () => setRefreshTick((t) => t + 1);
     window.addEventListener("eca-upi-orders-updated", handler);
-    return () => window.removeEventListener("eca-upi-orders-updated", handler);
+    return () => {
+      window.removeEventListener("eca-upi-orders-updated", handler);
+      window.removeEventListener("popstate", syncTabFromUrl);
+    };
   }, []);
 
   return (
@@ -107,7 +126,7 @@ export default function MaterialPage() {
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setSubTab(tab.id as any)}
+              onClick={() => selectSubTab(tab.id as any)}
               className={`px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition text-center whitespace-nowrap ${
                 subTab === tab.id
                   ? "bg-[#E60000] text-white shadow-xs"
@@ -121,7 +140,7 @@ export default function MaterialPage() {
 
         <div className="flex items-stretch gap-1.5">
           <button
-            onClick={() => setSubTab("essay-editorial")}
+            onClick={() => selectSubTab("essay-editorial")}
             className={`flex-[1.15] min-w-0 px-1.5 sm:px-3.5 py-2 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition text-center whitespace-nowrap truncate ${
               subTab === "essay-editorial"
                 ? "bg-[#E60000] text-white shadow-xs"
@@ -131,7 +150,7 @@ export default function MaterialPage() {
             Essay Material / Editorial PDFs
           </button>
           <button
-            onClick={() => setSubTab("daily-pdf")}
+            onClick={() => selectSubTab("daily-pdf")}
             className={`flex-1 min-w-0 px-1.5 sm:px-3.5 py-2 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition text-center whitespace-nowrap truncate ${
               subTab === "daily-pdf"
                 ? "bg-[#E60000] text-white shadow-xs"

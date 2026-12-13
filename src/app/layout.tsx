@@ -8,6 +8,7 @@ import Footer from "@/components/Footer";
 import AnnouncementAndPopup from "@/components/AnnouncementAndPopup";
 import CloudStateHydrator from "@/components/CloudStateHydrator";
 import StudentInquiryWidget from "@/components/StudentInquiryWidget";
+import GlobalBackGuard from "@/components/GlobalBackGuard";
 
 const inter = Inter({ subsets: ["latin"] });
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
@@ -116,6 +117,7 @@ export default function RootLayout({
         <main className="min-h-screen">{children}</main>
         <Footer />
         <StudentInquiryWidget />
+        <GlobalBackGuard />
         <MobileBottomNav />
               <IosInstallBanner />
       </body>

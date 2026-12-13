@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -110,36 +110,144 @@ export default function HomeNcertQuizCard() {
   const [submitted, setSubmitted] = useState(false);
   const [filter, setFilter] = useState<"all" | "mistakes">("all");
   const [savedScores, setSavedScores] = useState<Record<string, { score: number; total: number }>>({});
+  const [showExitModal, setShowExitModal] = useState(false);
+  const [pausedState, setPausedState] = useState<{
+    idx: number;
+    answers: Record<number, "A" | "B" | "C" | "D">;
+    secondsLeft: number;
+    pausedAt: string;
+  } | null>(null);
+  const guardPushedRef = useRef(false);
+
+  const savePausedProgress = useCallback(() => {
+    if (!selectedMeta || !started || submitted || questions.length === 0) return;
+    const snap = {
+      idx,
+      answers,
+      secondsLeft,
+      pausedAt: new Date().toISOString(),
+    };
+    setPausedState(snap);
+    try {
+      localStorage.setItem(STORAGE_PREFIX + "paused_" + selectedMeta.date, JSON.stringify(snap));
+    } catch {}
+  }, [selectedMeta, started, submitted, questions.length, idx, answers, secondsLeft]);
+
+  const clearPausedProgress = useCallback((dateKey?: string) => {
+    const key = dateKey || selectedMeta?.date;
+    setPausedState(null);
+    if (!key) return;
+    try {
+      localStorage.removeItem(STORAGE_PREFIX + "paused_" + key);
+    } catch {}
+  }, [selectedMeta]);
 
   const handleExitFullscreen = useCallback(() => {
     if (started && !submitted) {
-      const ok = window.confirm(
-        lang === "hi"
-          ? "क्या आप टेस्ट से बाहर निकलना चाहते हैं? अभी का टेस्ट बंद हो जाएगा।"
-          : "Are you sure you want to exit the live test?"
-      );
-      if (!ok) return;
-      setStarted(false);
+      setShowExitModal(true);
+      return;
     }
     setIsExpanded(false);
-  }, [started, submitted, lang]);
+  }, [started, submitted]);
 
+  const handlePauseAndExit = useCallback(() => {
+    savePausedProgress();
+    setShowExitModal(false);
+    setStarted(false);
+    setIsExpanded(false);
+    if (typeof window !== "undefined") {
+      (window as any).__ecaTestActive = false;
+    }
+  }, [savePausedProgress]);
+
+  const handleDiscardAndExit = useCallback(() => {
+    clearPausedProgress();
+    setShowExitModal(false);
+    setStarted(false);
+    setIsExpanded(false);
+    setAnswers({});
+    setIdx(0);
+    setSecondsLeft(questions.length > 0 ? questions.length * 60 : DEFAULT_DURATION_SEC);
+    if (typeof window !== "undefined") {
+      (window as any).__ecaTestActive = false;
+    }
+  }, [clearPausedProgress, questions.length]);
+
+  // Continuous auto-pause on answer/question/timer change + direct close (beforeunload / pagehide / visibilitychange)
+  useEffect(() => {
+    if (!started || submitted || !selectedMeta || questions.length === 0) return;
+    savePausedProgress();
+    const onHide = () => savePausedProgress();
+    const onVis = () => {
+      if (document.visibilityState === "hidden") savePausedProgress();
+    };
+    window.addEventListener("beforeunload", onHide);
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("beforeunload", onHide);
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [started, submitted, selectedMeta?.date, questions.length, idx, answers, Math.floor(secondsLeft / 2)]);
+
+  // Lock body scroll + intercept Back button, Backspace, and Escape while test is running
   useEffect(() => {
     if (!isExpanded) return;
     const prevBody = document.body.style.overflow;
     const prevHtml = document.documentElement.style.overflow;
     document.body.style.overflow = "hidden";
     document.documentElement.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleExitFullscreen();
+
+    if (started && !submitted) {
+      (window as any).__ecaTestActive = true;
+      if (!guardPushedRef.current) {
+        try {
+          window.history.pushState({ ecaQuizGuard: true }, "", window.location.href);
+          guardPushedRef.current = true;
+        } catch {}
+      }
+    }
+
+    const onPopState = () => {
+      if (started && !submitted) {
+        try {
+          window.history.pushState({ ecaQuizGuard: true }, "", window.location.href);
+        } catch {}
+        setShowExitModal(true);
+      } else {
+        setIsExpanded(false);
+      }
     };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        handleExitFullscreen();
+        return;
+      }
+      if (e.key === "Backspace" && started && !submitted) {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName?.toUpperCase() || "";
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+        e.preventDefault();
+        setShowExitModal(true);
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prevBody;
       document.documentElement.style.overflow = prevHtml;
+      window.removeEventListener("popstate", onPopState);
       window.removeEventListener("keydown", onKey);
+      if (!started || submitted) {
+        (window as any).__ecaTestActive = false;
+        guardPushedRef.current = false;
+      }
     };
-  }, [isExpanded, handleExitFullscreen]);
+  }, [isExpanded, started, submitted, handleExitFullscreen]);
 
   useEffect(() => {
     let active = true;
@@ -206,6 +314,21 @@ export default function HomeNcertQuizCard() {
             return;
           }
         } catch {}
+        try {
+          const pausedRaw = localStorage.getItem(STORAGE_PREFIX + "paused_" + selectedMeta.date);
+          if (pausedRaw) {
+            const ps = JSON.parse(pausedRaw);
+            if (ps && typeof ps.secondsLeft === "number" && ps.secondsLeft > 0) {
+              setPausedState(ps);
+              setAnswers(ps.answers || {});
+              setIdx(Math.min(Math.max(0, Number(ps.idx || 0)), Math.max(0, qs.length - 1)));
+              setSecondsLeft(ps.secondsLeft);
+              setSubmitted(false);
+              return;
+            }
+          }
+        } catch {}
+        setPausedState(null);
         setAnswers({});
         setSubmitted(false);
       })
@@ -241,6 +364,9 @@ export default function HomeNcertQuizCard() {
     if (!selectedMeta || questions.length === 0) return;
     setSubmitted(true);
     setStarted(false);
+    setShowExitModal(false);
+    clearPausedProgress(selectedMeta.date);
+    if (typeof window !== "undefined") (window as any).__ecaTestActive = false;
     setFilter("all");
     const payload: SavedAttempt = {
       answers,
@@ -259,7 +385,7 @@ export default function HomeNcertQuizCard() {
 
   // Countdown timer: runs ONLY after Start Test is clicked
   useEffect(() => {
-    if (!started || submitted || questions.length === 0) return;
+    if (!started || submitted || showExitModal || questions.length === 0) return;
     if (secondsLeft <= 0) {
       handleSubmit();
       return;
@@ -268,12 +394,25 @@ export default function HomeNcertQuizCard() {
       setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => clearInterval(t);
-  }, [started, submitted, questions.length, secondsLeft, handleSubmit]);
+  }, [started, submitted, showExitModal, questions.length, secondsLeft, handleSubmit]);
 
   const handleStartTest = () => {
     if (questions.length === 0) return;
+    clearPausedProgress();
+    setAnswers({});
     setIdx(0);
     setSecondsLeft(questions.length * 60);
+    setStarted(true);
+    setIsExpanded(true);
+  };
+
+  const handleResumeTest = () => {
+    if (questions.length === 0) return;
+    if (pausedState) {
+      setAnswers(pausedState.answers || {});
+      setIdx(Math.min(Math.max(0, pausedState.idx || 0), questions.length - 1));
+      setSecondsLeft(pausedState.secondsLeft > 0 ? pausedState.secondsLeft : questions.length * 60);
+    }
     setStarted(true);
     setIsExpanded(true);
   };
@@ -289,6 +428,8 @@ export default function HomeNcertQuizCard() {
     setIsExpanded(true);
     try {
       localStorage.removeItem(STORAGE_PREFIX + selectedMeta.date);
+      localStorage.removeItem(STORAGE_PREFIX + "paused_" + selectedMeta.date);
+      setPausedState(null);
     } catch {}
   };
 
@@ -443,8 +584,8 @@ export default function HomeNcertQuizCard() {
                   </h3>
                   <p className="text-[11px] sm:text-xs text-slate-500">
                     {lang === "hi"
-                      ? "टेस्ट शुरू करते ही फुल-स्क्रीन टेस्ट विंडो और टाइमर अपने आप चालू हो जाएगा।"
-                      : "Starting the test opens a full-screen exam window and starts the timer automatically."}
+                      ? "NCERT की मूल अवधारणाओं को मज़बूत करने के लिए रोज़ाना 20 प्रश्नों का लक्षित अभ्यास।"
+                      : "20 targeted daily NCERT questions to sharpen core concepts for UPSC & State PCS."}
                   </p>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
@@ -461,14 +602,38 @@ export default function HomeNcertQuizCard() {
                     <p className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">+1 / -1/3</p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleStartTest}
-                  className="w-full inline-flex items-center justify-center gap-2 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs sm:text-sm font-extrabold px-5 py-3 rounded-xl shadow-sm transition"
-                >
-                  <Play className="w-4 h-4 fill-white" />
-                  <span>{lang === "hi" ? "टेस्ट शुरू करें (Start Test)" : "Start Test"}</span>
-                </button>
+                {pausedState ? (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={handleResumeTest}
+                      className="w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold px-5 py-3 rounded-xl shadow-sm transition"
+                    >
+                      <Play className="w-4 h-4 fill-white" />
+                      <span>
+                        {lang === "hi"
+                          ? `टेस्ट जारी रखें (Resume • Q.${pausedState.idx + 1} • ${fmtTimer(pausedState.secondsLeft)})`
+                          : `Resume Test (Q.${pausedState.idx + 1} • ${fmtTimer(pausedState.secondsLeft)})`}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleStartTest}
+                      className="w-full text-[11px] font-extrabold text-slate-600 hover:text-[#E60000] py-1.5 transition"
+                    >
+                      {lang === "hi" ? "नए सिरे से टेस्ट शुरू करें (Start Fresh)" : "Start Fresh Attempt"}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleStartTest}
+                    className="w-full inline-flex items-center justify-center gap-2 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs sm:text-sm font-extrabold px-5 py-3 rounded-xl shadow-sm transition"
+                  >
+                    <Play className="w-4 h-4 fill-white" />
+                    <span>{lang === "hi" ? "टेस्ट शुरू करें (Start Test)" : "Start Test"}</span>
+                  </button>
+                )}
               </div>
             ) : !submitted ? (
               <div className={isExpanded ? "space-y-5" : "p-4 space-y-3"}>
@@ -706,6 +871,60 @@ export default function HomeNcertQuizCard() {
           )}
         </div>
       </div>
+
+      {/* Pause / Submit / Close Confirmation Modal */}
+      {showExitModal && (
+        <div
+          className="fixed inset-0 z-[130] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setShowExitModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3 className="text-base sm:text-lg font-extrabold text-[#0B1B3D]">
+                {lang === "hi" ? "टेस्ट पॉज़ करें, सबमिट करें या बंद करें?" : "Pause, Submit, or Close Test?"}
+              </h3>
+              <p className="text-xs text-slate-600 mt-1">
+                {lang === "hi"
+                  ? `हल किए गए प्रश्न: ${Object.keys(answers).length}/${questions.length} • शेष समय: ${fmtTimer(secondsLeft)}`
+                  : `Answered ${Object.keys(answers).length}/${questions.length} • Time Left: ${fmtTimer(secondsLeft)}`}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handlePauseAndExit}
+                className="w-full bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold py-2.5 px-4 rounded-xl shadow-xs transition"
+              >
+                ⏸ {lang === "hi" ? "टेस्ट पॉज़ करें (बाद में यहीं से रिज़्यूम करें)" : "Pause Test (Resume Later from Here)"}
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                className="w-full bg-[#E60000] hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold py-2.5 px-4 rounded-xl shadow-xs transition"
+              >
+                ✓ {lang === "hi" ? "टेस्ट सबमिट करें और रिज़ल्ट देखें" : "Submit Test & View Result"}
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardAndExit}
+                className="w-full bg-red-50 hover:bg-red-100 text-[#E60000] border border-red-200 text-xs sm:text-sm font-extrabold py-2.5 px-4 rounded-xl transition"
+              >
+                ✕ {lang === "hi" ? "टेस्ट काटें / बंद करें" : "Close / Discard Test"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowExitModal(false)}
+                className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs font-extrabold py-2 px-4 rounded-xl transition"
+              >
+                {lang === "hi" ? "वापस टेस्ट जारी रखें" : "Continue Test"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
