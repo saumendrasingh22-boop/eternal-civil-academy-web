@@ -282,10 +282,6 @@ export default function HomePage() {
                   <span className="text-[#14347A]">UPSC &amp; State PCS</span> Exams.
                 </h1>
 
-                <p className="text-xs sm:text-[13px] text-slate-600 max-w-2xl leading-relaxed">
-                  Daily Current Affairs MCQ, Daily 20 NCERT Quiz, Free Daily Current Affairs PDF, and much more related to UPSC &amp; State PCS exams &mdash; everything in one place on a trusted portal.
-                </p>
-
                 {/* Synchronized Flowing English Spotlight (Matches Active Right Visual) */}
                 <div
                   key={heroGraphics[heroGraphicIdx].kicker}
@@ -366,8 +362,6 @@ export default function HomePage() {
               {/* Right: Larger Right-Aligned Flowing Hero Showcase (Female Aspirant -> Live CBT Laptop -> Male Aspirant) */}
               <div className="lg:col-span-4 flex flex-col items-center justify-center lg:items-end lg:pl-4">
                 <div className="relative w-48 sm:w-56 lg:w-[244px] lg:ml-auto lg:-mr-2 aspect-[5/6] flex items-center justify-center">
-                  {/* Subtle Brand Halo Backdrop */}
-                  <div className="absolute inset-x-2 bottom-2 top-4 rounded-full bg-gradient-to-tr from-[#FF9933]/15 via-[#14347A]/10 to-[#E60000]/15 border border-[#FF9933]/25 pointer-events-none" />
                   <img
                     key={heroGraphics[heroGraphicIdx].src}
                     src={heroGraphics[heroGraphicIdx].src}
