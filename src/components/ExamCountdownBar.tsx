@@ -32,7 +32,7 @@ export default function ExamCountdownBar() {
   if (!visible) return null;
 
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5">
       <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
           <span className="inline-flex items-center gap-1.5 font-extrabold text-[#0B1B3D]">
@@ -52,9 +52,9 @@ export default function ExamCountdownBar() {
 
         <Link
           href="/bookmarks"
-          className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl transition"
+          className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#9A3412] hover:text-[#E60000] bg-[#FFF7ED] border border-[#FDBA74] px-3 py-1.5 rounded-xl transition"
         >
-          <Bookmark className="w-3.5 h-3.5 fill-amber-400 text-amber-600" />
+          <Bookmark className="w-3.5 h-3.5 fill-[#FF9933] text-[#EA580C]" />
           <span>Saved Revision ({savedCount})</span>
         </Link>
       </div>

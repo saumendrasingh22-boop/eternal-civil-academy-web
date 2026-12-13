@@ -29,7 +29,6 @@ import { loadNoCodeCms, DEFAULT_NOCODE_CMS, NoCodeCmsState } from "@/lib/noCodeC
 import type { TestSeriesProgram } from "@/lib/testSeriesProgramsTypes";
 import DualPdfButton from "@/components/DualPdfButton";
 import ExamCountdownBar from "@/components/ExamCountdownBar";
-import DarkModeToggle from "@/components/DarkModeToggle";
 
 export default function HomePage() {
   const [liveCa, setLiveCa] = useState<any[]>([]);
@@ -158,79 +157,66 @@ export default function HomePage() {
               "repeating-linear-gradient(132deg, transparent 0px, transparent 118px, rgba(11, 27, 61, 0.045) 118px, rgba(11, 27, 61, 0.045) 120px)",
           }}
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-4 sm:pt-3.5 sm:pb-5 relative">
-            {/* Top-Right iPhone Mute-Style Dark/Bright Mode Switch */}
-            <div className="flex justify-end mb-1.5 sm:mb-0 sm:absolute sm:top-3.5 sm:right-6 lg:right-8 z-20">
-              <DarkModeToggle />
-            </div>
-
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-              {/* Left: Compact 2-Line Headline + Pure English Subtitle + 2 Crisp Buttons */}
-              <div className="lg:col-span-8 space-y-2.5">
-                <div className="inline-flex items-center gap-2 bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-extrabold text-[#9A3412]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />
-                  <span>UPSC CSE &bull; UPPSC PCS &bull; BPSC &bull; RO/ARO</span>
-                </div>
-
-                <h1 className="text-xl sm:text-2xl lg:text-[32px] font-black text-[#0B1B3D] tracking-tight leading-[1.18]">
-                  <span className="block">
-                    India&apos;s Smartest <span className="text-[#E60000]">Test Series</span>
-                  </span>
-                  <span className="block">
-                    for <span className="text-[#14347A]">UPSC &amp; State PCS</span> Exams.
-                  </span>
+              {/* Left: 1-Line Laptop / 2-Line Mobile Headline + Pure English Copy + Side-by-Side Mobile Buttons */}
+              <div className="lg:col-span-9 space-y-2.5">
+                <h1 className="text-[20px] sm:text-2xl lg:text-[26px] xl:text-[30px] font-black text-[#0B1B3D] tracking-tight leading-[1.2] md:whitespace-nowrap">
+                  India&apos;s Smartest <span className="text-[#E60000]">Test Series</span>{" "}
+                  <br className="md:hidden" />
+                  for <span className="text-[#14347A]">UPSC &amp; State PCS</span> Exams.
                 </h1>
 
                 <p className="text-xs sm:text-[13px] text-slate-600 max-w-2xl leading-relaxed">
                   Daily Current Affairs MCQ, Daily 20 NCERT Quiz, Free Daily Current Affairs PDF, and much more related to UPSC &amp; State PCS exams &mdash; everything in one place on a trusted portal.
                 </p>
 
-                {/* 2 Compact Brand Buttons */}
-                <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+                {/* Mobile Side-by-Side (~90% compact fit) | Desktop Clean Inline Row */}
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5 pt-0.5">
                   <Link
                     href="/test-series"
-                    className="inline-flex items-center gap-2 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs sm:text-sm font-extrabold px-5 py-2.5 rounded-xl shadow-sm transition"
+                    className="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-[11px] sm:text-sm font-extrabold px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-xl shadow-sm transition whitespace-nowrap"
                   >
-                    <Lock className="w-3.5 h-3.5 text-[#FF9933]" />
+                    <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FF9933] shrink-0" />
                     <span>Premium Test Series</span>
-                    <span className="w-4 h-4 rounded-full bg-white/15 flex items-center justify-center">
+                    <span className="hidden sm:flex w-4 h-4 rounded-full bg-white/15 items-center justify-center shrink-0">
                       <ChevronRight className="w-3 h-3" />
                     </span>
                   </Link>
 
                   <Link
                     href="/material?tab=daily-pdf"
-                    className="inline-flex items-center gap-2 bg-white hover:bg-[#FFF7ED] text-[#0B1B3D] border-2 border-[#0B1B3D]/25 hover:border-[#FF9933] text-xs sm:text-sm font-extrabold px-4 py-2 rounded-xl transition"
+                    className="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-white hover:bg-[#FFF7ED] text-[#0B1B3D] border-2 border-[#0B1B3D]/25 hover:border-[#FF9933] text-[11px] sm:text-sm font-extrabold px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl transition whitespace-nowrap"
                   >
                     <span>Free Daily CA PDF</span>
-                    <FileDown className="w-4 h-4 text-[#E60000]" />
+                    <FileDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#E60000] shrink-0" />
                   </Link>
                 </div>
 
-                {/* Tight Inline Free Daily Quiz Shortcuts */}
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-1 text-xs font-bold text-[#0B1B3D]">
+                {/* 2 Free Quiz Lines directly below the 2 buttons */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-5 pt-1 text-[11px] sm:text-xs font-bold text-[#0B1B3D]">
                   <button
                     type="button"
                     onClick={scrollToDashboard}
-                    className="inline-flex items-center gap-1.5 hover:text-[#E60000] transition"
+                    className="inline-flex items-center gap-1.5 hover:text-[#E60000] transition text-left"
                   >
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                     <span>Daily Current Affairs MCQ (Free) →</span>
                   </button>
                   <button
                     type="button"
                     onClick={scrollToDashboard}
-                    className="inline-flex items-center gap-1.5 hover:text-[#E60000] transition"
+                    className="inline-flex items-center gap-1.5 hover:text-[#E60000] transition text-left"
                   >
-                    <span className="w-2 h-2 rounded-full bg-[#FF9933]" />
+                    <span className="w-2 h-2 rounded-full bg-[#FF9933] shrink-0" />
                     <span>Daily 20 NCERT Quiz (Free) →</span>
                   </button>
                 </div>
               </div>
 
               {/* Right: Compact Circular Pop-Out Indian Female Aspirant */}
-              <div className="lg:col-span-4 flex items-center justify-center lg:justify-end">
-                <div className="relative w-36 sm:w-44 lg:w-[195px]">
+              <div className="lg:col-span-3 flex items-center justify-center lg:justify-end">
+                <div className="relative w-36 sm:w-44 lg:w-[190px]">
                   <img
                     src="/hero/aspirant-circle.png"
                     alt="Indian UPSC Aspirant with Study Book"

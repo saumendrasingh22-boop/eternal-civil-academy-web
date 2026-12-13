@@ -113,6 +113,52 @@ html.eca-dark textarea {
   border-color: #263B63 !important;
 }
 
+
+/* ECA_DARK_MODE_POLISH_V2 */
+html.eca-dark .bg-amber-50,
+html.eca-dark .bg-amber-100 {
+  background-color: rgba(255, 153, 51, 0.16) !important;
+}
+
+html.eca-dark .border-amber-200,
+html.eca-dark .border-amber-300 {
+  border-color: rgba(255, 153, 51, 0.45) !important;
+}
+
+html.eca-dark .text-amber-900,
+html.eca-dark .text-amber-800,
+html.eca-dark .text-amber-700 {
+  color: #FDBA74 !important;
+}
+
+html.eca-dark .bg-emerald-100,
+html.eca-dark .bg-emerald-50\/20 {
+  background-color: rgba(16, 185, 129, 0.18) !important;
+}
+
+html.eca-dark .border-emerald-200 {
+  border-color: rgba(52, 211, 153, 0.4) !important;
+}
+
+html.eca-dark .text-emerald-900,
+html.eca-dark .text-emerald-800 {
+  color: #6EE7B7 !important;
+}
+
+html.eca-dark .text-blue-800,
+html.eca-dark .text-blue-700 {
+  color: #93C5FD !important;
+}
+
+html.eca-dark .border-blue-200 {
+  border-color: rgba(96, 165, 250, 0.35) !important;
+}
+
+html.eca-dark .bg-slate-50\/50,
+html.eca-dark .bg-slate-200 {
+  background-color: #162442 !important;
+}
+
 /* ECA_CLEAN_PRINT_V1 */
 @media print {
   @page {

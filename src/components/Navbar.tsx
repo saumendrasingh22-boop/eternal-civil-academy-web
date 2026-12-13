@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Send, Menu, X, ShieldCheck, ChevronDown } from "lucide-react";
 import PwaInstaller from "./PwaInstaller";
 import GlobalSearchModal from "./GlobalSearchModal";
+import DarkModeToggle from "./DarkModeToggle";
 import {
   loadNoCodeCms,
   DEFAULT_NAV_ITEMS,
@@ -56,27 +57,35 @@ export default function Navbar() {
             </div>
           </Link>
 
-          <div className="flex items-center justify-end gap-2 sm:gap-2.5 w-full sm:w-auto border-t border-white/10 pt-2 sm:border-t-0 sm:pt-0 shrink-0">
-            <GlobalSearchModal />
-            <PwaInstaller />
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 w-full sm:w-auto border-t border-white/10 pt-2 sm:border-t-0 sm:pt-0 shrink-0">
+            {/* Mobile order: [DarkMode] [App Install] [Search] [Menu] | Laptop order: [Search] [DarkMode] [App Install] [Links...] */}
+            <div className="order-1 sm:order-2 flex items-center">
+              <DarkModeToggle />
+            </div>
+            <div className="order-2 sm:order-3 flex items-center">
+              <PwaInstaller />
+            </div>
+            <div className="order-3 sm:order-1 flex items-center">
+              <GlobalSearchModal />
+            </div>
 
             <Link
               href="/join-us"
-              className="hidden md:inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition"
+              className="sm:order-4 hidden md:inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition"
             >
               <span>Join Us</span>
             </Link>
 
             <Link
               href="/contact-us"
-              className="hidden md:inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition"
+              className="sm:order-5 hidden md:inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition"
             >
               <span>Contact Us</span>
             </Link>
 
             <Link
               href="/admin"
-              className="hidden sm:inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition"
+              className="sm:order-6 hidden sm:inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-yellow-400" />
               <span>Admin</span>
@@ -86,7 +95,7 @@ export default function Navbar() {
               href="https://t.me/EternalCivilAcademy"
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden lg:inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold shadow transition"
+              className="sm:order-7 hidden lg:inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white px-3.5 py-2 rounded-lg text-xs font-bold shadow transition"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Telegram</span>
@@ -94,7 +103,7 @@ export default function Navbar() {
 
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 rounded-lg bg-white/10 hover:bg-white/20"
+              className="order-4 sm:order-8 lg:hidden p-2 rounded-lg bg-white/10 hover:bg-white/20"
               aria-label="Menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
