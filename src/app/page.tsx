@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import HomeNcertQuizCard from "@/components/HomeNcertQuizCard";
 import HomeCaQuizCard from "@/components/HomeCaQuizCard";
+import CinematicHeroShowcase from "@/components/CinematicHeroShowcase";
 import {
   Newspaper,
   FileCheck2,
@@ -37,44 +38,6 @@ export default function HomePage() {
   const [testSeriesLoading, setTestSeriesLoading] = useState(true);
   const [selectedExamTag, setSelectedExamTag] = useState<string>("ALL");
   const [liveFlowIdx, setLiveFlowIdx] = useState(0);
-  const [heroGraphicIdx, setHeroGraphicIdx] = useState(0);
-
-  const heroGraphics = useMemo(
-    () => [
-      {
-        src: "/hero/aspirant-circle.webp",
-        alt: "UPSC & State PCS Aspirant",
-        kicker: "START YOUR PREPARATION",
-        tagline:
-          "Start your UPSC & State PCS preparation with Eternal Civil Academy — structured daily practice, NCERT mastery, and trusted exam guidance under one roof.",
-        caption: "Start Your Preparation",
-      },
-      {
-        src: "/hero/smart-cbt-circle.webp",
-        alt: "Eternal Civil Academy Live CBT Quiz on Laptop",
-        kicker: "INDIA'S FINEST CBT PLATFORM",
-        tagline:
-          "Attempt UPSC & State PCS mock tests on India's best exam platform — real-time CBT timer, bilingual live quizzes, instant rank analysis, and detailed solutions.",
-        caption: "Live CBT Platform",
-      },
-      {
-        src: "/hero/aspirant-male-circle.webp",
-        alt: "Indian Civil Services Aspirant Aiming for Top Rank",
-        kicker: "AIM FOR TOP RANKS",
-        tagline:
-          "Prepare for top ranks with Eternal Civil Academy's expert guidance, high-yield daily quizzes, and premium-grade UPSC & State PCS test series.",
-        caption: "Top Rank Guidance",
-      },
-    ],
-    []
-  );
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setHeroGraphicIdx((prev) => (prev + 1) % 3);
-    }, 5000);
-    return () => window.clearInterval(id);
-  }, []);
   const [liveFlowPaused, setLiveFlowPaused] = useState(false);
 
   useEffect(() => {
@@ -263,135 +226,12 @@ export default function HomePage() {
     <div className="bg-[#F8FAFC]">
       {/* 1. Clean White Diagonal-Line Hero with Circular Indian Aspirant (Zero Wasted Space, Saffron-Red-Navy-White) */}
       {cms.homeSections.coverHero && (
-        <section
-          id="eca-hero-section"
-          className="bg-white border-b border-slate-200 overflow-hidden relative transition-colors duration-300"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(132deg, transparent 0px, transparent 118px, rgba(11, 27, 61, 0.045) 118px, rgba(11, 27, 61, 0.045) 120px)",
-          }}
-        >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-              {/* Left: 1-Line Laptop / 2-Line Mobile Headline + Pure English Copy + Side-by-Side Mobile Buttons */}
-              <div className="lg:col-span-8 space-y-2.5">
-                <h1 className="text-[17.5px] sm:text-2xl lg:text-[26px] xl:text-[29px] font-black text-[#0B1B3D] tracking-tight leading-[1.22] text-center lg:text-left mx-auto lg:mx-0 max-w-[360px] sm:max-w-none [text-wrap:balance]">
-                  India&apos;s Smartest <span className="text-[#E60000]">Test Series &amp;</span>
-                  <br className="sm:hidden" />{" "}
-                  <span className="text-[#E60000]">Guidance</span> for{" "}
-                  <span className="text-[#14347A]">UPSC &amp; State PCS</span> Exams.
-                </h1>
-
-                {/* Synchronized Flowing English Spotlight (Matches Active Right Visual) */}
-                <div
-                  key={heroGraphics[heroGraphicIdx].kicker}
-                  className="eca-hero-graphic-in rounded-xl bg-slate-50/90 border border-slate-200 border-l-[3px] border-l-[#FF9933] px-3.5 py-2.5 max-w-2xl"
-                >
-                  <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#E60000]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#FF9933]" />
-                    <span>{heroGraphics[heroGraphicIdx].kicker}</span>
-                  </div>
-                  <p className="mt-1 text-xs sm:text-[13px] font-bold text-[#0B1B3D] leading-snug">
-                    {heroGraphics[heroGraphicIdx].tagline}
-                  </p>
-                </div>
-
-                {/* Mobile Side-by-Side (~90% compact fit) | Desktop Clean Inline Row */}
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5 pt-0.5">
-                  <Link
-                    href="/test-series"
-                    className="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-[11px] sm:text-sm font-extrabold px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-xl shadow-sm transition whitespace-nowrap"
-                  >
-                    <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#FF9933] shrink-0" />
-                    <span>Premium Test Series</span>
-                    <span className="hidden sm:flex w-4 h-4 rounded-full bg-white/15 items-center justify-center shrink-0">
-                      <ChevronRight className="w-3 h-3" />
-                    </span>
-                  </Link>
-
-                  <Link
-                    href="/material?tab=daily-pdf"
-                    className="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-white hover:bg-[#FFF7ED] text-[#0B1B3D] border-2 border-[#0B1B3D]/25 hover:border-[#FF9933] text-[11px] sm:text-sm font-extrabold px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl transition whitespace-nowrap"
-                  >
-                    <span>Free Daily CA PDF</span>
-                    <FileDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#E60000] shrink-0" />
-                  </Link>
-                </div>
-
-                {/* Automatic Smooth Vertical Flowing LIVE Ticker (Rotates Free Quizzes, PDFs, Latest CA & Test Series) */}
-                <div
-                  onMouseEnter={() => setLiveFlowPaused(true)}
-                  onMouseLeave={() => setLiveFlowPaused(false)}
-                  className="pt-1"
-                >
-                  <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 max-w-full sm:max-w-xl shadow-xs overflow-hidden">
-                    <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0">
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                      </span>
-                      <span>LIVE</span>
-                    </span>
-
-                    <div className="min-w-0 flex-1 overflow-hidden">
-                      {activeFlowItem.href ? (
-                        <Link
-                          key={liveFlowIdx}
-                          href={activeFlowItem.href}
-                          className="eca-live-flow-item flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition truncate"
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${activeFlowItem.dotColor} shrink-0`} />
-                          <span className="truncate">{activeFlowItem.label}</span>
-                        </Link>
-                      ) : (
-                        <button
-                          key={liveFlowIdx}
-                          type="button"
-                          onClick={scrollToDashboard}
-                          className="eca-live-flow-item w-full flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition text-left truncate"
-                        >
-                          <span className={`w-1.5 h-1.5 rounded-full ${activeFlowItem.dotColor} shrink-0`} />
-                          <span className="truncate">{activeFlowItem.label}</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right: Larger Right-Aligned Flowing Hero Showcase (Female Aspirant -> Live CBT Laptop -> Male Aspirant) */}
-              <div className="lg:col-span-4 flex flex-col items-center justify-center lg:items-end lg:pl-4">
-                <div className="relative w-48 sm:w-56 lg:w-[244px] lg:ml-auto lg:-mr-2 aspect-[5/6] flex items-center justify-center">
-                  <img
-                    key={heroGraphics[heroGraphicIdx].src}
-                    src={heroGraphics[heroGraphicIdx].src}
-                    width={244}
-                    height={292}
-                    decoding="async"
-                    alt={heroGraphics[heroGraphicIdx].alt}
-                    className="eca-hero-graphic-in relative z-10 w-full h-full object-contain block select-none drop-shadow-md"
-                  />
-                </div>
-                {/* Minimal Tap-to-Switch Progress Dots */}
-                <div className="flex items-center gap-1.5 mt-1.5 lg:mr-4" aria-label="Hero showcase switcher">
-                  {heroGraphics.map((g, i) => (
-                    <button
-                      key={g.src}
-                      type="button"
-                      onClick={() => setHeroGraphicIdx(i)}
-                      aria-label={g.caption}
-                      className={`h-1.5 rounded-full transition-all duration-300 ${
-                        heroGraphicIdx === i
-                          ? "w-6 bg-[#E60000]"
-                          : "w-1.5 bg-slate-300 hover:bg-[#0B1B3D]/50"
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+        <CinematicHeroShowcase
+          activeFlowItem={activeFlowItem}
+          liveFlowIdx={liveFlowIdx}
+          setLiveFlowPaused={setLiveFlowPaused}
+          scrollToDashboard={scrollToDashboard}
+        />
       )}
 
       {/* Optional Quick Access Icon Grid (Toggleable in Admin) */}
