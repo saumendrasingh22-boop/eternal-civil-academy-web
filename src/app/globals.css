@@ -160,6 +160,57 @@ html.eca-dark .bg-slate-200 {
 }
 
 
+/* ECA_DARK_MODE_CLICKABLE_CONTRAST_V3 */
+/* Make dark/navy/black active buttons, tabs, and clickable links pop clearly on dark backgrounds */
+html.eca-dark button.bg-\[\#0B1B3D\],
+html.eca-dark a.bg-\[\#0B1B3D\],
+html.eca-dark [role="button"].bg-\[\#0B1B3D\],
+html.eca-dark button.bg-\[\#08132B\],
+html.eca-dark a.bg-\[\#08132B\],
+html.eca-dark button.bg-\[\#0F172A\],
+html.eca-dark a.bg-\[\#0F172A\],
+html.eca-dark button.bg-\[\#14347A\],
+html.eca-dark a.bg-\[\#14347A\],
+html.eca-dark button.bg-slate-900,
+html.eca-dark a.bg-slate-900,
+html.eca-dark button.bg-slate-800,
+html.eca-dark a.bg-slate-800,
+html.eca-dark button.bg-black,
+html.eca-dark a.bg-black {
+  background-color: #1D4ED8 !important;
+  color: #FFFFFF !important;
+  border-color: #60A5FA !important;
+  box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.45), 0 4px 12px rgba(29, 78, 216, 0.35) !important;
+}
+
+html.eca-dark button.bg-\[\#0B1B3D\]:hover,
+html.eca-dark a.bg-\[\#0B1B3D\]:hover,
+html.eca-dark button.bg-\[\#14347A\]:hover,
+html.eca-dark a.bg-\[\#14347A\]:hover,
+html.eca-dark button.bg-slate-900:hover,
+html.eca-dark a.bg-slate-900:hover,
+html.eca-dark button.bg-slate-800:hover,
+html.eca-dark a.bg-slate-800:hover,
+html.eca-dark button.bg-black:hover,
+html.eca-dark a.bg-black:hover {
+  background-color: #2563EB !important;
+  border-color: #93C5FD !important;
+}
+
+/* Crisp contrast for small navy badges/pills inside dark cards */
+html.eca-dark span.bg-\[\#0B1B3D\],
+html.eca-dark span.bg-slate-900 {
+  background-color: #1E3A8A !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(96, 165, 250, 0.5) !important;
+}
+
+/* Ensure active nav tab & selected dark-border buttons stay sharp */
+html.eca-dark button.border-\[\#0B1B3D\],
+html.eca-dark a.border-\[\#0B1B3D\] {
+  border-color: #60A5FA !important;
+}
+
 /* ECA_LIVE_FLOW_TICKER_V1 */
 @keyframes ecaLiveFlowIn {
   0% {
