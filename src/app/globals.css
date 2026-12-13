@@ -314,3 +314,14 @@ html.eca-dark a.border-\[\#0B1B3D\] {
     page-break-inside: avoid;
   }
 }
+
+/* === ECA_2G_3G_LITE_NET_SMOOTH_MODE === */
+html.eca-lite-net * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.eca-lite-net .shadow-2xl,
+html.eca-lite-net .shadow-xl,
+html.eca-lite-net .shadow-lg {
+  box-shadow: 0 2px 8px rgba(11, 27, 61, 0.08) !important;
+}

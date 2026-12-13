@@ -1,13 +1,14 @@
-import IosInstallBanner from "@/components/IosInstallBanner";
+import dynamic from "next/dynamic";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import MobileBottomNav from "@/components/MobileBottomNav";
 import Footer from "@/components/Footer";
-import AnnouncementAndPopup from "@/components/AnnouncementAndPopup";
+const AnnouncementAndPopup = dynamic(() => import("@/components/AnnouncementAndPopup"), { ssr: false });
 import CloudStateHydrator from "@/components/CloudStateHydrator";
-import StudentInquiryWidget from "@/components/StudentInquiryWidget";
+const StudentInquiryWidget = dynamic(() => import("@/components/StudentInquiryWidget"), { ssr: false });
+const IosInstallBanner = dynamic(() => import("@/components/IosInstallBanner"), { ssr: false });
 import GlobalBackGuard from "@/components/GlobalBackGuard";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -106,6 +107,10 @@ export default function RootLayout({
 
   return (
     <html lang="en">
+      <head>
+        <link rel="preload" as="image" href="/hero/aspirant-circle.webp" />
+        <link rel="preload" as="image" href="/logo.jpg" />
+      </head>
       <body className={`${inter.className} bg-[#F4F6FA] text-slate-900 antialiased pb-16 lg:pb-0`}>
         <script
           type="application/ld+json"

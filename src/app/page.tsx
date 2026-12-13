@@ -41,18 +41,39 @@ export default function HomePage() {
   const [liveFlowPaused, setLiveFlowPaused] = useState(false);
 
   useEffect(() => {
-    fetch("/api/current-affairs?_t=" + Date.now(), { cache: "no-store" })
+    // Instant SWR hydration from sessionStorage (0ms paint on 2G/3G repeat & back navigation)
+    try {
+      const cachedCa = window.sessionStorage.getItem("eca_home_ca_v1");
+      if (cachedCa) {
+        const parsed = JSON.parse(cachedCa);
+        if (Array.isArray(parsed) && parsed.length > 0) setLiveCa(parsed);
+      }
+      const cachedTs = window.sessionStorage.getItem("eca_home_ts_v1");
+      if (cachedTs) {
+        const parsed = JSON.parse(cachedTs);
+        if (Array.isArray(parsed)) {
+          setTestSeriesPrograms(parsed);
+          setTestSeriesLoading(false);
+        }
+      }
+    } catch {}
+
+    fetch("/api/current-affairs")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (Array.isArray(d?.articles) && d.articles.length > 0) setLiveCa(d.articles);
+        if (Array.isArray(d?.articles) && d.articles.length > 0) {
+          setLiveCa(d.articles);
+          try { window.sessionStorage.setItem("eca_home_ca_v1", JSON.stringify(d.articles.slice(0, 12))); } catch {}
+        }
       })
       .catch(() => {});
 
-    fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" })
+    fetch("/api/test-series-programs")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (Array.isArray(d?.programs)) {
           setTestSeriesPrograms(d.programs);
+          try { window.sessionStorage.setItem("eca_home_ts_v1", JSON.stringify(d.programs)); } catch {}
         }
       })
       .catch(() => {})
@@ -77,7 +98,8 @@ export default function HomePage() {
       } catch {}
     };
     loadBooks();
-    fetch("/api/cms-state?key=premium_books&_t=" + Date.now(), { cache: "no-store" })
+    const booksTimer = window.setTimeout(() => {
+    fetch("/api/cms-state?key=premium_books")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.synced && Array.isArray(d.value)) {
@@ -89,8 +111,9 @@ export default function HomePage() {
         }
       })
       .catch(() => {});
+    }, 850);
     window.addEventListener("eca-premium-books-updated", loadBooks);
-    return () => window.removeEventListener("eca-premium-books-updated", loadBooks);
+    return () => { window.clearTimeout(booksTimer); window.removeEventListener("eca-premium-books-updated", loadBooks); };
   }, []);
 
   const [batches, setBatches] = useState<BatchItem[]>(DEFAULT_BATCHES);

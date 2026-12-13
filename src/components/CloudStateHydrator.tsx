@@ -15,23 +15,72 @@ const KEY_MAP: { apiKey: string; storageKey: string; eventName: string }[] = [
 export default function CloudStateHydrator() {
   useEffect(() => {
     let active = true;
-    fetch("/api/cms-state?key=all", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data?.synced || !data?.values) return;
-        for (const item of KEY_MAP) {
-          const val = data.values[item.apiKey];
-          if (val !== undefined && val !== null) {
-            try {
-              window.localStorage.setItem(item.storageKey, JSON.stringify(val));
-              window.dispatchEvent(new Event(item.eventName));
-            } catch {}
+
+    // 1. Auto-detect 2G / Save-Data networks and enable ultra-smooth Lite CSS mode
+    const applyNetMode = () => {
+      try {
+        const conn = (navigator as any)?.connection;
+        const slow =
+          Boolean(conn?.saveData) ||
+          conn?.effectiveType === "2g" ||
+          conn?.effectiveType === "slow-2g";
+        document.documentElement.classList.toggle("eca-lite-net", slow);
+      } catch {}
+    };
+    applyNetMode();
+    try {
+      const conn = (navigator as any)?.connection;
+      if (conn?.addEventListener) conn.addEventListener("change", applyNetMode);
+    } catch {}
+
+    // 2. Register 2G/Offline-First Service Worker automatically on idle
+    const runIdle = (fn: () => void, fallbackMs: number) => {
+      if (typeof (window as any).requestIdleCallback === "function") {
+        const id = (window as any).requestIdleCallback(fn, { timeout: fallbackMs + 800 });
+        return () => {
+          try {
+            (window as any).cancelIdleCallback(id);
+          } catch {}
+        };
+      }
+      const tid = window.setTimeout(fn, fallbackMs);
+      return () => window.clearTimeout(tid);
+    };
+
+    const cancelSw = runIdle(() => {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/sw.js").catch(() => {});
+      }
+    }, 1200);
+
+    // 3. Defer global CMS sync until after initial Hero & Quizzes paint (prevents 2G API congestion)
+    const cancelCms = runIdle(() => {
+      if (!active) return;
+      fetch("/api/cms-state?key=all", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active || !data?.synced || !data?.values) return;
+          for (const item of KEY_MAP) {
+            const val = data.values[item.apiKey];
+            if (val !== undefined && val !== null) {
+              try {
+                window.localStorage.setItem(item.storageKey, JSON.stringify(val));
+                window.dispatchEvent(new Event(item.eventName));
+              } catch {}
+            }
           }
-        }
-      })
-      .catch(() => {});
+        })
+        .catch(() => {});
+    }, 900);
+
     return () => {
       active = false;
+      cancelSw();
+      cancelCms();
+      try {
+        const conn = (navigator as any)?.connection;
+        if (conn?.removeEventListener) conn.removeEventListener("change", applyNetMode);
+      } catch {}
     };
   }, []);
 
