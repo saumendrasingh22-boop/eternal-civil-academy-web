@@ -159,6 +159,23 @@ html.eca-dark .bg-slate-200 {
   background-color: #162442 !important;
 }
 
+
+/* ECA_LIVE_FLOW_TICKER_V1 */
+@keyframes ecaLiveFlowIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.eca-live-flow-item {
+  animation: ecaLiveFlowIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* ECA_CLEAN_PRINT_V1 */
 @media print {
   @page {

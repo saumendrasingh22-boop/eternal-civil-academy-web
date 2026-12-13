@@ -36,6 +36,8 @@ export default function HomePage() {
   const [testSeriesPrograms, setTestSeriesPrograms] = useState<TestSeriesProgram[]>([]);
   const [testSeriesLoading, setTestSeriesLoading] = useState(true);
   const [selectedExamTag, setSelectedExamTag] = useState<string>("ALL");
+  const [liveFlowIdx, setLiveFlowIdx] = useState(0);
+  const [liveFlowPaused, setLiveFlowPaused] = useState(false);
 
   useEffect(() => {
     fetch("/api/current-affairs?_t=" + Date.now(), { cache: "no-store" })
@@ -123,6 +125,66 @@ export default function HomePage() {
     );
   }, [testSeriesPrograms, selectedExamTag]);
 
+  const liveFlowItems = useMemo(() => {
+    const list: { badge: string; dotColor: string; label: string; href?: string; scrollToDash?: boolean }[] = [
+      {
+        badge: "FREE QUIZ",
+        dotColor: "bg-emerald-500",
+        label: "Daily Current Affairs MCQ (Free) — Attempt Today's Timed Quiz →",
+        scrollToDash: true,
+      },
+      {
+        badge: "FREE QUIZ",
+        dotColor: "bg-[#FF9933]",
+        label: "Daily 20 NCERT Quiz (Free) — 20 Min Full-Screen CBT Ready →",
+        scrollToDash: true,
+      },
+      {
+        badge: "FREE PDF",
+        dotColor: "bg-sky-500",
+        label: "Free Daily Current Affairs PDF — Download Bilingual Notes →",
+        href: "/material?tab=daily-pdf",
+      },
+    ];
+
+    if (liveCa.length > 0) {
+      const latest = liveCa[0];
+      const title = latest?.title || latest?.titleHi || latest?.title_hi;
+      if (title) {
+        list.push({
+          badge: "TODAY CA",
+          dotColor: "bg-[#E60000]",
+          label: `Latest CA: ${title} →`,
+          href: `/current-affairs/${latest.slug}?lang=${caLang}`,
+        });
+      }
+    }
+
+    if (testSeriesPrograms.length > 0) {
+      const topSeries = testSeriesPrograms[0];
+      if (topSeries?.titleEn) {
+        list.push({
+          badge: "LIVE CBT",
+          dotColor: "bg-[#FF9933]",
+          label: `Live Test Series: ${topSeries.titleEn} →`,
+          href: "/test-series",
+        });
+      }
+    }
+
+    return list;
+  }, [liveCa, caLang, testSeriesPrograms]);
+
+  useEffect(() => {
+    if (liveFlowPaused || liveFlowItems.length <= 1) return;
+    const timer = setInterval(() => {
+      setLiveFlowIdx((prev) => (prev + 1) % liveFlowItems.length);
+    }, 3400);
+    return () => clearInterval(timer);
+  }, [liveFlowPaused, liveFlowItems.length]);
+
+  const activeFlowItem = liveFlowItems[liveFlowIdx % liveFlowItems.length] || liveFlowItems[0];
+
   const scrollToDashboard = () => {
     const el = document.getElementById("home-dashboard");
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -193,24 +255,44 @@ export default function HomePage() {
                   </Link>
                 </div>
 
-                {/* 2 Free Quiz Lines directly below the 2 buttons */}
-                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-5 pt-1 text-[11px] sm:text-xs font-bold text-[#0B1B3D]">
-                  <button
-                    type="button"
-                    onClick={scrollToDashboard}
-                    className="inline-flex items-center gap-1.5 hover:text-[#E60000] transition text-left"
-                  >
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                    <span>Daily Current Affairs MCQ (Free) →</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={scrollToDashboard}
-                    className="inline-flex items-center gap-1.5 hover:text-[#E60000] transition text-left"
-                  >
-                    <span className="w-2 h-2 rounded-full bg-[#FF9933] shrink-0" />
-                    <span>Daily 20 NCERT Quiz (Free) →</span>
-                  </button>
+                {/* Automatic Smooth Vertical Flowing LIVE Ticker (Rotates Free Quizzes, PDFs, Latest CA & Test Series) */}
+                <div
+                  onMouseEnter={() => setLiveFlowPaused(true)}
+                  onMouseLeave={() => setLiveFlowPaused(false)}
+                  className="pt-1"
+                >
+                  <div className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 max-w-full sm:max-w-xl shadow-xs overflow-hidden">
+                    <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0">
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                      </span>
+                      <span>LIVE</span>
+                    </span>
+
+                    <div className="min-w-0 flex-1 overflow-hidden">
+                      {activeFlowItem.href ? (
+                        <Link
+                          key={liveFlowIdx}
+                          href={activeFlowItem.href}
+                          className="eca-live-flow-item flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition truncate"
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${activeFlowItem.dotColor} shrink-0`} />
+                          <span className="truncate">{activeFlowItem.label}</span>
+                        </Link>
+                      ) : (
+                        <button
+                          key={liveFlowIdx}
+                          type="button"
+                          onClick={scrollToDashboard}
+                          className="eca-live-flow-item w-full flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition text-left truncate"
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${activeFlowItem.dotColor} shrink-0`} />
+                          <span className="truncate">{activeFlowItem.label}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
 
