@@ -111,19 +111,35 @@ export default function HomeCaQuizCard() {
   const [filter, setFilter] = useState<"all" | "mistakes">("all");
   const [savedScores, setSavedScores] = useState<Record<string, { score: number; total: number }>>({});
 
+  const handleExitFullscreen = useCallback(() => {
+    if (started && !submitted) {
+      const ok = window.confirm(
+        lang === "hi"
+          ? "क्या आप टेस्ट से बाहर निकलना चाहते हैं? अभी का टेस्ट बंद हो जाएगा।"
+          : "Are you sure you want to exit the live test?"
+      );
+      if (!ok) return;
+      setStarted(false);
+    }
+    setIsExpanded(false);
+  }, [started, submitted, lang]);
+
   useEffect(() => {
     if (!isExpanded) return;
-    const prev = document.body.style.overflow;
+    const prevBody = document.body.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
     document.body.style.overflow = "hidden";
+    document.documentElement.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsExpanded(false);
+      if (e.key === "Escape") handleExitFullscreen();
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prev;
+      document.body.style.overflow = prevBody;
+      document.documentElement.style.overflow = prevHtml;
       window.removeEventListener("keydown", onKey);
     };
-  }, [isExpanded]);
+  }, [isExpanded, handleExitFullscreen]);
 
   useEffect(() => {
     let active = true;
@@ -259,6 +275,7 @@ export default function HomeCaQuizCard() {
     setIdx(0);
     setSecondsLeft(questions.length * 60);
     setStarted(true);
+    setIsExpanded(true);
   };
 
   const handleReattempt = () => {
@@ -269,6 +286,7 @@ export default function HomeCaQuizCard() {
     setFilter("all");
     setSecondsLeft(questions.length > 0 ? questions.length * 60 : DEFAULT_DURATION_SEC);
     setStarted(true);
+    setIsExpanded(true);
     try {
       localStorage.removeItem(STORAGE_PREFIX + selectedMeta.date);
     } catch {}
@@ -284,12 +302,13 @@ export default function HomeCaQuizCard() {
   );
 
   const totalMins = Math.max(1, questions.length || 5);
+  const isLiveExamMode = started && !submitted;
 
   return (
     <div
       className={
         isExpanded
-          ? "fixed inset-0 z-[100] bg-slate-100 flex flex-col justify-between overflow-hidden"
+          ? "fixed inset-0 z-[100] h-[100dvh] w-screen bg-slate-100 flex flex-col justify-between overflow-hidden"
           : "lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between"
       }
     >
@@ -314,18 +333,19 @@ export default function HomeCaQuizCard() {
               </h2>
               <p className={isExpanded ? "text-[11px] sm:text-xs text-slate-300" : "text-[10px] text-slate-300"}>
                 {questions.length || 5} Current Affairs MCQs &bull; +1 / -1/3
+                {selectedMeta && isExpanded ? ` • ${fmtDate(selectedMeta.date)}` : ""}
               </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              {started && !submitted && (
+              {isLiveExamMode && (
                 <span
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold tabular-nums ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-extrabold tabular-nums ${
                     secondsLeft <= 60
                       ? "bg-[#E60000] text-white animate-pulse"
                       : "bg-amber-400 text-[#0B1B3D]"
                   }`}
                 >
-                  <Clock className="w-3 h-3" />
+                  <Clock className="w-3.5 h-3.5" />
                   {fmtTimer(secondsLeft)}
                 </span>
               )}
@@ -351,9 +371,9 @@ export default function HomeCaQuizCard() {
               </div>
               <button
                 type="button"
-                onClick={() => setIsExpanded((v) => !v)}
-                title={isExpanded ? "Exit Fullscreen" : "Expand Fullscreen"}
-                aria-label={isExpanded ? "Exit Fullscreen" : "Expand Fullscreen"}
+                onClick={() => (isExpanded ? handleExitFullscreen() : setIsExpanded(true))}
+                title={isExpanded ? "Exit Test Window" : "Expand Fullscreen"}
+                aria-label={isExpanded ? "Exit Test Window" : "Expand Fullscreen"}
                 className={
                   isExpanded
                     ? "px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold flex items-center gap-1.5 transition"
@@ -363,7 +383,7 @@ export default function HomeCaQuizCard() {
                 {isExpanded ? (
                   <>
                     <Minimize2 className="w-4 h-4" />
-                    <span className="hidden sm:inline">Exit</span>
+                    <span className="hidden sm:inline">{lang === "hi" ? "बाहर निकलें" : "Exit"}</span>
                   </>
                 ) : (
                   <Maximize2 className="w-4 h-4" />
@@ -373,7 +393,8 @@ export default function HomeCaQuizCard() {
           </div>
         </div>
 
-        {tests.length > 0 && (
+        {/* Hide date selector while live test is running for a distraction-free exam experience */}
+        {tests.length > 0 && !isLiveExamMode && (
           <div className={isExpanded ? "bg-white border-b border-slate-200 px-4 sm:px-8 py-2.5 shrink-0" : "px-4 py-2.5 bg-slate-50 border-b border-slate-100"}>
             <div className={isExpanded ? "max-w-4xl mx-auto w-full flex items-center gap-2.5" : "flex items-center gap-2"}>
               <Calendar className="w-4 h-4 text-[#E60000] shrink-0" />
@@ -422,8 +443,8 @@ export default function HomeCaQuizCard() {
                   </h3>
                   <p className="text-[11px] sm:text-xs text-slate-500">
                     {lang === "hi"
-                      ? "प्रश्न देखने के लिए पहले टेस्ट शुरू करें। टेस्ट शुरू होते ही टाइमर चालू हो जाएगा।"
-                      : "Start the test to unlock questions. The countdown timer begins automatically."}
+                      ? "टेस्ट शुरू करते ही फुल-स्क्रीन टेस्ट विंडो और टाइमर अपने आप चालू हो जाएगा।"
+                      : "Starting the test opens a full-screen exam window and starts the timer automatically."}
                   </p>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
