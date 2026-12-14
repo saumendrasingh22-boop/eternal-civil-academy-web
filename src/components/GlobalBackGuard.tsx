@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 declare global {
@@ -9,20 +9,65 @@ declare global {
   }
 }
 
-function getParentTabForDeepPath(pathname: string): string | null {
-  if (!pathname || pathname === "/") return null;
-  if (pathname.startsWith("/test-series/")) return "/test-series";
-  if (pathname.startsWith("/current-affairs/")) return "/current-affairs";
-  if (pathname.startsWith("/batches/")) return "/batches";
-  if (pathname.startsWith("/state-special/")) return "/state-special";
-  if (pathname.startsWith("/student-hub/")) return "/student-hub";
-  if (pathname.startsWith("/p/")) return "/";
-  return null;
+/**
+ * Builds the exact step-by-step ancestor chain back to Home ("/") for any deep-linked URL.
+ * Example:
+ *  - /test-series/live-cbt?series=uppcs-2027  -> ["/", "/test-series", "/test-series?series=uppcs-2027"]
+ *  - /test-series?series=uppcs-2027           -> ["/", "/test-series"]
+ *  - /material?tab=daily-pdf&date=2026-12-14  -> ["/", "/material"]
+ *  - /batches/upsc-2027                       -> ["/", "/batches"]
+ *  - /test-series                             -> ["/"]
+ *  - /                                        -> []  (Back on Home exits website)
+ */
+function getBreadcrumbChain(pathname: string, search: string): string[] {
+  if (!pathname || pathname === "/") return [];
+
+  const sp = new URLSearchParams(search || "");
+
+  if (pathname === "/test-series/live-cbt") {
+    const series = (sp.get("series") || "").trim();
+    if (series) {
+      return ["/", "/test-series", `/test-series?series=${encodeURIComponent(series)}`];
+    }
+    return ["/", "/test-series"];
+  }
+
+  if (pathname.startsWith("/test-series/")) {
+    return ["/", "/test-series"];
+  }
+
+  if (pathname === "/test-series") {
+    const series = (sp.get("series") || "").trim();
+    if (series) {
+      return ["/", "/test-series"];
+    }
+    return ["/"];
+  }
+
+  if (pathname === "/material") {
+    if (sp.get("tab") || sp.get("date")) {
+      return ["/", "/material"];
+    }
+    return ["/"];
+  }
+
+  if (pathname.startsWith("/current-affairs/")) return ["/", "/current-affairs"];
+  if (pathname.startsWith("/batches/")) return ["/", "/batches"];
+  if (pathname.startsWith("/state-special/")) return ["/", "/state-special"];
+  if (pathname.startsWith("/student-hub/")) return ["/", "/student-hub"];
+
+  // Any other top-level page (/pyq, /syllabus, /schemes, /p/..., etc.) steps back to Home ("/")
+  return ["/"];
 }
 
 export default function GlobalBackGuard() {
   const pathname = usePathname();
   const router = useRouter();
+  const renderedPathRef = useRef<string>(pathname || "/");
+
+  useEffect(() => {
+    renderedPathRef.current = pathname || "/";
+  }, [pathname]);
 
   // 1. Preserve exact scroll position when stepping 1 step back
   useEffect(() => {
@@ -34,10 +79,11 @@ export default function GlobalBackGuard() {
     } catch {}
   }, []);
 
-  // 2. External Deep-Link Back Guard (WhatsApp / Telegram -> stay inside website tab on Back!)
+  // 2. External Deep-Link Multi-Level Back Chain:
+  //    Test -> Test Series -> All Test Series -> Home ("/") -> Exit Website
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const parentTab = getParentTabForDeepPath(pathname || "");
+
     const hasInternalNav = Boolean(window.sessionStorage.getItem("eca_internal_nav_v1"));
     const isExternalEntry =
       !hasInternalNav &&
@@ -47,19 +93,52 @@ export default function GlobalBackGuard() {
       window.sessionStorage.setItem("eca_internal_nav_v1", "1");
     } catch {}
 
-    if (parentTab && isExternalEntry && !window.history.state?.ecaDeepGuarded) {
+    const chain = getBreadcrumbChain(pathname || "/", window.location.search || "");
+    if (isExternalEntry && chain.length > 0 && !window.history.state?.ecaChainBuilt) {
       try {
-        const currentUrl = window.location.pathname + window.location.search + window.location.hash;
-        window.history.replaceState({ ecaDeepParent: parentTab }, "", parentTab);
-        window.history.pushState({ ecaDeepGuarded: true, parentTab }, "", currentUrl);
+        const currentFull = window.location.pathname + window.location.search + window.location.hash;
+        // Replace external entry with Home ("/") so pressing Back on Home exits the website
+        window.history.replaceState(
+          { ecaChainTarget: chain[0], ecaChainBuilt: true },
+          "",
+          chain[0]
+        );
+        // Push each intermediate parent tab
+        for (let i = 1; i < chain.length; i++) {
+          const isSeriesRoot = chain[i] === "/test-series";
+          window.history.pushState(
+            {
+              ecaChainTarget: chain[i],
+              ecaChainBuilt: true,
+              ...(isSeriesRoot ? { ecaSeriesRoot: true } : {}),
+            },
+            "",
+            chain[i]
+          );
+        }
+        // Push the current deep-linked URL on top
+        window.history.pushState(
+          { ecaChainCurrent: true, ecaChainBuilt: true },
+          "",
+          currentFull
+        );
       } catch {}
     }
 
     const onPopState = (ev: PopStateEvent) => {
       if (window.__ecaTestActive) return;
-      const targetParent = ev.state?.ecaDeepParent;
-      if (typeof targetParent === "string" && targetParent.startsWith("/")) {
-        router.replace(targetParent);
+      const target = ev.state?.ecaChainTarget;
+      if (typeof target === "string" && target.startsWith("/")) {
+        try {
+          const targetUrl = new URL(target, window.location.origin);
+          // If stepping across different Next.js routes (e.g. /test-series -> / or /live-cbt -> /test-series?series=X),
+          // navigate cleanly with router.replace so the browser history index stays intact.
+          if (targetUrl.pathname !== renderedPathRef.current) {
+            router.replace(target);
+          }
+        } catch {
+          router.replace(target);
+        }
       }
     };
 

@@ -415,10 +415,12 @@ export default function LiveCbtSimulatorPage() {
     setShowExitModal(false);
     const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
     const stepsBack = hasGuard ? -2 : -1;
+    const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
+    const fallbackSeriesUrl = spSeries ? `/test-series?series=${encodeURIComponent(spSeries)}` : "/test-series";
     if (window.history.length > (hasGuard ? 2 : 1)) {
       window.history.go(stepsBack);
     } else {
-      window.location.replace("/test-series");
+      window.location.replace(fallbackSeriesUrl);
     }
   };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Calendar,
@@ -71,6 +71,7 @@ function renderHighlightIcon(text: string) {
 
 export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "hi" }) {
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
+  const programsRef = useRef<TestSeriesProgram[]>([]);
   const [loading, setLoading] = useState(true);
   const [attemptStats, setAttemptStats] = useState<Record<string, { attempts: number; firstScore: number; firstMax: number }>>({});
   const [pausedStats, setPausedStats] = useState<Record<string, { currentIdx: number; timeLeft: number; totalQuestions?: number }>>({});
@@ -101,42 +102,90 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.programs)) {
+          programsRef.current = d.programs;
           setPrograms(d.programs);
           try {
             const sp = new URLSearchParams(window.location.search);
             const qSeries = (sp.get("series") || "").trim();
             const qTest = (sp.get("test") || "").trim();
             if (qSeries) {
-              const found = d.programs.find((p: TestSeriesProgram) => p.slug === qSeries || p.id === qSeries);
+              const qLower = qSeries.toLowerCase();
+              const found = d.programs.find(
+                (p: TestSeriesProgram) =>
+                  (p.slug || "").toLowerCase() === qLower || (p.id || "").toLowerCase() === qLower
+              );
               if (found) {
-                if (!window.history.state?.ecaSeriesId) {
-                  try {
-                    const currentFull = window.location.pathname + window.location.search + window.location.hash;
-                    window.history.replaceState({ ecaSeriesRoot: true }, "", "/test-series");
-                    window.history.pushState({ ecaSeriesId: found.id }, "", currentFull);
-                  } catch {}
-                }
+                const cleanSeriesSlug = found.slug || found.id;
+                const cleanSeriesUrl = `/test-series?series=${encodeURIComponent(cleanSeriesSlug)}`;
+
+                // Keep clean step-by-step history (Home -> /test-series -> /test-series?series=<slug>)
+                // Strip &test=... from the series history entry so pressing Back from Live CBT NEVER loops!
+                try {
+                  if (window.history.state?.ecaChainBuilt) {
+                    window.history.replaceState(
+                      { ...window.history.state, ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
+                      "",
+                      cleanSeriesUrl
+                    );
+                  } else if (!window.history.state?.ecaSeriesId) {
+                    window.history.replaceState({ ecaSeriesRoot: true, ecaChainTarget: "/test-series" }, "", "/test-series");
+                    window.history.pushState({ ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug }, "", cleanSeriesUrl);
+                  } else if (qTest) {
+                    window.history.replaceState(
+                      { ...window.history.state, ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
+                      "",
+                      cleanSeriesUrl
+                    );
+                  }
+                } catch {}
+
                 setSelectedId(found.id);
+
                 if (qTest) {
+                  const qtLower = qTest.toLowerCase();
                   const target = (found.tests || []).find(
-                    (t: ScheduledSeriesTest) => t.id === qTest || t.linkedSmartQuizSlug === qTest
+                    (t: ScheduledSeriesTest) =>
+                      (t.id || "").toLowerCase() === qtLower ||
+                      (t.linkedSmartQuizSlug || "").toLowerCase() === qtLower ||
+                      String(t.testNumber) === qTest
                   );
                   if (target) {
                     const st = getItemUnlockState(found.id);
                     const unlocked = st.status === "approved" || found.priceInr === 0;
                     const freeDemo = target.isDemoFree || target.manualOverride === "force_unlocked";
                     const timeOpen = isTestTimeReached(target, Date.now());
+
+                    const ttl = `${target.titleEn || ""} ${target.titleHi || ""} ${target.syllabus || ""}`.toLowerCase();
+                    const isFull =
+                      ttl.includes("full") ||
+                      ttl.includes("flt") ||
+                      ttl.includes("mock") ||
+                      ttl.includes("csat") ||
+                      ttl.includes("पेपर-2") ||
+                      ttl.includes("सीसैट");
+
                     if ((unlocked || freeDemo) && timeOpen) {
                       if (target.linkedSmartQuizSlug) {
-                        window.location.href = `/test-series/live-cbt?smartQuiz=${encodeURIComponent(target.linkedSmartQuizSlug)}&lang=${lang}`;
+                        window.location.assign(
+                          `/test-series/live-cbt?smartQuiz=${encodeURIComponent(target.linkedSmartQuizSlug)}&series=${encodeURIComponent(cleanSeriesSlug)}&lang=${lang}`
+                        );
                         return;
                       }
+                      if (isFull) setActiveSectionTab("full");
                       setSharedTargetTestId(target.id);
+                      setTimeout(() => {
+                        document.getElementById(`shared-test-${target.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }, 220);
                     } else if (!unlocked && !freeDemo) {
                       // Not enrolled -> land right at the front of the Test Series with Enrollment Payment Prompt!
                       setEnrollmentGateTest(target);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
                     } else {
+                      if (isFull) setActiveSectionTab("full");
                       setSharedTargetTestId(target.id);
+                      setTimeout(() => {
+                        document.getElementById(`shared-test-${target.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }, 220);
                     }
                   }
                 }
@@ -159,6 +208,12 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           setEnrollmentGateTest(null);
           setSharedTargetTestId(null);
           setActiveSectionTab("sectional");
+        } else {
+          const qLower = qSeries.toLowerCase();
+          const matched = programsRef.current.find(
+            (p) => (p.slug || "").toLowerCase() === qLower || (p.id || "").toLowerCase() === qLower
+          );
+          if (matched) setSelectedId(matched.id);
         }
       } catch {}
     };
@@ -462,11 +517,15 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               const hasAnyPdf = t.hasQuestionPdfEn || t.hasQuestionPdfHi || t.hasSolutionPdfEn || t.hasSolutionPdfHi ||
                 Boolean(t.questionPdfEnUrl || t.questionPdfHiUrl || t.solutionPdfEnUrl || t.solutionPdfHiUrl);
 
+              const isSharedTarget = sharedTargetTestId === t.id;
               return (
                 <div
                   key={t.id}
-                  className={`bg-white rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                    isFreeDemo && timeOpen
+                  id={`shared-test-${t.id}`}
+                  className={`bg-white rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition ${
+                    isSharedTarget
+                      ? "border-[#FF9933] ring-2 ring-[#FF9933]/70 bg-amber-50/50"
+                      : isFreeDemo && timeOpen
                       ? "border-emerald-300 bg-emerald-50/20"
                       : canAccess
                       ? "border-slate-200"
@@ -570,7 +629,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                 </span>
                               )}
                               <Link
-                                href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(t.linkedSmartQuizSlug)}&lang=${lang}`}
+                                href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(t.linkedSmartQuizSlug)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&lang=${lang}`}
                                 className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition ${
                                   isPaused
                                     ? "bg-amber-600 hover:bg-amber-700"
