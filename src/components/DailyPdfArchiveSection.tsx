@@ -1,5 +1,6 @@
 "use client";
 
+import DeepShareButton from "@/components/DeepShareButton";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, ChevronDown, Download, FileText, Filter, RotateCcw } from "lucide-react";
 
@@ -54,6 +55,13 @@ export default function DailyPdfArchiveSection() {
   const [items, setItems] = useState<DailyPdfItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState("");
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const qDate = (sp.get("date") || "").trim();
+      if (qDate) setSelectedDate(qDate);
+    } catch {}
+  }, []);
   const [selectedMonth, setSelectedMonth] = useState("");
   const [selectedYear, setSelectedYear] = useState<string>(() => String(new Date().getFullYear()));
   const [monthMenuOpen, setMonthMenuOpen] = useState(false);
@@ -373,6 +381,11 @@ export default function DailyPdfArchiveSection() {
                     <Download className="w-3.5 h-3.5" /> Hindi PDF
                   </a>
                 )}
+                <DeepShareButton
+                  path={`/material?tab=daily-pdf&date=${encodeURIComponent(item.date)}`}
+                  title={formatStandardDailyTitle(item.date)}
+                  subtitle="Free Daily Current Affairs PDF"
+                />
               </div>
             </div>
           ))}

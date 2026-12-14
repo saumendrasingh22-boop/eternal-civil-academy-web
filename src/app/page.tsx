@@ -5,6 +5,7 @@ import Link from "next/link";
 import HomeNcertQuizCard from "@/components/HomeNcertQuizCard";
 import HomeCaQuizCard from "@/components/HomeCaQuizCard";
 import CinematicHeroShowcase from "@/components/CinematicHeroShowcase";
+import DeepShareButton from "@/components/DeepShareButton";
 import {
   Newspaper,
   FileCheck2,

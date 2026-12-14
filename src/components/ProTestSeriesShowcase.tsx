@@ -29,6 +29,7 @@ import {
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import RazorpayPayButton from "@/components/RazorpayPayButton";
 import SeriesOverallLeaderboard from "@/components/SeriesOverallLeaderboard";
+import DeepShareButton from "@/components/DeepShareButton";
 
 function resolveBannerDisplayUrl(rawUrl?: string, programId?: string): string {
   const u = String(rawUrl || "").trim();
@@ -88,6 +89,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeSectionTab, setActiveSectionTab] = useState<"sectional" | "full">("sectional");
   const [showScheduleModalId, setShowScheduleModalId] = useState<string | null>(null);
+  const [sharedTargetTestId, setSharedTargetTestId] = useState<string | null>(null);
+  const [enrollmentGateTest, setEnrollmentGateTest] = useState<ScheduledSeriesTest | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [refreshTick, setRefreshTick] = useState(0);
 
@@ -102,9 +105,35 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           try {
             const sp = new URLSearchParams(window.location.search);
             const qSeries = (sp.get("series") || "").trim();
+            const qTest = (sp.get("test") || "").trim();
             if (qSeries) {
               const found = d.programs.find((p: TestSeriesProgram) => p.slug === qSeries || p.id === qSeries);
-              if (found) setSelectedId(found.id);
+              if (found) {
+                setSelectedId(found.id);
+                if (qTest) {
+                  const target = (found.tests || []).find(
+                    (t: ScheduledSeriesTest) => t.id === qTest || t.linkedSmartQuizSlug === qTest
+                  );
+                  if (target) {
+                    const st = getItemUnlockState(found.id);
+                    const unlocked = st.status === "approved" || found.priceInr === 0;
+                    const freeDemo = target.isDemoFree || target.manualOverride === "force_unlocked";
+                    const timeOpen = isTestTimeReached(target, Date.now());
+                    if ((unlocked || freeDemo) && timeOpen) {
+                      if (target.linkedSmartQuizSlug) {
+                        window.location.href = `/test-series/live-cbt?smartQuiz=${encodeURIComponent(target.linkedSmartQuizSlug)}&lang=${lang}`;
+                        return;
+                      }
+                      setSharedTargetTestId(target.id);
+                    } else if (!unlocked && !freeDemo) {
+                      // Not enrolled -> land right at the front of the Test Series with Enrollment Payment Prompt!
+                      setEnrollmentGateTest(target);
+                    } else {
+                      setSharedTargetTestId(target.id);
+                    }
+                  }
+                }
+              }
             }
           } catch {}
         }
@@ -209,14 +238,72 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
 
     return (
       <div className="space-y-6" data-tick={refreshTick}>
-        <button
-          type="button"
-          onClick={closeProgram}
-          className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          {isHi ? "सभी टेस्ट सीरीज़ पर वापस जाएं" : "Back to All Test Series"}
-        </button>
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEnrollmentGateTest(null);
+              setSharedTargetTestId(null);
+              closeProgram();
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            {isHi ? "सभी टेस्ट सीरीज़ पर वापस जाएं" : "Back to All Test Series"}
+          </button>
+          <DeepShareButton
+            path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}`}
+            title={isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
+            subtitle={`${activeProgram.examTag} Test Series`}
+          />
+        </div>
+
+        {/* Smart Enrollment Gate Banner: Shown automatically when a non-enrolled user opens a shared paid test link */}
+        {enrollmentGateTest && !isSeriesPaidUnlocked && (
+          <div className="bg-amber-50 border-2 border-[#FF9933] rounded-2xl p-4 sm:p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#E60000]">
+                <Lock className="w-3.5 h-3.5" />
+                <span>{isHi ? "टेस्ट खोलने के लिए एनरोलमेंट आवश्यक है" : "Enrollment Required to Attempt This Test"}</span>
+              </div>
+              <div className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
+                {isHi ? enrollmentGateTest.titleHi || enrollmentGateTest.titleEn : enrollmentGateTest.titleEn}
+              </div>
+              <p className="text-xs font-semibold text-slate-700">
+                {isHi
+                  ? `इस टेस्ट और सीरीज़ के सभी टेस्ट तुरंत अनलॉक करने के लिए नीचे ₹${activeProgram.priceInr} में एनरोल करें।`
+                  : `Enroll in this Test Series (₹${activeProgram.priceInr}) to unlock this test and all scheduled tests immediately.`}
+              </p>
+            </div>
+            <div className="shrink-0">
+              {activeProgram.customPaymentUrl ? (
+                <a
+                  href={activeProgram.customPaymentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  {isHi ? `₹${activeProgram.priceInr} में एनरोल करें` : `Enroll & Unlock — ₹${activeProgram.priceInr}`}
+                </a>
+              ) : (
+                <RazorpayPayButton
+                  itemId={activeProgram.id}
+                  itemType="test_series"
+                  itemTitle={activeProgram.titleEn}
+                  priceInr={activeProgram.priceInr}
+                  unlockStatus={unlockState.status}
+                  pendingUtr={unlockState.utr}
+                  buttonLabel={isHi ? `₹${activeProgram.priceInr} में एनरोल करें` : `Enroll & Unlock`}
+                  onUnlocked={() => {
+                    setEnrollmentGateTest(null);
+                    setRefreshTick((t) => t + 1);
+                  }}
+                />
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Series Banner */}
         <div className="bg-[#0B1B3D] text-white rounded-2xl overflow-hidden shadow-md border-b-4 border-[#E60000]">
@@ -524,6 +611,11 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                         )}
                       </>
                     )}
+                    <DeepShareButton
+                      path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&test=${encodeURIComponent(t.id)}`}
+                      title={isHi ? t.titleHi || t.titleEn : t.titleEn}
+                      subtitle={isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
+                    />
                   </div>
                 </div>
               );
@@ -728,6 +820,12 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   <Calendar className="w-3.5 h-3.5" />
                   {isHi ? "शेड्यूल देखें" : "Schedule"}
                 </button>
+                <DeepShareButton
+                  path={`/test-series?series=${encodeURIComponent(prog.slug || prog.id)}`}
+                  title={isHi ? prog.titleHi || prog.titleEn : prog.titleEn}
+                  subtitle={`${prog.examTag} Test Series`}
+                  className="h-9 px-2.5 rounded-xl"
+                />
               </div>
               </div>
             </div>

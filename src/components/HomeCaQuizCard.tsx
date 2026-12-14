@@ -1,4 +1,5 @@
 "use client";
+import DeepShareButton from "@/components/DeepShareButton";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -282,7 +283,25 @@ export default function HomeCaQuizCard() {
           } catch {}
         });
         setSavedScores(sc);
-        if (sorted.length > 0) setSelectedDate(sorted[0].date);
+        if (sorted.length > 0) {
+          try {
+            const sp = new URLSearchParams(window.location.search);
+            const qOpen = (sp.get("openQuiz") || "").toLowerCase();
+            const qDate = (sp.get("date") || "").trim();
+            if (qOpen === "ca") {
+              const match = qDate ? sorted.find((x: any) => x.date === qDate) : null;
+              setSelectedDate(match ? match.date : sorted[0].date);
+              window.setTimeout(() => {
+                const el = document.getElementById("eca-ca-quiz-card");
+                if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+              }, 350);
+            } else {
+              setSelectedDate(sorted[0].date);
+            }
+          } catch {
+            setSelectedDate(sorted[0].date);
+          }
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -643,6 +662,13 @@ export default function HomeCaQuizCard() {
                     <span>{lang === "hi" ? "टेस्ट शुरू करें (Start Test)" : "Start Test"}</span>
                   </button>
                 )}
+                <div className="flex items-center justify-end pt-1">
+                  <DeepShareButton
+                    path={`/?openQuiz=ca${selectedDate ? `&date=${encodeURIComponent(selectedDate)}` : ""}`}
+                    title="Daily Current Affairs Live Quiz"
+                    subtitle={selectedDate ? `Date: ${selectedDate}` : "Free Live Quiz"}
+                  />
+                </div>
               </div>
             ) : !submitted ? (
               <div className={isExpanded ? "space-y-5" : "p-4 space-y-3"}>
