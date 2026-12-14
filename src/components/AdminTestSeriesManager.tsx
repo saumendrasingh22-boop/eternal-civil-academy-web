@@ -181,6 +181,7 @@ export default function AdminTestSeriesManager() {
   const [rebuildingTestId, setRebuildingTestId] = useState("");
   const [showBulkBox, setShowBulkBox] = useState(false);
   const [bulkMarks, setBulkMarks] = useState<number>(150);
+  const [bulkQuestions, setBulkQuestions] = useState<number>(150);
   const [bulkNegFrac, setBulkNegFrac] = useState<"1/3" | "1/4" | "none">("1/3");
   const [bulkOnlyMismatched, setBulkOnlyMismatched] = useState(true);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -544,20 +545,22 @@ export default function AdminTestSeriesManager() {
       return;
     }
     const targetMarks = Math.max(1, Number(bulkMarks) || 150);
+    const targetQuestions = Math.max(1, Number(bulkQuestions) || 150);
     const matchingTests = editing.tests.filter((t) => {
       if (!bulkOnlyMismatched) return true;
       const curMarks = Number(t.maxMarks) || 150;
+      const curQs = Number(t.totalQuestions) || 150;
       const curFrac =
         t.negativeFraction ||
         (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3");
-      return curMarks !== targetMarks || curFrac !== bulkNegFrac;
+      return curMarks !== targetMarks || curQs !== targetQuestions || curFrac !== bulkNegFrac;
     });
     if (matchingTests.length === 0) {
-      setStatusMsg(`All ${editing.tests.length} tests already have ${targetMarks} Marks (${bulkNegFrac}). Nothing to update!`);
+      setStatusMsg(`All ${editing.tests.length} tests already have ${targetQuestions} Qs / ${targetMarks} Marks (${bulkNegFrac}). Nothing to update!`);
       return;
     }
     const confirmed = window.confirm(
-      `Update ${matchingTests.length} test(s) to Max Marks ${targetMarks} (${bulkNegFrac === "none" ? "No Negative" : bulkNegFrac + " Negative"}) and rebuild their 3 PDFs sequentially in 1 GitHub run?\n\nLive CBT scoring updates immediately; old superseded PDFs are cleaned up automatically.`
+      `Update ${matchingTests.length} test(s) to ${targetQuestions} Questions, Max Marks ${targetMarks} (${bulkNegFrac === "none" ? "No Negative" : bulkNegFrac + " Negative"}) and rebuild their 3 PDFs sequentially in 1 GitHub run?\n\nLive CBT scoring updates immediately; old superseded PDFs are cleaned up automatically.`
     );
     if (!confirmed) return;
 
@@ -576,6 +579,7 @@ export default function AdminTestSeriesManager() {
           action: "bulk_update_marks_and_rebuild",
           programId: editing.id,
           targetMaxMarks: targetMarks,
+          targetTotalQuestions: targetQuestions,
           negativeFraction: bulkNegFrac,
           onlyMismatched: bulkOnlyMismatched,
         }),
@@ -1160,6 +1164,35 @@ export default function AdminTestSeriesManager() {
               <div className="flex flex-wrap items-end gap-3">
                 <div>
                   <label className="block text-[10px] font-extrabold text-indigo-950 mb-1">
+                    Total Questions (कुल प्रश्न)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={bulkQuestions}
+                    onChange={(e) => setBulkQuestions(Math.max(1, Number(e.target.value) || 150))}
+                    className="w-28 rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-[#0B1B3D]"
+                  />
+                  <div className="flex items-center gap-1 mt-1">
+                    {[50, 100, 140, 150].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setBulkQuestions(preset)}
+                        className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold border transition ${
+                          bulkQuestions === preset
+                            ? "bg-indigo-700 text-white border-indigo-700"
+                            : "bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100"
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-extrabold text-indigo-950 mb-1">
                     Max Marks (पूर्णांक)
                   </label>
                   <input
@@ -1183,6 +1216,14 @@ export default function AdminTestSeriesManager() {
                     <option value="1/4">1/4 Negative</option>
                     <option value="none">No Negative</option>
                   </select>
+                  <div className="text-[10px] font-bold text-indigo-800 mt-1">
+                    {(() => {
+                      const qCnt = Math.max(1, Number(bulkQuestions) || 150);
+                      const pos = (Number(bulkMarks) || qCnt) / qCnt;
+                      const neg = bulkNegFrac === "none" ? 0 : bulkNegFrac === "1/4" ? pos / 4 : pos / 3;
+                      return `+${pos.toFixed(2)} / -${neg.toFixed(2)} per Q (${qCnt} Qs)`;
+                    })()}
+                  </div>
                 </div>
                 <label className="inline-flex items-center gap-2 text-xs font-bold text-indigo-950 pb-2 cursor-pointer">
                   <input
@@ -1258,7 +1299,7 @@ export default function AdminTestSeriesManager() {
                           </span>
                         )}
                         <span className="text-[11px] font-extrabold text-indigo-900 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
-                          {t.maxMarks ?? 150} Marks
+                          {t.totalQuestions || 150} Qs • {t.maxMarks ?? 150} Marks
                         </span>
                         <span className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
                           Unlocks: {formatIstDateTime(t.scheduledAtIso)}
@@ -1414,7 +1455,7 @@ export default function AdminTestSeriesManager() {
 
                         {/* Marking + 2-File .TXT Upload Box */}
                         <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 space-y-3">
-                          <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+                          <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
                             <div>
                               <label className="block text-[10px] font-bold text-indigo-950 mb-0.5">
                                 Test Code (Auto +1)
@@ -1439,12 +1480,83 @@ export default function AdminTestSeriesManager() {
                             </div>
                             <div>
                               <label className="block text-[10px] font-bold text-indigo-950 mb-0.5">
+                                Questions (कुल प्रश्न)
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={500}
+                                value={t.totalQuestions ?? 150}
+                                onChange={(e) => {
+                                  const qCnt = Math.max(1, Number(e.target.value) || 150);
+                                  const maxM = Math.max(1, Number(t.maxMarks) || qCnt);
+                                  const frac =
+                                    t.negativeFraction ||
+                                    (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3");
+                                  const pos = maxM / qCnt;
+                                  const neg =
+                                    frac === "none"
+                                      ? 0
+                                      : frac === "1/4"
+                                      ? Number((pos / 4).toFixed(4))
+                                      : Number((pos / 3).toFixed(4));
+                                  updateTest(t.id, { totalQuestions: qCnt, negativeFraction: frac, negativeMarks: neg });
+                                }}
+                                className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
+                              />
+                              <div className="flex flex-wrap items-center gap-1 mt-1">
+                                {[50, 100, 140, 150].map((preset) => (
+                                  <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() => {
+                                      const maxM = Math.max(1, Number(t.maxMarks) || preset);
+                                      const frac =
+                                        t.negativeFraction ||
+                                        (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3");
+                                      const pos = maxM / preset;
+                                      const neg =
+                                        frac === "none"
+                                          ? 0
+                                          : frac === "1/4"
+                                          ? Number((pos / 4).toFixed(4))
+                                          : Number((pos / 3).toFixed(4));
+                                      updateTest(t.id, { totalQuestions: preset, negativeFraction: frac, negativeMarks: neg });
+                                    }}
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border transition ${
+                                      (t.totalQuestions ?? 150) === preset
+                                        ? "bg-indigo-700 text-white border-indigo-700"
+                                        : "bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100"
+                                    }`}
+                                  >
+                                    {preset}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-indigo-950 mb-0.5">
                                 Max Marks (पूर्णांक)
                               </label>
                               <input
                                 type="number"
+                                min={1}
                                 value={t.maxMarks ?? 150}
-                                onChange={(e) => updateTest(t.id, { maxMarks: Number(e.target.value) || 150 })}
+                                onChange={(e) => {
+                                  const maxM = Math.max(1, Number(e.target.value) || 150);
+                                  const qCnt = Math.max(1, Number(t.totalQuestions) || 150);
+                                  const frac =
+                                    t.negativeFraction ||
+                                    (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3");
+                                  const pos = maxM / qCnt;
+                                  const neg =
+                                    frac === "none"
+                                      ? 0
+                                      : frac === "1/4"
+                                      ? Number((pos / 4).toFixed(4))
+                                      : Number((pos / 3).toFixed(4));
+                                  updateTest(t.id, { maxMarks: maxM, negativeFraction: frac, negativeMarks: neg });
+                                }}
                                 className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-bold"
                               />
                             </div>

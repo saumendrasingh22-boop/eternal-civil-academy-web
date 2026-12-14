@@ -393,6 +393,8 @@ export async function POST(req: NextRequest) {
 
       const programId = String(body?.programId || "").trim();
       const targetMaxMarks = Number(body?.targetMaxMarks);
+      const targetTotalQuestions = Number(body?.targetTotalQuestions);
+      const hasTargetQs = Number.isFinite(targetTotalQuestions) && targetTotalQuestions > 0;
       const negFraction = String(body?.negativeFraction || "1/3").trim() as "1/3" | "1/4" | "none";
       const onlyMismatched = body?.onlyMismatched !== false;
 
@@ -428,7 +430,8 @@ export async function POST(req: NextRequest) {
           t.negativeFraction ||
           (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3");
 
-        if (onlyMismatched && curMarks === targetMaxMarks && curFrac === negFraction) {
+        const curQs = Number(t.totalQuestions) || 150;
+        if (onlyMismatched && curMarks === targetMaxMarks && curFrac === negFraction && (!hasTargetQs || curQs === targetTotalQuestions)) {
           skippedCount += 1;
           return t;
         }
@@ -436,10 +439,11 @@ export async function POST(req: NextRequest) {
         updatedCount += 1;
         const slug = String(t.linkedSmartQuizSlug || "").trim();
         const foundQuiz = slug ? quizBySlug.get(slug) : undefined;
-        const qCount =
-          (Array.isArray(foundQuiz?.questions) && foundQuiz.questions.length > 0
-            ? foundQuiz.questions.length
-            : Number(t.totalQuestions) || 150);
+        const qCount = hasTargetQs
+          ? targetTotalQuestions
+          : (Array.isArray(foundQuiz?.questions) && foundQuiz.questions.length > 0
+              ? foundQuiz.questions.length
+              : Number(t.totalQuestions) || 150);
 
         const { pos, neg } = calcPosNeg(targetMaxMarks, qCount, negFraction);
         if (slug) {
@@ -485,6 +489,7 @@ export async function POST(req: NextRequest) {
 
           return {
             ...t,
+            totalQuestions: qCount,
             maxMarks: targetMaxMarks,
             negativeFraction: negFraction,
             negativeMarks: neg,
@@ -496,6 +501,7 @@ export async function POST(req: NextRequest) {
 
         return {
           ...t,
+          totalQuestions: qCount,
           maxMarks: targetMaxMarks,
           negativeFraction: negFraction,
           negativeMarks: neg,
