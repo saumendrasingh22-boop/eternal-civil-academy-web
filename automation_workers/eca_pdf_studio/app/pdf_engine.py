@@ -858,9 +858,14 @@ body {{
 .meta-table {{
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
     margin-bottom: 1mm;
 }}
+.meta-table td {{
+    box-sizing: border-box;
+}}
 .series-box {{
+    display: inline-block;
     border: 1pt solid #111111;
     width: 20mm;
     text-align: center;
@@ -984,20 +989,20 @@ body {{
 </div>
 
 <div class="cover-box">
-    <div style="text-align:center; font-size:10pt; font-weight:700; margin-bottom:1.2mm;">{test_type_label}</div>
     <table class="meta-table">
         <tr>
-            <td style="width:38%; vertical-align:top; font-size:10.5pt; font-weight:700; line-height:1.48;">
+            <td style="width:36%; vertical-align:top; font-size:10.5pt; font-weight:700; line-height:1.48; padding-top:4.5mm; padding-right:1.5mm; word-wrap:break-word;">
                 <div>कोड: {code}</div>
                 <div>विषय: {subject}</div>
             </td>
-            <td style="width:28%; vertical-align:middle; text-align:center;">
+            <td style="width:28%; vertical-align:top; text-align:center;">
+                <div style="text-align:center; font-size:10pt; font-weight:700; margin-bottom:1.6mm; white-space:nowrap;">{test_type_label}</div>
                 <div class="series-box">
                     <div style="font-size:8.5pt; font-weight:700; border-bottom:0.8pt solid #111; padding:0.5mm;">सीरीज़</div>
                     <div style="font-size:14.5pt; font-weight:700; padding:0.8mm;">{series}</div>
                 </div>
             </td>
-            <td style="width:34%; vertical-align:top; text-align:right; font-size:8.6pt; font-weight:700;">
+            <td style="width:36%; vertical-align:top; text-align:right; font-size:8.6pt; font-weight:700; padding-top:4.5mm; padding-left:1.5mm;">
                 <div>प्रश्न पुस्तिका संख्या</div>
                 <div style="margin-top:1mm; border:0.8pt solid #111; display:inline-block; width:28mm; height:6.5mm;"></div>
             </td>
@@ -1147,9 +1152,14 @@ body {{
 .meta-table {{
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
     margin-bottom: 1mm;
 }}
+.meta-table td {{
+    box-sizing: border-box;
+}}
 .series-box {{
+    display: inline-block;
     border: 1pt solid #111111;
     width: 20mm;
     text-align: center;
@@ -1273,20 +1283,20 @@ body {{
 </div>
 
 <div class="cover-box">
-    <div style="text-align:center; font-size:10pt; font-weight:700; margin-bottom:1.2mm;">{test_type_label}</div>
     <table class="meta-table">
         <tr>
-            <td style="width:38%; vertical-align:top; font-size:10.4pt; font-weight:700; line-height:1.48;">
+            <td style="width:36%; vertical-align:top; font-size:10.4pt; font-weight:700; line-height:1.48; padding-top:4.5mm; padding-right:1.5mm; word-wrap:break-word;">
                 <div>CODE: {code}</div>
                 <div>SUB: {subject_en}</div>
             </td>
-            <td style="width:28%; vertical-align:middle; text-align:center;">
+            <td style="width:28%; vertical-align:top; text-align:center;">
+                <div style="text-align:center; font-size:10pt; font-weight:700; margin-bottom:1.6mm; white-space:nowrap;">{test_type_label}</div>
                 <div class="series-box">
                     <div style="font-size:8.5pt; font-weight:700; border-bottom:0.8pt solid #111; padding:0.5mm;">Series</div>
                     <div style="font-size:14.5pt; font-weight:700; padding:0.8mm;">{series}</div>
                 </div>
             </td>
-            <td style="width:34%; vertical-align:top; text-align:right; font-size:8.6pt; font-weight:700;">
+            <td style="width:36%; vertical-align:top; text-align:right; font-size:8.6pt; font-weight:700; padding-top:4.5mm; padding-left:1.5mm;">
                 <div>Question Booklet No.</div>
                 <div style="margin-top:1mm; border:0.8pt solid #111; display:inline-block; width:28mm; height:6.5mm;"></div>
             </td>
