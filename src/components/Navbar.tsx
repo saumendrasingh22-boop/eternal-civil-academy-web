@@ -15,6 +15,14 @@ import {
 } from "@/lib/noCodeCmsStore";
 
 export default function Navbar() {
+  const triggerTabReset = (href: string) => {
+    try {
+      window.dispatchEvent(new CustomEvent("eca-tab-reset", { detail: { href } }));
+      if (window.location.pathname === href) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    } catch {}
+  };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [navLinks, setNavLinks] = useState<NavTabItem[]>(DEFAULT_NAV_ITEMS);
 

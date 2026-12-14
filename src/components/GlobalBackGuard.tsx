@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
 
 declare global {
   interface Window {
@@ -8,8 +9,22 @@ declare global {
   }
 }
 
+function getParentTabForDeepPath(pathname: string): string | null {
+  if (!pathname || pathname === "/") return null;
+  if (pathname.startsWith("/test-series/")) return "/test-series";
+  if (pathname.startsWith("/current-affairs/")) return "/current-affairs";
+  if (pathname.startsWith("/batches/")) return "/batches";
+  if (pathname.startsWith("/state-special/")) return "/state-special";
+  if (pathname.startsWith("/student-hub/")) return "/student-hub";
+  if (pathname.startsWith("/p/")) return "/";
+  return null;
+}
+
 export default function GlobalBackGuard() {
-  // 1. Preserve exact scroll position when stepping 1 step back (never jump to top/bottom)
+  const pathname = usePathname();
+  const router = useRouter();
+
+  // 1. Preserve exact scroll position when stepping 1 step back
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -19,8 +34,40 @@ export default function GlobalBackGuard() {
     } catch {}
   }, []);
 
-  // 2. Desktop Backspace (outside text inputs) -> strictly 1 step back in-place
-  //    Never closes the app prematurely; when a test is active, the test's own Pause/Submit/Close modal handles it.
+  // 2. External Deep-Link Back Guard (WhatsApp / Telegram -> stay inside website tab on Back!)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const parentTab = getParentTabForDeepPath(pathname || "");
+    const hasInternalNav = Boolean(window.sessionStorage.getItem("eca_internal_nav_v1"));
+    const isExternalEntry =
+      !hasInternalNav &&
+      (!document.referrer || !document.referrer.startsWith(window.location.origin));
+
+    try {
+      window.sessionStorage.setItem("eca_internal_nav_v1", "1");
+    } catch {}
+
+    if (parentTab && isExternalEntry && !window.history.state?.ecaDeepGuarded) {
+      try {
+        const currentUrl = window.location.pathname + window.location.search + window.location.hash;
+        window.history.replaceState({ ecaDeepParent: parentTab }, "", parentTab);
+        window.history.pushState({ ecaDeepGuarded: true, parentTab }, "", currentUrl);
+      } catch {}
+    }
+
+    const onPopState = (ev: PopStateEvent) => {
+      if (window.__ecaTestActive) return;
+      const targetParent = ev.state?.ecaDeepParent;
+      if (typeof targetParent === "string" && targetParent.startsWith("/")) {
+        router.replace(targetParent);
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [pathname, router]);
+
+  // 3. Desktop Backspace (outside text inputs) -> strictly 1 step back in-place
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onKeyDown = (e: KeyboardEvent) => {

@@ -53,11 +53,19 @@ export default function TestSeriesPage() {
       .catch(() => {});
 
     const upiHandler = () => setRefreshTick((t) => t + 1);
+    const onTabReset = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail?.href === "/test-series") {
+        setActiveTab("paid");
+      }
+    };
     window.addEventListener("eca-upi-orders-updated", upiHandler);
     window.addEventListener("eca-live-tests-updated", syncLocal);
+    window.addEventListener("eca-tab-reset", onTabReset);
     return () => {
       window.removeEventListener("eca-upi-orders-updated", upiHandler);
       window.removeEventListener("eca-live-tests-updated", syncLocal);
+      window.removeEventListener("eca-tab-reset", onTabReset);
     };
   }, []);
 

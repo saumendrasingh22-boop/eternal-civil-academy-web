@@ -109,6 +109,13 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
             if (qSeries) {
               const found = d.programs.find((p: TestSeriesProgram) => p.slug === qSeries || p.id === qSeries);
               if (found) {
+                if (!window.history.state?.ecaSeriesId) {
+                  try {
+                    const currentFull = window.location.pathname + window.location.search + window.location.hash;
+                    window.history.replaceState({ ecaSeriesRoot: true }, "", "/test-series");
+                    window.history.pushState({ ecaSeriesId: found.id }, "", currentFull);
+                  } catch {}
+                }
                 setSelectedId(found.id);
                 if (qTest) {
                   const target = (found.tests || []).find(
@@ -149,16 +156,36 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         const qSeries = (sp.get("series") || "").trim();
         if (!qSeries) {
           setSelectedId(null);
+          setEnrollmentGateTest(null);
+          setSharedTargetTestId(null);
           setActiveSectionTab("sectional");
         }
       } catch {}
     };
+    const onTabReset = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      if (detail?.href === "/test-series") {
+        setSelectedId(null);
+        setEnrollmentGateTest(null);
+        setSharedTargetTestId(null);
+        setActiveSectionTab("sectional");
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("series");
+          url.searchParams.delete("test");
+          window.history.replaceState({ ecaSeriesRoot: true }, "", url.toString());
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch {}
+      }
+    };
     window.addEventListener("eca-upi-orders-updated", upiHandler);
     window.addEventListener("popstate", onPopState);
+    window.addEventListener("eca-tab-reset", onTabReset);
     return () => {
       clearInterval(iv);
       window.removeEventListener("eca-upi-orders-updated", upiHandler);
       window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("eca-tab-reset", onTabReset);
     };
   }, []);
 

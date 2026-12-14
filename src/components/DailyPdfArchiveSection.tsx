@@ -61,6 +61,13 @@ export default function DailyPdfArchiveSection() {
       const qDate = (sp.get("date") || "").trim();
       if (qDate) setSelectedDate(qDate);
     } catch {}
+    const onTabReset = (ev: Event) => {
+      if ((ev as CustomEvent)?.detail?.href === "/material") {
+        setSelectedDate("");
+      }
+    };
+    window.addEventListener("eca-tab-reset", onTabReset);
+    return () => window.removeEventListener("eca-tab-reset", onTabReset);
   }, []);
   const [selectedMonth, setSelectedMonth] = useState("");
   const [selectedYear, setSelectedYear] = useState<string>(() => String(new Date().getFullYear()));

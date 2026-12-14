@@ -16,6 +16,15 @@ export default function MobileBottomNav() {
     { href: "/batches", label: "Batch", icon: GraduationCap },
   ];
 
+  const handleTabClick = (href: string) => {
+    try {
+      window.dispatchEvent(new CustomEvent("eca-tab-reset", { detail: { href } }));
+      if (pathname === href) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    } catch {}
+  };
+
   return (
     <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_14px_rgba(0,0,0,0.08)]">
       <div className="grid grid-cols-5 h-15">
@@ -26,6 +35,7 @@ export default function MobileBottomNav() {
             <Link
               key={item.href}
               href={item.href}
+              onClick={() => handleTabClick(item.href)}
               className={`flex flex-col items-center justify-center py-1.5 text-[10px] font-bold transition ${
                 active ? "text-[#E60000]" : "text-slate-600 hover:text-[#0B1B3D]"
               }`}
