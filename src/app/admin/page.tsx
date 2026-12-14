@@ -78,6 +78,7 @@ import AdminMasterSyncBar from "@/components/AdminMasterSyncBar";
 import AdminUploadChooser from "@/components/AdminUploadChooser";
 import { syncCmsKeyToCloud } from "@/lib/adminTokenHelper";
 import AdminAutoSyncMonitor from "@/components/AdminAutoSyncMonitor";
+import AdminAnalyticsDashboard from "@/components/AdminAnalyticsDashboard";
 import AdminSuperCrudPanel from "@/components/AdminSuperCrudPanel";
 
 const COVER_OPTIONS = [
@@ -768,6 +769,8 @@ export default function AdminDashboardPage() {
           )}
         </div>
       )}
+
+      <AdminAnalyticsDashboard />
 
       {canManageAutomation && <AdminAutoSyncMonitor />}
 

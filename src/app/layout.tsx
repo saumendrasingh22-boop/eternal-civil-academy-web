@@ -9,6 +9,7 @@ const AnnouncementAndPopup = dynamic(() => import("@/components/AnnouncementAndP
 import CloudStateHydrator from "@/components/CloudStateHydrator";
 const StudentInquiryWidget = dynamic(() => import("@/components/StudentInquiryWidget"), { ssr: false });
 const IosInstallBanner = dynamic(() => import("@/components/IosInstallBanner"), { ssr: false });
+const SiteAnalyticsBeacon = dynamic(() => import("@/components/SiteAnalyticsBeacon"), { ssr: false });
 import GlobalBackGuard from "@/components/GlobalBackGuard";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -117,6 +118,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}
         />
         <CloudStateHydrator />
+        <SiteAnalyticsBeacon />
         <AnnouncementAndPopup />
         <Navbar />
         <main className="min-h-screen">{children}</main>
