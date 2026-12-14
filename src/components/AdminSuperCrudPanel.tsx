@@ -4,6 +4,7 @@ import { BookCoverItem, PREMIUM_BOOK_COVERS } from "@/lib/siteData";
 import { loadBatches, saveBatches, BatchItem } from "@/lib/batchesStore";
 import { loadPremiumBooks, savePremiumBooks, loadCustomContent, saveCustomContent, CustomContentItem } from "@/lib/premiumBooksStore";
 import { getAdminAuthHeaders } from "@/lib/adminTokenHelper";
+import AdminListToggleBar from "@/components/AdminListToggleBar";
 import { Plus, Trash2, Save, BookOpen, GraduationCap, FileText } from "lucide-react";
 
 const COVERS = ["/covers/indian-polity.jpg","/covers/modern-history.jpg","/covers/ancient-history.jpg","/covers/indian-geography.jpg","/covers/world-geography.jpg","/covers/indian-economy.jpg","/covers/environment.jpg","/covers/important-articles.jpg"];
@@ -14,6 +15,9 @@ export default function AdminSuperCrudPanel() {
   const [batches, setBatches] = useState<BatchItem[]>([]);
   const [content, setContent] = useState<CustomContentItem[]>([]);
   const [msg, setMsg] = useState("");
+  const [showAllBooks, setShowAllBooks] = useState(false);
+  const [showAllCrudBatches, setShowAllCrudBatches] = useState(false);
+  const [showAllCrudContent, setShowAllCrudContent] = useState(false);
 
   useEffect(() => {
     const syncAll = () => { setBooks(loadPremiumBooks()); setBatches(loadBatches()); setContent(loadCustomContent()); };
@@ -66,7 +70,7 @@ export default function AdminSuperCrudPanel() {
             <button type="button" onClick={syncBooks} className="bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5"><Save className="w-3.5 h-3.5" /> Save &amp; Sync Premium Notes to Cloud</button>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {books.map((bk, idx) => (
+            {(showAllBooks ? books : books.slice(0, 4)).map((bk, idx) => (
               <div key={bk.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                 <div className="flex items-center gap-2">
                   <input type="text" value={bk.title} onChange={(e) => { const n = [...books]; n[idx] = { ...bk, title: e.target.value }; setBooks(n); }} placeholder="Book Title" className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold bg-white" />
@@ -84,6 +88,7 @@ export default function AdminSuperCrudPanel() {
               </div>
             ))}
           </div>
+          <AdminListToggleBar totalCount={books.length} initialCount={4} expanded={showAllBooks} onToggle={() => setShowAllBooks((v) => !v)} label="books" />
           <datalist id="eca-book-covers">{COVERS.map((c) => <option key={c} value={c} />)}</datalist>
         </div>
       )}
@@ -91,7 +96,7 @@ export default function AdminSuperCrudPanel() {
         <div className="space-y-3">
           <button type="button" onClick={syncBatches} className="bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5"><Save className="w-3.5 h-3.5" /> Save &amp; Sync Edited Batches to Cloud</button>
           <div className="space-y-3">
-            {batches.map((b, idx) => (
+            {(showAllCrudBatches ? batches : batches.slice(0, 4)).map((b, idx) => (
               <div key={b.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                 <div className="flex items-center gap-2">
                   <input type="text" value={b.title} onChange={(e) => { const n = [...batches]; n[idx] = { ...b, title: e.target.value }; setBatches(n); }} className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold bg-white" />
@@ -112,6 +117,7 @@ export default function AdminSuperCrudPanel() {
               </div>
             ))}
           </div>
+          <AdminListToggleBar totalCount={batches.length} initialCount={4} expanded={showAllCrudBatches} onToggle={() => setShowAllCrudBatches((v) => !v)} label="batches" />
         </div>
       )}
       {tab === "content" && (
@@ -122,7 +128,7 @@ export default function AdminSuperCrudPanel() {
           </div>
           {content.length === 0 ? <p className="text-xs text-slate-500">No custom PDFs added yet.</p> : (
             <div className="space-y-2.5">
-              {content.map((c, idx) => (
+              {(showAllCrudContent ? content : content.slice(0, 4)).map((c, idx) => (
                 <div key={c.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                   <div className="flex items-center gap-2">
                     <input type="text" value={c.section} onChange={(e) => { const n = [...content]; n[idx] = { ...c, section: e.target.value }; setContent(n); }} placeholder="Section" className="w-36 border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
@@ -135,6 +141,7 @@ export default function AdminSuperCrudPanel() {
                   </div>
                 </div>
               ))}
+              <AdminListToggleBar totalCount={content.length} initialCount={4} expanded={showAllCrudContent} onToggle={() => setShowAllCrudContent((v) => !v)} label="custom PDFs" />
             </div>
           )}
         </div>

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Tag, Plus, Trash2, CheckCircle2, PauseCircle, ArrowLeft } from "lucide-react";
 import { getFreshAdminAccessToken } from "@/lib/adminTokenHelper";
+import AdminListToggleBar, { useExpandableList } from "@/components/AdminListToggleBar";
 import type { CouponCode, CouponDiscountType, CouponScopeType } from "@/lib/couponsHelper";
 import type { TestSeriesProgram } from "@/lib/testSeriesProgramsTypes";
 
@@ -129,6 +130,7 @@ export default function AdminCouponManager({ programs, onBack }: AdminCouponMana
     if (d?.ok && Array.isArray(d.coupons)) setCoupons(d.coupons);
   };
 
+  const couponsExp = useExpandableList(coupons, 4);
   const programNameById = new Map(programs.map((p) => [p.id, p.titleEn || p.titleHi || p.slug]));
 
   return (
@@ -318,8 +320,9 @@ export default function AdminCouponManager({ programs, onBack }: AdminCouponMana
             No coupon codes created yet. Create your first coupon above!
           </div>
         ) : (
+          <div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {coupons.map((c) => (
+            {couponsExp.visibleItems.map((c) => (
               <div
                 key={c.id}
                 className={`rounded-2xl border p-4 bg-white flex flex-col justify-between gap-3 ${
@@ -398,6 +401,8 @@ export default function AdminCouponManager({ programs, onBack }: AdminCouponMana
                 </div>
               </div>
             ))}
+          </div>
+          <AdminListToggleBar totalCount={couponsExp.totalCount} initialCount={4} expanded={couponsExp.expanded} onToggle={couponsExp.toggle} label="coupons" />
           </div>
         )}
       </div>

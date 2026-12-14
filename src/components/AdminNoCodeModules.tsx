@@ -29,6 +29,7 @@ import {
 } from "@/lib/noCodeCmsStore";
 import { setLocalAdminPassword } from "@/components/AdminAuthGate";
 import AdminLiveTestsAndCountdowns from "@/components/AdminLiveTestsAndCountdowns";
+import AdminListToggleBar from "@/components/AdminListToggleBar";
 
 interface AdminNoCodeModulesProps {
   isPermanentOwner: boolean;
@@ -46,6 +47,9 @@ export default function AdminNoCodeModules({
   const [cms, setCms] = useState<NoCodeCmsState>(DEFAULT_NOCODE_CMS);
   const [newExamTabInput, setNewExamTabInput] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
+  const [showAllCustomPages, setShowAllCustomPages] = useState(false);
+  const [showAllCmsCoupons, setShowAllCmsCoupons] = useState(false);
+  const [showAllInquiries, setShowAllInquiries] = useState(false);
 
   // 1. Add Custom Nav Tab
   const [newTabLabel, setNewTabLabel] = useState("");
@@ -651,7 +655,7 @@ export default function AdminNoCodeModules({
               <div className="text-xs font-extrabold text-slate-500 uppercase">
                 Published Custom Pages ({cms.customPages.length})
               </div>
-              {cms.customPages.map((pg) => (
+              {(showAllCustomPages ? cms.customPages : cms.customPages.slice(0, 4)).map((pg) => (
                 <div
                   key={pg.id}
                   className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2"
@@ -682,6 +686,7 @@ export default function AdminNoCodeModules({
                   </button>
                 </div>
               ))}
+              <AdminListToggleBar totalCount={cms.customPages.length} initialCount={4} expanded={showAllCustomPages} onToggle={() => setShowAllCustomPages((v) => !v)} label="pages" />
             </div>
           </div>
         </div>
@@ -780,7 +785,7 @@ export default function AdminNoCodeModules({
               </form>
 
               <div className="space-y-2">
-                {cms.paymentConfig.coupons.map((c) => (
+                {(showAllCmsCoupons ? cms.paymentConfig.coupons : cms.paymentConfig.coupons.slice(0, 4)).map((c) => (
                   <div
                     key={c.id}
                     className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs"
@@ -829,6 +834,7 @@ export default function AdminNoCodeModules({
                     </div>
                   </div>
                 ))}
+                <AdminListToggleBar totalCount={cms.paymentConfig.coupons.length} initialCount={4} expanded={showAllCmsCoupons} onToggle={() => setShowAllCmsCoupons((v) => !v)} label="coupons" />
               </div>
             </div>
           </div>
@@ -1131,7 +1137,7 @@ export default function AdminNoCodeModules({
             <MessageSquare className="w-5 h-5 text-[#E60000]" /> Student Inquiry & Callback Inbox ({cms.inquiries.length})
           </h2>
           <div className="space-y-2.5">
-            {cms.inquiries.map((inq) => (
+            {(showAllInquiries ? cms.inquiries : cms.inquiries.slice(0, 4)).map((inq) => (
               <div
                 key={inq.id}
                 className="p-4 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3"
@@ -1185,6 +1191,7 @@ export default function AdminNoCodeModules({
                 </div>
               </div>
             ))}
+            <AdminListToggleBar totalCount={cms.inquiries.length} initialCount={4} expanded={showAllInquiries} onToggle={() => setShowAllInquiries((v) => !v)} label="inquiries" />
           </div>
         </div>
       )}

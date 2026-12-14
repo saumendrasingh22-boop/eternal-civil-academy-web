@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   BookOpen,
 } from "lucide-react";
+import AdminListToggleBar, { useExpandableList } from "@/components/AdminListToggleBar";
 
 interface AnalyticsData {
   ok: boolean;
@@ -171,6 +172,10 @@ export default function AdminAnalyticsDashboard() {
   };
 
   const s = data?.summary;
+  const seriesExp = useExpandableList(data?.seriesBreakdown || [], 4);
+  const pagesExp = useExpandableList(data?.topPages || [], 4);
+  const enrollExp = useExpandableList(filteredEnrollments, 4);
+
   const maxTrendVisits = Math.max(1, ...(data?.dailyTrend || []).map((d) => d.visits));
   const maxSeriesCount = Math.max(1, ...(data?.seriesBreakdown || []).map((x) => x.count));
   const totalDevices = (s?.mobileCount14d || 0) + (s?.desktopCount14d || 0);
@@ -327,7 +332,7 @@ export default function AdminAnalyticsDashboard() {
               </div>
             ) : (
               <div className="space-y-2.5">
-                {data.seriesBreakdown.map((item) => {
+                {seriesExp.visibleItems.map((item) => {
                   const pct = Math.max(8, Math.round((item.count / maxSeriesCount) * 100));
                   return (
                     <div key={item.itemId} className="bg-white rounded-xl border border-slate-200 p-3 space-y-1.5">
@@ -353,6 +358,7 @@ export default function AdminAnalyticsDashboard() {
                     </div>
                   );
                 })}
+                <AdminListToggleBar totalCount={seriesExp.totalCount} initialCount={4} expanded={seriesExp.expanded} onToggle={seriesExp.toggle} label="series" />
               </div>
             )}
           </div>
@@ -407,13 +413,13 @@ export default function AdminAnalyticsDashboard() {
                 <span>Most Visited Pages</span>
                 <span>Visits &bull; Avg Stay</span>
               </div>
-              <div className="divide-y divide-slate-100 max-h-40 overflow-y-auto">
+              <div className="divide-y divide-slate-100">
                 {!data?.topPages.length ? (
                   <div className="p-3 text-xs text-slate-500 text-center">
                     Traffic will appear live here as visitors open pages.
                   </div>
                 ) : (
-                  data.topPages.slice(0, 6).map((p) => (
+                  pagesExp.visibleItems.map((p) => (
                     <div key={p.path} className="px-3 py-2 flex items-center justify-between text-xs gap-2">
                       <span className="font-bold text-[#0B1B3D] truncate">{friendlyPageName(p.path)}</span>
                       <span className="font-extrabold text-slate-600 shrink-0">
@@ -423,6 +429,11 @@ export default function AdminAnalyticsDashboard() {
                   ))
                 )}
               </div>
+              {pagesExp.hasMore && (
+                <div className="px-3 pb-3">
+                  <AdminListToggleBar totalCount={pagesExp.totalCount} initialCount={4} expanded={pagesExp.expanded} onToggle={pagesExp.toggle} label="pages" />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -479,7 +490,7 @@ export default function AdminAnalyticsDashboard() {
                     </td>
                   </tr>
                 ) : (
-                  filteredEnrollments.slice(0, 100).map((e) => (
+                  enrollExp.visibleItems.map((e) => (
                     <tr key={e.id} className="hover:bg-slate-50">
                       <td className="px-3.5 py-2.5 whitespace-nowrap font-semibold text-slate-600">
                         {fmtIstDateTime(e.createdAt)}
@@ -512,6 +523,11 @@ export default function AdminAnalyticsDashboard() {
               </tbody>
             </table>
           </div>
+          {enrollExp.hasMore && (
+            <div className="px-4 pb-3 bg-white border-t border-slate-100">
+              <AdminListToggleBar totalCount={enrollExp.totalCount} initialCount={4} expanded={enrollExp.expanded} onToggle={enrollExp.toggle} label="enrollments" />
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -27,6 +27,7 @@ import {
 import { getFreshAdminAccessToken } from "@/lib/adminTokenHelper";
 import CloudStorageUploadModal from "./CloudStorageUploadModal";
 import AdminCouponManager from "./AdminCouponManager";
+import AdminListToggleBar from "@/components/AdminListToggleBar";
 
 type ViewMode = "list" | "series_form" | "tests" | "coupons";
 
@@ -184,6 +185,8 @@ export default function AdminTestSeriesManager() {
   const [bulkOnlyMismatched, setBulkOnlyMismatched] = useState(true);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [expandedTestId, setExpandedTestId] = useState<string>("");
+  const [showAllSeries, setShowAllSeries] = useState(false);
+  const [showAllTests, setShowAllTests] = useState(false);
   const [pendingUpload, setPendingUpload] = useState<{
     file: File;
     label: string;
@@ -625,6 +628,7 @@ export default function AdminTestSeriesManager() {
       ...prev,
       tests: [...prev.tests, created],
     }));
+    setShowAllTests(true);
     setExpandedTestId(created.id);
   };
 
@@ -737,8 +741,9 @@ export default function AdminTestSeriesManager() {
               </button>
             </div>
           ) : (
+            <div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {programs.map((p) => (
+              {(showAllSeries ? programs : programs.slice(0, 4)).map((p) => (
                 <div
                   key={p.id}
                   className="rounded-2xl border border-slate-200 bg-slate-50/60 hover:border-[#0B1B3D]/40 transition overflow-hidden flex flex-col justify-between"
@@ -788,6 +793,8 @@ export default function AdminTestSeriesManager() {
                   </div>
                 </div>
               ))}
+            </div>
+            <AdminListToggleBar totalCount={programs.length} initialCount={4} expanded={showAllSeries} onToggle={() => setShowAllSeries((v) => !v)} label="test series" />
             </div>
           )}
         </>
@@ -1221,7 +1228,7 @@ export default function AdminTestSeriesManager() {
             </div>
           ) : (
             <div className="space-y-3">
-              {editing.tests.map((t) => {
+              {(showAllTests ? editing.tests : editing.tests.slice(0, 4)).map((t) => {
                 const cMsg = cardMsgMap[t.id];
                 const isQueued = t.pdfBuildStatus === "queued" || t.pdfBuildStatus === "building";
                 const isReady =
@@ -1665,6 +1672,7 @@ export default function AdminTestSeriesManager() {
                   </div>
                 );
               })}
+              <AdminListToggleBar totalCount={editing.tests.length} initialCount={4} expanded={showAllTests} onToggle={() => setShowAllTests((v) => !v)} label="tests" />
             </div>
           )}
 

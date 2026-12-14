@@ -80,6 +80,7 @@ import { syncCmsKeyToCloud } from "@/lib/adminTokenHelper";
 import AdminAutoSyncMonitor from "@/components/AdminAutoSyncMonitor";
 import AdminAnalyticsDashboard from "@/components/AdminAnalyticsDashboard";
 import AdminSuperCrudPanel from "@/components/AdminSuperCrudPanel";
+import AdminListToggleBar from "@/components/AdminListToggleBar";
 
 const COVER_OPTIONS = [
   "/covers/indian-polity.jpg",
@@ -98,6 +99,12 @@ export default function AdminDashboardPage() {
   const [authenticatedAdminId, setAuthenticatedAdminId] = useState<string | null>(null);
   const [activeAdminId, setActiveAdminId] = useState<string>("super_admin");
   const [expandedAdminId, setExpandedAdminId] = useState<string | null>("admin_1");
+  const [showAllUpiOrders, setShowAllUpiOrders] = useState(false);
+  const [showAllCoverSlides, setShowAllCoverSlides] = useState(false);
+  const [showAllBatchesList, setShowAllBatchesList] = useState(false);
+  const [showAllSubmissions, setShowAllSubmissions] = useState(false);
+  const [showAllContentItems, setShowAllContentItems] = useState(false);
+  const [showAllAdminAccounts, setShowAllAdminAccounts] = useState(false);
 
   const activeAccount =
     adminAccounts.find((a) => a.id === activeAdminId) || adminAccounts[0];
@@ -788,7 +795,7 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="space-y-3">
-            {upiOrders.map((ord) => (
+            {(showAllUpiOrders ? upiOrders : upiOrders.slice(0, 4)).map((ord) => (
               <div
                 key={ord.id}
                 className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3"
@@ -844,6 +851,7 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
             ))}
+            <AdminListToggleBar totalCount={upiOrders.length} initialCount={4} expanded={showAllUpiOrders} onToggle={() => setShowAllUpiOrders((v) => !v)} label="payments" />
           </div>
         </div>
       )}
@@ -1022,7 +1030,7 @@ export default function AdminDashboardPage() {
               <div className="text-xs font-extrabold text-slate-500 uppercase">
                 Current Cover Page Slides ({coverSlides.length})
               </div>
-              {coverSlides.map((slide, idx) => (
+              {(showAllCoverSlides ? coverSlides : coverSlides.slice(0, 4)).map((slide, idx) => (
                 <div
                   key={slide.id}
                   className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3"
@@ -1102,6 +1110,7 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
               ))}
+              <AdminListToggleBar totalCount={coverSlides.length} initialCount={4} expanded={showAllCoverSlides} onToggle={() => setShowAllCoverSlides((v) => !v)} label="slides" />
             </div>
           </div>
         </div>
@@ -1290,7 +1299,7 @@ export default function AdminDashboardPage() {
               Active Batches ({batches.length})
             </h2>
             <div className="divide-y divide-slate-100">
-              {batches.map((b) => {
+              {(showAllBatchesList ? batches : batches.slice(0, 4)).map((b) => {
                 const canDeleteBatch =
                   canLockContent || (b.uploadedBy === activeAccount.id && !b.isLocked);
                 return (
@@ -1357,6 +1366,7 @@ export default function AdminDashboardPage() {
                 );
               })}
             </div>
+            <AdminListToggleBar totalCount={batches.length} initialCount={4} expanded={showAllBatchesList} onToggle={() => setShowAllBatchesList((v) => !v)} label="batches" />
           </div>
         </div>
       )}
@@ -1369,7 +1379,7 @@ export default function AdminDashboardPage() {
           </h2>
 
           <div className="space-y-4">
-            {submissions.map((sub) => (
+            {(showAllSubmissions ? submissions : submissions.slice(0, 4)).map((sub) => (
               <div
                 key={sub.id}
                 className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3"
@@ -1478,6 +1488,7 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
             ))}
+            <AdminListToggleBar totalCount={submissions.length} initialCount={4} expanded={showAllSubmissions} onToggle={() => setShowAllSubmissions((v) => !v)} label="submissions" />
           </div>
         </div>
       )}
@@ -1590,7 +1601,7 @@ export default function AdminDashboardPage() {
             <h2 className="text-base font-extrabold text-[#0B1B3D] mb-4">Manage Content</h2>
 
             <div className="divide-y divide-slate-100">
-              {items.map((item) => {
+              {(showAllContentItems ? items : items.slice(0, 4)).map((item) => {
                 const canDelete =
                   canLockContent || (item.uploadedBy === activeAccount.id && !item.isLocked);
 
@@ -1670,6 +1681,7 @@ export default function AdminDashboardPage() {
                 );
               })}
             </div>
+            <AdminListToggleBar totalCount={items.length} initialCount={4} expanded={showAllContentItems} onToggle={() => setShowAllContentItems((v) => !v)} label="items" />
           </div>
         </div>
       )}
@@ -1904,7 +1916,7 @@ export default function AdminDashboardPage() {
           </form>
 
           <div className="space-y-3">
-            {adminAccounts.map((adm) => {
+            {(showAllAdminAccounts ? adminAccounts : adminAccounts.slice(0, 4)).map((adm) => {
               const isExpanded = expandedAdminId === adm.id;
               const grantedCount = Object.values(adm.permissions).filter(Boolean).length;
 
@@ -2034,6 +2046,7 @@ export default function AdminDashboardPage() {
                 </div>
               );
             })}
+            <AdminListToggleBar totalCount={adminAccounts.length} initialCount={4} expanded={showAllAdminAccounts} onToggle={() => setShowAllAdminAccounts((v) => !v)} label="admins" />
           </div>
         </div>
       )}

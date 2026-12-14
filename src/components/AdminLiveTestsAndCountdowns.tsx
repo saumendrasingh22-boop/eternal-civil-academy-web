@@ -1,4 +1,5 @@
 "use client";
+import AdminListToggleBar from "@/components/AdminListToggleBar";
 
 import React, { useState, useEffect } from "react";
 import { CalendarClock, FileCheck2, Plus, Trash2, CheckCircle2 } from "lucide-react";
@@ -30,6 +31,8 @@ export default function AdminLiveTestsAndCountdowns({
   const [examDate, setExamDate] = useState("2027-05-23");
 
   const [tests, setTests] = useState<LiveMockTestItem[]>(DEFAULT_LIVE_TESTS);
+  const [showAllCountdowns, setShowAllCountdowns] = useState(false);
+  const [showAllLiveTests, setShowAllLiveTests] = useState(false);
   const [testTitle, setTestTitle] = useState("");
   const [testExamTag, setTestExamTag] = useState("UPSC / UPPSC");
   const [testDuration, setTestDuration] = useState("20");
@@ -191,7 +194,7 @@ export default function AdminLiveTestsAndCountdowns({
         </form>
 
         <div className="space-y-2">
-          {countdowns.map((cd) => (
+          {(showAllCountdowns ? countdowns : countdowns.slice(0, 4)).map((cd) => (
             <div
               key={cd.id}
               className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs"
@@ -221,6 +224,7 @@ export default function AdminLiveTestsAndCountdowns({
               </div>
             </div>
           ))}
+          <AdminListToggleBar totalCount={countdowns.length} initialCount={4} expanded={showAllCountdowns} onToggle={() => setShowAllCountdowns((v) => !v)} label="countdowns" />
         </div>
       </div>
 
@@ -283,7 +287,7 @@ export default function AdminLiveTestsAndCountdowns({
               <div className="text-xs font-extrabold text-slate-500 uppercase">
                 Live & Synced Tests ({tests.length})
               </div>
-              {tests.map((t) => (
+              {(showAllLiveTests ? tests : tests.slice(0, 4)).map((t) => (
                 <div
                   key={t.id}
                   className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2"
@@ -336,6 +340,7 @@ export default function AdminLiveTestsAndCountdowns({
                   </div>
                 </div>
               ))}
+              <AdminListToggleBar totalCount={tests.length} initialCount={4} expanded={showAllLiveTests} onToggle={() => setShowAllLiveTests((v) => !v)} label="live tests" />
             </div>
           </div>
         </div>

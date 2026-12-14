@@ -60,8 +60,9 @@ html.eca-dark .text-slate-400 {
 }
 
 html.eca-dark .hover\:bg-slate-50:hover,
-html.eca-dark .hover\:bg-slate-100:hover {
-  background-color: #1A2B4C !important;
+html.eca-dark .hover\:bg-slate-100:hover,
+html.eca-dark .hover\:bg-slate-200:hover {
+  background-color: #1E3259 !important;
 }
 
 html.eca-dark #eca-hero-section {

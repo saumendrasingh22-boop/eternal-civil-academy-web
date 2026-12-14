@@ -11,6 +11,7 @@ import {
   XCircle,
   Database,
 } from "lucide-react";
+import AdminListToggleBar from "@/components/AdminListToggleBar";
 
 interface SyncRun {
   id: number;
@@ -71,6 +72,7 @@ function formatDuration(sec: number): string {
 export default function AdminAutoSyncMonitor() {
   const [data, setData] = useState<SyncStatusData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showAllRuns, setShowAllRuns] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
   const loadStatus = useCallback(async () => {
@@ -316,7 +318,7 @@ export default function AdminAutoSyncMonitor() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 bg-white">
-                  {data.runs.map((r) => {
+                  {(showAllRuns ? data.runs : data.runs.slice(0, 4)).map((r) => {
                     const failed =
                       r.status === "completed" &&
                       r.conclusion !== null &&
@@ -364,6 +366,11 @@ export default function AdminAutoSyncMonitor() {
                   })}
                 </tbody>
               </table>
+              {data.runs.length > 4 && (
+                <div className="px-3 pb-3 bg-white border-t border-slate-100">
+                  <AdminListToggleBar totalCount={data.runs.length} initialCount={4} expanded={showAllRuns} onToggle={() => setShowAllRuns((v) => !v)} label="sync runs" />
+                </div>
+              )}
             </div>
           )}
         </div>

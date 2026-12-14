@@ -14,6 +14,7 @@ import {
 import type { BilingualCbtQuestion } from "@/lib/siteData";
 import { getAdminAccessToken } from "@/lib/adminTokenHelper";
 import { exportTestPaperPdf } from "@/lib/mistakesPdfExport";
+import AdminListToggleBar from "@/components/AdminListToggleBar";
 
 const QUICK_EXAMS = ["UPSC", "UPPSC", "BPSC", "RPSC", "MPPSC", "HPSC", "JPSC", "UKPSC", "RO/ARO", "SSC"];
 
@@ -41,6 +42,7 @@ export default function AdminSmartQuizStudio() {
   const [statusMsg, setStatusMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [publishedList, setPublishedList] = useState<SmartQuizItem[]>([]);
+  const [showAllQuizzes, setShowAllQuizzes] = useState(false);
 
   const loadPublished = async () => {
     try {
@@ -542,7 +544,7 @@ export default function AdminSmartQuizStudio() {
             Published Smart Quizzes &amp; PYQs ({publishedList.length})
           </h3>
           <div className="space-y-2.5">
-            {publishedList.map((q) => (
+            {(showAllQuizzes ? publishedList : publishedList.slice(0, 4)).map((q) => (
               <div
                 key={q.id}
                 className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs"
@@ -605,6 +607,7 @@ export default function AdminSmartQuizStudio() {
                 </div>
               </div>
             ))}
+            <AdminListToggleBar totalCount={publishedList.length} initialCount={4} expanded={showAllQuizzes} onToggle={() => setShowAllQuizzes((v) => !v)} label="quizzes" />
           </div>
         </div>
       )}
