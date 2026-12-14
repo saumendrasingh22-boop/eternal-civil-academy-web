@@ -481,7 +481,8 @@ def render_branded_pdf(questions: list, date_str: str, lang: str, out_path: str,
 
     q_blocks = []
     for q in questions:
-        qtxt = _fmt_inline_bold(q["questionHi"] if is_hi else q["questionEn"]).replace("\n", "<br/>")
+        _raw_q = str(q["questionHi"] if is_hi else q["questionEn"] or "").replace("\r\n", "\n").strip()
+        qtxt = "".join(f'<div class="qtxt-line">{_fmt_inline_bold(ln)}</div>' for ln in _raw_q.split("\n") if ln.strip())
         opts = q["optionsHi"] if is_hi else q["optionsEn"]
         exp = _fmt_rich_html(q["explanationHi"] if is_hi else q["explanationEn"])
         ans_lbl = "सही उत्तर" if is_hi else "Correct Answer"
@@ -581,7 +582,8 @@ body {
 .ft-web { font-size: 7.8pt; font-weight: 700; color: #E60000; text-decoration: none; display: block; }
 .ft-right { text-align: right; line-height: 1.4; }
 .ft-social { display: block; font-size: 7.8pt; font-weight: 700; color: #0B1B3D; text-decoration: none; }
-.title-box, .qcard { position: relative; z-index: 1; }
+body, div, p { orphans: 1; widows: 1; }
+.title-box { position: relative; z-index: 1; }
 .title-box {
   background: #f8fafc;
   border: 1px solid #cbd5e1;
@@ -598,6 +600,11 @@ body {
   padding: 8px 11px;
   margin-bottom: 10px;
   background: rgba(255, 255, 255, 0.92);
+  break-inside: auto;
+  page-break-inside: auto;
+  box-decoration-break: clone;
+  orphans: 1;
+  widows: 1;
 }
 .qmeta {
   display: inline-block;
@@ -608,8 +615,8 @@ body {
   padding: 2px 8px;
   border-radius: 4px;
   margin-bottom: 5px;
-  break-after: avoid;
-  page-break-after: avoid;
+  break-after: auto;
+  page-break-after: auto;
 }
 .qtxt {
   font-size: 9.8pt;
@@ -617,11 +624,16 @@ body {
   color: #0f172a;
   line-height: 1.45;
   margin-bottom: 5px;
-  break-after: avoid;
-  page-break-after: avoid;
+  break-inside: auto;
+  page-break-inside: auto;
+  break-after: auto;
+  page-break-after: auto;
+  orphans: 1;
+  widows: 1;
 }
-.qopts { margin-left: 6px; margin-bottom: 6px; }
-.qopt { font-size: 9.3pt; color: #1e293b; margin-bottom: 2px; line-height: 1.4; }
+.qtxt-line { margin: 0 0 2px 0; break-inside: auto; page-break-inside: auto; orphans: 1; widows: 1; }
+.qopts { margin-left: 6px; margin-bottom: 6px; break-inside: auto; page-break-inside: auto; }
+.qopt { font-size: 9.3pt; color: #1e293b; margin-bottom: 2px; line-height: 1.4; break-inside: auto; page-break-inside: auto; orphans: 1; widows: 1; }
 .qans {
   background: #fef2f2;
   border: 1px solid #fecaca;
@@ -631,6 +643,11 @@ body {
   font-size: 8.8pt;
   color: #1e293b;
   line-height: 1.48;
+  break-inside: auto;
+  page-break-inside: auto;
+  box-decoration-break: clone;
+  orphans: 1;
+  widows: 1;
 }
 .ans-tag {
   display: inline-block;

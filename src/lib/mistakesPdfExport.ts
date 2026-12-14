@@ -11,6 +11,16 @@ export interface MistakeExportItem {
   explanationHi: string;
 }
 
+function splitLinesHtml(text: string): string {
+  return String(text || "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((ln) => ln.trim())
+    .filter(Boolean)
+    .map((ln) => `<div class="q-line">${ln}</div>`)
+    .join("");
+}
+
 function openPrintableHtml(title: string, bodyHtml: string) {
   if (typeof window === "undefined") return;
   const html = `<!DOCTYPE html>
@@ -24,8 +34,11 @@ function openPrintableHtml(title: string, bodyHtml: string) {
     .brand { font-size: 20px; font-weight: 800; letter-spacing: 0.5px; }
     .tagline { font-size: 12px; font-style: italic; color: #facc15; margin-top: 2px; }
     .sub { font-size: 13px; margin-top: 8px; font-weight: 700; }
-    .q-card { border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; margin-bottom: 14px; page-break-inside: avoid; }
-    .opt { font-size: 13px; margin: 4px 0 4px 12px; color: #1e293b; }
+    body, div, p { orphans: 1; widows: 1; }
+    .q-card { border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; margin-bottom: 14px; break-inside: auto; page-break-inside: auto; box-decoration-break: clone; -webkit-box-decoration-break: clone; orphans: 1; widows: 1; }
+    .q-line { break-inside: auto; page-break-inside: auto; orphans: 1; widows: 1; margin: 0 0 2px 0; }
+    .opt { font-size: 13px; margin: 4px 0 4px 12px; color: #1e293b; break-inside: auto; page-break-inside: auto; orphans: 1; widows: 1; }
+    .exp-box { font-size: 12px; color: #334155; background: #f8fafc; padding: 8px; border-radius: 6px; break-inside: auto; page-break-inside: auto; box-decoration-break: clone; -webkit-box-decoration-break: clone; orphans: 1; widows: 1; }
   </style>
 </head>
 <body>
@@ -57,7 +70,7 @@ export function exportMistakesPdfReport(
           #${i + 1} (Q.${m.questionNo}) • ${m.subject}
         </div>
         <div style="font-size:14px; font-weight:700; color:#0B1B3D; margin-bottom:8px;">
-          ${isHi ? m.questionHi : m.questionEn}
+          ${splitLinesHtml(isHi ? m.questionHi : m.questionEn)}
         </div>
         <div style="font-size:12px; color:#b91c1c; margin-bottom:4px;">
           <strong>${isHi ? "आपका उत्तर (गलत):" : "Your Answer (Wrong):"}</strong> ${m.yourChoice}
@@ -66,7 +79,7 @@ export function exportMistakesPdfReport(
           <strong>${isHi ? "सही उत्तर:" : "Correct Answer:"}</strong> ${m.correctChoice}
         </div>
         <div style="font-size:12px; color:#334155; background:#f8fafc; padding:8px; border-radius:6px;">
-          <strong>${isHi ? "व्याख्या:" : "Explanation:"}</strong> ${isHi ? m.explanationHi : m.explanationEn}
+          <strong>${isHi ? "व्याख्या:" : "Explanation:"}</strong> ${splitLinesHtml(isHi ? m.explanationHi : m.explanationEn)}
         </div>
       </div>`
     )
@@ -110,7 +123,7 @@ export function exportTestPaperPdf(
           Q.${idx + 1} • ${q.subject}
         </div>
         <div style="font-size:14px; font-weight:700; color:#0B1B3D; margin-bottom:8px;">
-          ${qText}
+          ${splitLinesHtml(qText)}
         </div>
         <div class="opt"><strong>(A)</strong> ${opts.A}</div>
         <div class="opt"><strong>(B)</strong> ${opts.B}</div>
@@ -122,7 +135,7 @@ export function exportTestPaperPdf(
                  ${isHi ? "सही उत्तर:" : "Correct Answer:"} (${q.correct}) ${opts[q.correct]}
                </div>
                <div style="margin-top:6px; font-size:12px; color:#334155; background:#f8fafc; padding:8px; border-radius:6px;">
-                 <strong>${isHi ? "व्याख्या:" : "Explanation:"}</strong> ${exp}
+                 <strong>${isHi ? "व्याख्या:" : "Explanation:"}</strong> ${splitLinesHtml(exp)}
                </div>`
             : ""
         }

@@ -452,9 +452,16 @@ def _logo_uri() -> str:
 
 
 def _fmt_lines(text: str) -> str:
-    escaped = html.escape(clean_question_stem(text))
-    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
-    return escaped.replace("\n", "<br/>")
+    raw = str(text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    lines = [ln.strip() for ln in raw.split("\n") if ln.strip()]
+    if not lines:
+        return ""
+    out = []
+    for ln in lines:
+        esc = html.escape(ln)
+        esc = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc)
+        out.append(f'<div class="q-line">{esc}</div>')
+    return "".join(out)
 
 
 def _fmt_explanation(text: str) -> str:
@@ -542,8 +549,8 @@ def build_pdf_html(quiz: dict, lang: str, include_solutions: bool) -> str:
     padding: 0;
     font-size: 9.6pt;
     line-height: 1.5;
-    orphans: 2;
-    widows: 2;
+    orphans: 1;
+    widows: 1;
   }}
   .wm {{
     position: fixed;
@@ -627,8 +634,6 @@ def build_pdf_html(quiz: dict, lang: str, include_solutions: bool) -> str:
     color: #0B1B3D;
   }}
   .qcard {{
-    position: relative;
-    z-index: 1;
     background: transparent;
     border: 1px solid #CBD5E1;
     border-radius: 10px;
@@ -636,6 +641,16 @@ def build_pdf_html(quiz: dict, lang: str, include_solutions: bool) -> str:
     margin-bottom: 11px;
     page-break-inside: auto;
     break-inside: auto;
+    box-decoration-break: clone;
+    orphans: 1;
+    widows: 1;
+  }}
+  .q-line {{
+    margin: 0 0 2px 0;
+    break-inside: auto;
+    page-break-inside: auto;
+    orphans: 1;
+    widows: 1;
   }}
   .q-badge {{
     display: inline-block;
@@ -652,9 +667,13 @@ def build_pdf_html(quiz: dict, lang: str, include_solutions: bool) -> str:
     color: #0F172A;
     margin-bottom: 7px;
     font-size: 9.7pt;
+    break-inside: auto;
+    page-break-inside: auto;
+    orphans: 1;
+    widows: 1;
   }}
-  .opts {{ margin-bottom: 6px; }}
-  .opt {{ margin: 2.5px 0; font-size: 9.3pt; color: #1E293B; }}
+  .opts {{ margin-bottom: 6px; break-inside: auto; page-break-inside: auto; }}
+  .opt {{ margin: 2.5px 0; font-size: 9.3pt; color: #1E293B; break-inside: auto; page-break-inside: auto; orphans: 1; widows: 1; }}
   .exp-box {{
     margin-top: 8px;
     background: rgba(255, 241, 242, 0.72);
@@ -662,6 +681,11 @@ def build_pdf_html(quiz: dict, lang: str, include_solutions: bool) -> str:
     border-left: 3.5px solid #E60000;
     border-radius: 7px;
     padding: 8px 11px;
+    break-inside: auto;
+    page-break-inside: auto;
+    box-decoration-break: clone;
+    orphans: 1;
+    widows: 1;
   }}
   .ans-pill {{
     display: inline-block;

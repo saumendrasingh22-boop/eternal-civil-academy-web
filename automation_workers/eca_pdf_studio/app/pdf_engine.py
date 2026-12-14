@@ -504,12 +504,47 @@ def _format_question_body(text: str) -> str:
     return "".join(out)
 
 
-def _format_question_body_blocks(text: str) -> list[str]:
-    """Splits a question body into atomic 1-3 line HTML blocks (stem, each match row, each statement, A/R, closing line) for zero-gap micro-row pagination."""
-    if not text:
+def _split_visual_chunks(text: str, max_vis_chars: int = 34) -> list[str]:
+    """
+    Splits a single paragraph/line into word-safe ~1-line visual chunks (counting visible
+    glyphs without zero-width Devanagari combining marks) so every <tr> in the bilingual
+    question table is at most 1-2 lines tall and WeasyPrint ALWAYS splits a question
+    mid-question at page bottom instead of leaving blank whitespace!
+    """
+    s = (text or "").strip()
+    if not s:
         return [""]
+    if _visual_char_len(s) <= max_vis_chars:
+        return [s]
+    words = s.split()
+    chunks: list[str] = []
+    cur: list[str] = []
+    cur_len = 0
+    for w in words:
+        w_len = _visual_char_len(w)
+        add_len = w_len if not cur else (cur_len + 1 + w_len)
+        if cur and add_len > max_vis_chars:
+            chunks.append(" ".join(cur))
+            cur = [w]
+            cur_len = w_len
+        else:
+            cur.append(w)
+            cur_len = add_len
+    if cur:
+        chunks.append(" ".join(cur))
+    return chunks or [s]
+
+
+def _format_question_body_blocks(text: str, max_vis_chars: int = 34) -> list[list[str]]:
+    """
+    Splits a question body into logical blocks (stem, each match row, each statement,
+    A/R, closing line), where EACH logical block is further split into 1-line atomic
+    micro-row HTML chunks for strict zero-gap pagination across page boundaries.
+    """
+    if not text:
+        return [[""]]
     lines = text.strip().split("\n")
-    blocks: list[str] = []
+    blocks: list[list[str]] = []
     i = 0
     while i < len(lines):
         ln = lines[i].strip()
@@ -517,7 +552,7 @@ def _format_question_body_blocks(text: str) -> list[str]:
             i += 1
             continue
 
-        # Match List table -> emit EACH row as its own atomic micro-block
+        # Match List table -> emit EACH row as its own atomic 1-line micro-block
         if ln.startswith("|") and "|" in ln[1:]:
             t_lines = []
             while i < len(lines) and lines[i].strip().startswith("|"):
@@ -529,42 +564,56 @@ def _format_question_body_blocks(text: str) -> list[str]:
                 cells = [html.escape(c.strip()) for c in tl.strip("|").split("|")]
                 cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
                 row_divs = "".join(f'<div class="{cls}">{c}</div>' for c in cells)
-                blocks.append(f'<div class="match-table-row"><div class="match-row">{row_divs}</div></div>')
+                blocks.append([f'<div class="match-table-row"><div class="match-row">{row_divs}</div></div>'])
             continue
 
-        # Numbered statements (1., 2., 3.) -> each statement is its own micro-block
+        # Numbered statements (1., 2., 3.) -> split long statements into 1-line micro-rows
         sm = _STMT_LINE_RE.match(ln)
         if sm and i > 0:
-            blocks.append(
-                f'<div class="q-stmt"><span class="stmt-num">{html.escape(sm.group(1))}</span> {html.escape(sm.group(2))}</div>'
-            )
+            num_txt = html.escape(sm.group(1))
+            chunks = _split_visual_chunks(sm.group(2), max_vis_chars=max(22, max_vis_chars - 4))
+            sub: list[str] = [
+                f'<div class="q-stmt"><span class="stmt-num">{num_txt}</span> {html.escape(chunks[0])}</div>'
+            ]
+            for ch in chunks[1:]:
+                sub.append(f'<div class="q-stmt-cont">{html.escape(ch)}</div>')
+            blocks.append(sub)
             i += 1
             continue
 
-        # Assertion (A) / Reason (R) -> each is its own micro-block
+        # Assertion (A) / Reason (R) -> split long A/R into 1-line micro-rows
         arm = _AR_LABEL_RE.match(ln)
         if arm:
-            blocks.append(
-                f'<div class="q-ar"><b>{html.escape(arm.group(1))}</b> {html.escape(arm.group(2))}</div>'
-            )
+            lbl_txt = html.escape(arm.group(1))
+            chunks = _split_visual_chunks(arm.group(2), max_vis_chars=max_vis_chars)
+            sub = [f'<div class="q-ar"><b>{lbl_txt}</b> {html.escape(chunks[0])}</div>']
+            for ch in chunks[1:]:
+                sub.append(f'<div class="q-ar-cont">{html.escape(ch)}</div>')
+            blocks.append(sub)
             i += 1
             continue
 
         # Standalone Code: / कूट:
         if _CODE_LINE_RE.match(ln):
-            blocks.append(f'<div class="q-code-lbl"><b>{html.escape(ln)}</b></div>')
+            blocks.append([f'<div class="q-code-lbl"><b>{html.escape(ln)}</b></div>'])
             i += 1
             continue
 
-        # Regular question line
+        # Regular question line (stem or closing instruction) -> split into 1-line micro-rows
+        chunks = _split_visual_chunks(ln, max_vis_chars=max_vis_chars)
         if i == 0:
-            blocks.append(f'<div class="q-stem">{html.escape(ln)}</div>')
+            sub = [f'<div class="q-stem">{html.escape(chunks[0])}</div>']
+            for ch in chunks[1:]:
+                sub.append(f'<div class="q-stem-cont">{html.escape(ch)}</div>')
+            blocks.append(sub)
         else:
-            blocks.append(f'<div class="q-cont">{html.escape(ln)}</div>')
+            sub = [f'<div class="q-cont">{html.escape(chunks[0])}</div>']
+            for ch in chunks[1:]:
+                sub.append(f'<div class="q-stem-cont">{html.escape(ch)}</div>')
+            blocks.append(sub)
         i += 1
 
-    return blocks or [""]
-
+    return blocks or [[""]]
 
 def _fmt_multiline(text: str) -> str:
     if not text:
@@ -662,14 +711,16 @@ def _is_short_grid_eligible(options: dict[str, str]) -> bool:
     )
 
 
-def _render_option_blocks(options: dict[str, str], allow_grid: bool = True) -> list[str]:
-    """Splits options into atomic 1-line micro-blocks so WeasyPrint never pushes an entire question to the next page."""
+def _render_option_blocks(
+    options: dict[str, str], allow_grid: bool = True, max_vis_chars: int = 30
+) -> list[list[str]]:
+    """Splits options into logical option blocks where each long option is further broken into 1-line micro-rows for strict zero-gap page breaks."""
     if not options:
         return []
     base_keys = ["a", "b", "c", "d"]
     has_all_four = all(k in options for k in base_keys)
 
-    # 1. Paired options ("Left — Right") -> each option is its own aligned flex row
+    # 1. Paired options ("Left — Right") -> each option is its own 1-row block
     if has_all_four:
         parsed_pairs = []
         for k in base_keys:
@@ -681,54 +732,62 @@ def _render_option_blocks(options: dict[str, str], allow_grid: bool = True) -> l
         if len(parsed_pairs) == 4:
             max_l_vis = max(_visual_char_len(r[1]) for r in parsed_pairs)
             l_pct = max(28, min(46, int(max_l_vis * 3.3 + 5)))
-            rows = []
+            rows: list[list[str]] = []
             for k, left_t, dash_ch, right_t in parsed_pairs:
-                rows.append(
+                rows.append([
                     f'<div class="pair-row">'
                     f'<div class="pair-lbl">({k})</div>'
                     f'<div class="pair-left" style="width:{l_pct}%;">{html.escape(left_t)}</div>'
                     f'<div class="pair-dash">{html.escape(dash_ch)}</div>'
                     f'<div class="pair-right">{html.escape(right_t)}</div>'
                     f'</div>'
-                )
+                ])
             if "e" in options:
-                rows.append(
+                rows.append([
                     f'<div class="pair-row">'
                     f'<div class="pair-lbl">(e)</div>'
                     f'<div class="pair-e">{html.escape(options["e"])}</div>'
                     f'</div>'
-                )
+                ])
             return rows
 
-    # 2. Short options -> 2x2 grid emitted as 2-3 separate micro-rows
+    # 2. Short options -> 2x2 grid emitted as 2-3 separate 1-line micro-rows
     if allow_grid and _is_short_grid_eligible(options):
         rows = [
-            (
+            [(
                 '<div class="opt-grid-row">'
                 f'<div class="opt-grid-cell"><span class="opt-lbl">(a)</span> {html.escape(options["a"])}</div>'
                 f'<div class="opt-grid-cell"><span class="opt-lbl">(b)</span> {html.escape(options["b"])}</div>'
                 '</div>'
-            ),
-            (
+            )],
+            [(
                 '<div class="opt-grid-row">'
                 f'<div class="opt-grid-cell"><span class="opt-lbl">(c)</span> {html.escape(options["c"])}</div>'
                 f'<div class="opt-grid-cell"><span class="opt-lbl">(d)</span> {html.escape(options["d"])}</div>'
                 '</div>'
-            ),
+            )],
         ]
         if "e" in options:
-            rows.append(
+            rows.append([
                 f'<div class="opt-grid-row"><div class="opt-grid-full">'
                 f'<span class="opt-lbl">(e)</span> {html.escape(options["e"])}</div></div>'
-            )
+            ])
         return rows
 
-    # 3. Standard single-column options -> each option is its own micro-row
-    return [
-        f'<div class="opt-row"><span class="opt-lbl">({k})</span> {_fmt_multiline(v)}</div>'
-        for k, v in sorted(options.items())
-    ]
-
+    # 3. Standard single-column options -> split every long option into 1-line micro-rows
+    opt_blocks: list[list[str]] = []
+    for k, v in sorted(options.items()):
+        raw_lines = [ln.strip() for ln in (v or "").strip().split("\n") if ln.strip()] or [""]
+        all_chunks: list[str] = []
+        for rl in raw_lines:
+            all_chunks.extend(_split_visual_chunks(rl, max_vis_chars=max(20, max_vis_chars - 4)))
+        sub: list[str] = [
+            f'<div class="opt-row"><span class="opt-lbl">({k})</span> {html.escape(all_chunks[0])}</div>'
+        ]
+        for ch in all_chunks[1:]:
+            sub.append(f'<div class="opt-row-cont">{html.escape(ch)}</div>')
+        opt_blocks.append(sub)
+    return opt_blocks
 
 # ==============================================================================
 # 1. TEST SERIES: BILINGUAL QUESTION PAPER PDF (Left=Hindi, Right=English)
@@ -1391,31 +1450,46 @@ def _render_question_chunk_html(questions: list[QuestionItem], right_title: str)
             en_fs, en_lh = 12.0, 1.34
             hi_fs, hi_lh = 13.0, 1.42
 
-        # Decompose every question into 6-10+ atomic micro-rows (Stem, each Statement/Match row, each Option)
-        # so WeasyPrint can NEVER push a tall question to the next page and leave blank space!
-        en_body_blks = _format_question_body_blocks(q.en_body)
-        hi_body_blks = _format_question_body_blocks(q.hi_body)
+        # STRICT ZERO-GAP PAGINATION: Decompose every question into 1-line atomic micro-rows
+        # (Stem lines, each Statement/Match/AR line, each Option line) so if only part of a
+        # question fits at the bottom of a page, that part stays on the current page and the
+        # remainder flows seamlessly onto the next page with ZERO blank bottom whitespace!
+        en_body_blks = _format_question_body_blocks(q.en_body, max_vis_chars=34)
+        hi_body_blks = _format_question_body_blocks(q.hi_body, max_vis_chars=30)
         max_b = max(len(en_body_blks), len(hi_body_blks))
-        paired_micro: list[tuple[str, str, str]] = []
+        paired_micro: list[tuple[str, str, str, bool]] = []
         for idx in range(max_b):
-            eb = en_body_blks[idx] if idx < len(en_body_blks) else ""
-            hb = hi_body_blks[idx] if idx < len(hi_body_blks) else ""
-            paired_micro.append((eb, hb, "body"))
+            eb_lines = en_body_blks[idx] if idx < len(en_body_blks) else [""]
+            hb_lines = hi_body_blks[idx] if idx < len(hi_body_blks) else [""]
+            sub_max = max(len(eb_lines), len(hb_lines))
+            for s_idx in range(sub_max):
+                eb = eb_lines[s_idx] if s_idx < len(eb_lines) else ""
+                hb = hb_lines[s_idx] if s_idx < len(hb_lines) else ""
+                is_blk_end = (s_idx == sub_max - 1)
+                paired_micro.append((eb, hb, "body", not is_blk_end))
 
         both_grid = _is_short_grid_eligible(q.en_options) and _is_short_grid_eligible(q.hi_options)
-        en_opt_blks = _render_option_blocks(q.en_options, allow_grid=both_grid)
-        hi_opt_blks = _render_option_blocks(q.hi_options, allow_grid=both_grid)
+        en_opt_blks = _render_option_blocks(q.en_options, allow_grid=both_grid, max_vis_chars=32)
+        hi_opt_blks = _render_option_blocks(q.hi_options, allow_grid=both_grid, max_vis_chars=28)
         max_o = max(len(en_opt_blks), len(hi_opt_blks))
         for idx in range(max_o):
-            eo = en_opt_blks[idx] if idx < len(en_opt_blks) else ""
-            ho = hi_opt_blks[idx] if idx < len(hi_opt_blks) else ""
-            paired_micro.append((eo, ho, "opt_first" if idx == 0 else "opt"))
+            eo_lines = en_opt_blks[idx] if idx < len(en_opt_blks) else [""]
+            ho_lines = hi_opt_blks[idx] if idx < len(hi_opt_blks) else [""]
+            sub_max = max(len(eo_lines), len(ho_lines))
+            for s_idx in range(sub_max):
+                eo = eo_lines[s_idx] if s_idx < len(eo_lines) else ""
+                ho = ho_lines[s_idx] if s_idx < len(ho_lines) else ""
+                is_blk_end = (s_idx == sub_max - 1)
+                kind = "opt_first" if (idx == 0 and s_idx == 0) else "opt"
+                paired_micro.append((eo, ho, kind, not is_blk_end))
 
         total_m = len(paired_micro)
-        for m_idx, (en_part, hi_part, kind) in enumerate(paired_micro):
+        for m_idx, (en_part, hi_part, kind, is_cont_row) in enumerate(paired_micro):
             is_first = m_idx == 0
             is_last = m_idx == total_m - 1
             extra_cls = " q-row-last" if is_last else ""
+            if is_cont_row and not is_last:
+                extra_cls += " q-row-cont"
             if kind == "opt_first":
                 extra_cls += " q-row-optfirst"
             num_en = f'<div class="q-num-col">{q.q_no}.</div>' if is_first else ""
@@ -1483,6 +1557,11 @@ tr.q-row-optfirst td.col-en,
 tr.q-row-optfirst td.col-hi {{
     padding-top: 0.9mm;
 }}
+tr.q-row-cont td.col-en,
+tr.q-row-cont td.col-hi {{
+    padding-top: 0;
+    padding-bottom: 0;
+}}
 tr.q-row-last td.col-en,
 tr.q-row-last td.col-hi {{
     padding-bottom: 2.8mm;
@@ -1520,22 +1599,51 @@ tr.q-row-last td.col-hi {{
 }}
 .q-stem {{
     margin: 0;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.q-stem-cont {{
+    margin: 0;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
 }}
 .q-cont {{
     margin-top: 0.7mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
 }}
 .q-stmt {{
-    margin: 0.55mm 0 0.55mm 1mm;
+    margin: 0.45mm 0 0 1mm;
     padding-left: 4.5mm;
     text-indent: -4.5mm;
     break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.q-stmt-cont {{
+    margin: 0 0 0 1mm;
+    padding-left: 4.5mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
 }}
 .stmt-num {{
     font-weight: 600;
 }}
 .q-ar {{
-    margin: 0.65mm 0;
+    margin: 0.5mm 0 0 0;
     break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.q-ar-cont {{
+    margin: 0;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
 }}
 .q-code-lbl {{
     margin-top: 0.7mm;
@@ -1634,9 +1742,16 @@ tr.q-row-last td.col-hi {{
     flex: 1;
 }}
 .opt-row {{
-    margin-bottom: 0.55mm;
+    margin-bottom: 0.25mm;
     padding-left: 6.8mm;
     text-indent: -6.8mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.opt-row-cont {{
+    margin: 0;
+    padding-left: 6.8mm;
     break-inside: auto;
     orphans: 1;
     widows: 1;
@@ -1989,6 +2104,14 @@ table.key-table td {{
     line-height: 1.42;
     break-inside: auto;
     page-break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.sol-q-body {{
+    break-inside: auto;
+    page-break-inside: auto;
+    orphans: 1;
+    widows: 1;
 }}
 .sol-q-opts {{
     margin-top: 1mm;
@@ -2077,23 +2200,29 @@ table.key-table td {{
     margin-top: 1.8mm;
     background: #ffffff;
     break-inside: auto;
+    page-break-inside: auto;
+    box-decoration-break: clone;
+    orphans: 1;
+    widows: 1;
 }}
 .sol-val-title {{
     font-weight: 700;
     font-size: {sol_fs - 0.5}pt;
     margin: 1.5mm 0 0.6mm 0;
-    break-after: avoid;
+    break-after: auto;
+    break-inside: auto;
 }}
 .sol-q-wrap {{
-    position: relative;
     padding-left: 9mm;
     margin-bottom: 1mm;
     break-inside: auto;
+    page-break-inside: auto;
+    orphans: 1;
+    widows: 1;
 }}
 .sol-qnum-col {{
-    position: absolute;
-    left: 0;
-    top: 0;
+    float: left;
+    margin-left: -9mm;
     width: 8.5mm;
     font-weight: 700;
     text-align: left;
@@ -2104,6 +2233,9 @@ table.key-table td {{
     padding: 0;
     text-align: left;
     break-inside: auto;
+    page-break-inside: auto;
+    orphans: 1;
+    widows: 1;
 }}
 .q-stem {{
     margin: 0;
@@ -2128,7 +2260,8 @@ table.key-table td {{
     margin-bottom: 1mm;
     font-size: {sol_fs}pt;
     color: #111111;
-    break-after: avoid;
+    break-after: auto;
+    break-inside: auto;
 }}
 .sol-lbl {{
     font-weight: 700;
@@ -2160,7 +2293,8 @@ table.key-table td {{
     font-weight: 700;
     font-size: 11.5pt;
     margin: 1.2mm 0 0.6mm 0;
-    break-after: avoid;
+    break-after: auto;
+    break-inside: auto;
 }}
 .sol-opt-wrap {{
     margin-bottom: 1.4mm;
@@ -2182,12 +2316,17 @@ table.key-table td {{
     padding: 1.3mm 2.5mm;
     margin: 1.4mm 0;
     break-inside: auto;
+    page-break-inside: auto;
+    box-decoration-break: clone;
+    orphans: 1;
+    widows: 1;
 }}
 .sol-box-title {{
     font-weight: 700;
     font-size: 11pt;
     margin-bottom: 0.5mm;
-    break-after: avoid;
+    break-after: auto;
+    break-inside: auto;
 }}
 .sol-value-list {{
     margin: 0;
