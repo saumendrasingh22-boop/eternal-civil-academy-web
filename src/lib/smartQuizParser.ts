@@ -22,7 +22,7 @@ function inferSubject(qText: string, fallback: string): string {
   return fallback || "General Studies";
 }
 
-export function parseSmartQuizText(rawText: string, defaultSubject = "General Studies"): ParsedQuizResult {
+export function parseSmartQuizText(rawText: string, defaultSubject = "General Studies", allowFiveOptions = false): ParsedQuizResult {
   const cleaned = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
   const sourceLang = detectLanguage(cleaned);
   const warnings: string[] = [];
@@ -31,7 +31,9 @@ export function parseSmartQuizText(rawText: string, defaultSubject = "General St
   const rawBlocks = cleaned.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
   const mergedBlocks: string[] = [];
   for (const blk of rawBlocks) {
-    const startsWithOptOrEx = /^(?:[\(\[]?[A-Da-d][\)\]\.:]|Ex\s*:|Explanation\s*:|व्याख्या\s*:|•|Ans\s*:|उत्तर\s*:)/i.test(blk);
+    const startsWithOptOrEx = allowFiveOptions
+      ? /^(?:[\(\[]?[A-Ea-e][\)\]\.:]|Ex\s*:|Explanation\s*:|व्याख्या\s*:|•|Ans\s*:|उत्तर\s*:)/i.test(blk)
+      : /^(?:[\(\[]?[A-Da-d][\)\]\.:]|Ex\s*:|Explanation\s*:|व्याख्या\s*:|•|Ans\s*:|उत्तर\s*:)/i.test(blk);
     if (startsWithOptOrEx && mergedBlocks.length > 0) {
       mergedBlocks[mergedBlocks.length - 1] += "\n" + blk;
     } else if (mergedBlocks.length > 0 && !/(?:^|\n)\s*[\(\[]?A[\)\]\.:]\s+/i.test(mergedBlocks[mergedBlocks.length - 1])) {
@@ -42,19 +44,23 @@ export function parseSmartQuizText(rawText: string, defaultSubject = "General St
   }
 
   const questions: BilingualCbtQuestion[] = [];
-  const optRegex = /^\s*[\(\[]?([A-Da-d])[\)\]\.:]\s+(.*)$/;
+  const optRegex = allowFiveOptions
+    ? /^\s*[\(\[]?([A-Ea-e])[\)\]\.:]\s+(.*)$/
+    : /^\s*[\(\[]?([A-Da-d])[\)\]\.:]\s+(.*)$/;
   const exStartRegex = /^\s*(?:Ex|Explanation|व्याख्या)\s*:\s*(.*)$/i;
-  const ansLineRegex = /^\s*(?:Ans|Answer|Correct|उत्तर)\s*[:\-]\s*[\(\[]?([A-Da-d])[\)\]]?/i;
+  const ansLineRegex = allowFiveOptions
+    ? /^\s*(?:Ans|Answer|Correct|उत्तर)\s*[:\-]\s*[\(\[]?([A-Ea-e])[\)\]]?/i
+    : /^\s*(?:Ans|Answer|Correct|उत्तर)\s*[:\-]\s*[\(\[]?([A-Da-d])[\)\]]?/i;
   const correctMarkerRegex = /(?:✅|✔|✓|\[\s*correct\s*\]|\(\s*correct\s*\))/gi;
 
   mergedBlocks.forEach((block, idx) => {
     const lines = block.split("\n");
     const stemLines: string[] = [];
-    const opts: Record<"A" | "B" | "C" | "D", string> = { A: "", B: "", C: "", D: "" };
+    const opts: { A: string; B: string; C: string; D: string; E?: string } = { A: "", B: "", C: "", D: "" };
     const exLines: string[] = [];
-    let correct: "A" | "B" | "C" | "D" | null = null;
+    let correct: "A" | "B" | "C" | "D" | "E" | null = null;
     let state: "stem" | "opts" | "ex" = "stem";
-    let lastOpt: "A" | "B" | "C" | "D" | null = null;
+    let lastOpt: "A" | "B" | "C" | "D" | "E" | null = null;
 
     for (const rawLine of lines) {
       const line = rawLine.trim();
@@ -69,13 +75,13 @@ export function parseSmartQuizText(rawText: string, defaultSubject = "General St
         }
         const ansMatch = line.match(ansLineRegex);
         if (ansMatch) {
-          correct = ansMatch[1].toUpperCase() as "A" | "B" | "C" | "D";
+          correct = ansMatch[1].toUpperCase() as "A" | "B" | "C" | "D" | "E";
           continue;
         }
         const optMatch = line.match(optRegex);
         if (optMatch) {
           state = "opts";
-          const key = optMatch[1].toUpperCase() as "A" | "B" | "C" | "D";
+          const key = optMatch[1].toUpperCase() as "A" | "B" | "C" | "D" | "E";
           let val = optMatch[2].trim();
           if (correctMarkerRegex.test(val)) {
             correct = key;
@@ -99,7 +105,7 @@ export function parseSmartQuizText(rawText: string, defaultSubject = "General St
           correct = lastOpt;
           extra = extra.replace(correctMarkerRegex, "").trim();
         }
-        opts[lastOpt] = (opts[lastOpt] + " " + extra).trim();
+        opts[lastOpt] = ((opts[lastOpt] || "") + " " + extra).trim();
       } else if (state === "ex") {
         exLines.push(line);
       }

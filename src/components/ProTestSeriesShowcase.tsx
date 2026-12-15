@@ -706,6 +706,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                       `eca_cbt_meta_v1_${t.linkedSmartQuizSlug}`,
                                       JSON.stringify({
                                         programId: activeProgram.id,
+                                        examTag: activeProgram.examTag || "",
                                         testId: t.id,
                                         titleEn: t.titleEn || "",
                                         titleHi: t.titleHi || "",

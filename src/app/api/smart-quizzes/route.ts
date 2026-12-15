@@ -217,6 +217,9 @@ Items: ${JSON.stringify(payload)}`;
               B: String(tr.options?.B || q.optionsEn.B),
               C: String(tr.options?.C || q.optionsEn.C),
               D: String(tr.options?.D || q.optionsEn.D),
+              ...(q.optionsHi?.E || q.optionsEn?.E
+                ? { E: String(tr.options?.E || q.optionsEn?.E || q.optionsHi?.E || "Not Attempted") }
+                : {}),
             },
             explanationEn: String(tr.explanation || q.explanationEn),
           };
@@ -229,6 +232,9 @@ Items: ${JSON.stringify(payload)}`;
             B: String(tr.options?.B || q.optionsHi.B),
             C: String(tr.options?.C || q.optionsHi.C),
             D: String(tr.options?.D || q.optionsHi.D),
+            ...(q.optionsEn?.E || q.optionsHi?.E
+              ? { E: String(tr.options?.E || q.optionsHi?.E || q.optionsEn?.E || "प्रयास नहीं किया") }
+              : {}),
           },
           explanationHi: String(tr.explanation || q.explanationHi),
         };

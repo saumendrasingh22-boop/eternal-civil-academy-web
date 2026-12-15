@@ -52,6 +52,7 @@ export default function LiveCbtSimulatorPage() {
   const langMenuRef = React.useRef<HTMLDivElement | null>(null);
   const swipeTouchRef = React.useRef<{ x: number; y: number } | null>(null);
   const [languageMode, setLanguageMode] = useState<"bilingual" | "hi_only" | "en_only">("bilingual");
+  const [isBpscSeries, setIsBpscSeries] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string>("");
 
   const getCbtSlugKey = () => {
@@ -130,6 +131,9 @@ export default function LiveCbtSimulatorPage() {
 
       setTestTitle(initTitle);
       setLanguageMode(initLangMode);
+      if (cachedMeta?.examTag) {
+        setIsBpscSeries(/\bbpsc\b/i.test(String(cachedMeta.examTag)));
+      }
       if (initLangMode === "hi_only") setLang("hi");
       else if (initLangMode === "en_only") setLang("en");
       if (cachedMeta) {
@@ -185,6 +189,7 @@ export default function LiveCbtSimulatorPage() {
                 setQuizDurationSec(resolvedDurSec);
               }
               foundProgMatch = true;
+              setIsBpscSeries(/\bbpsc\b/i.test(String(prog.examTag || "")));
               if (match.languageMode === "hi_only" || match.languageMode === "en_only") {
                 resolvedLangMode = match.languageMode;
                 setLanguageMode(match.languageMode);
@@ -223,6 +228,7 @@ export default function LiveCbtSimulatorPage() {
               setQuizDurationSec(resolvedDurSec);
             }
             if (!foundProgMatch) {
+              setIsBpscSeries(/\bbpsc\b/i.test(String(q.commissionOrExam || "")));
               setMarkingScheme({
                 maxMarks: q.maxMarks
                   ? Number(q.maxMarks)
@@ -638,7 +644,7 @@ export default function LiveCbtSimulatorPage() {
           subject: q.subject,
           questionEn: q.questionEn,
           questionHi: q.questionHi,
-          yourChoice: `${picked} (${lang === "hi" ? q.optionsHi[picked] : q.optionsEn[picked]})`,
+          yourChoice: `${picked} (${(lang === "hi" ? q.optionsHi[picked] : q.optionsEn[picked]) || (picked === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : "")})`,
           correctChoice: `${q.correct} (${lang === "hi" ? q.optionsHi[q.correct] : q.optionsEn[q.correct]})`,
           explanationEn: q.explanationEn,
           explanationHi: q.explanationHi,
@@ -977,7 +983,7 @@ export default function LiveCbtSimulatorPage() {
                     <div className="text-sm font-bold text-slate-900">{renderExamStem(qText)}</div>
                     {userAns && !isRight && (
                       <p className="text-xs text-[#E60000] font-bold mt-1.5">
-                        Your Answer: {userAns}. {opts[userAns]}
+                        Your Answer: {userAns}. {opts[userAns] || (userAns === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : "")}
                       </p>
                     )}
                     <p className="text-xs text-emerald-700 font-bold mt-1">
@@ -1050,7 +1056,7 @@ export default function LiveCbtSimulatorPage() {
   const answeredCount = Object.keys(answers).length;
   const markedCount = Object.values(markedReview).filter(Boolean).length;
   const leftCount = questions.length - answeredCount;
-  const optionKeys = (optionsMap.E ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
+  const optionKeys = (isBpscSeries ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
   const AVAILABLE_LANGUAGES: Array<{ code: "en" | "hi"; label: string }> = [
     { code: "en", label: "English" },
     { code: "hi", label: "हिन्दी (Hindi)" },
@@ -1191,7 +1197,7 @@ export default function LiveCbtSimulatorPage() {
                     {opt}
                   </span>
                   <span className="text-sm sm:text-base text-slate-900 leading-snug">
-                    {renderInlineBold(optionsMap[opt] || "")}
+                    {renderInlineBold(optionsMap[opt] || (opt === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : ""))}
                   </span>
                 </button>
               );

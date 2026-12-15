@@ -380,8 +380,10 @@ export default function AdminTestSeriesManager() {
           isDemoFree: t.isDemoFree,
           englishTxt,
           hindiTxt,
+          hasFiveOptions: /\bbpsc\b/i.test(savedProg.examTag || ""),
           meta: {
             code: (t.testCode || `ECA-B26${String(t.testNumber).padStart(2, "0")}`).trim(),
+            examTag: (savedProg.examTag || "").trim(),
             series_title: (savedProg.titleEn || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
             subject: (t.titleEn || t.syllabus || "General Studies-I").trim(),
             titleEn: t.titleEn.trim() || `Test ${t.testNumber}`,
@@ -540,8 +542,10 @@ export default function AdminTestSeriesManager() {
           testId: t.id,
           linkedSmartQuizSlug: t.linkedSmartQuizSlug,
           isDemoFree: t.isDemoFree,
+          hasFiveOptions: /\bbpsc\b/i.test(editing.examTag || ""),
           meta: {
             code: (t.testCode || `${editing.examTag.replace(/\s+/g, "-")}-T${t.testNumber}`).trim(),
+            examTag: (editing.examTag || "").trim(),
             series_title: (editing.titleEn || editing.titleHi || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
             subject: (t.titleEn || t.syllabus || "General Studies-I").trim(),
             syllabus: t.syllabus || "",

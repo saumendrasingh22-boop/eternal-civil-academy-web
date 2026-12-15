@@ -156,10 +156,12 @@ def build_cbt_quiz_payload(job: dict, merged: list) -> dict:
     existing_slug = str(job.get("linkedSmartQuizSlug") or "").strip()
     safe_slug = existing_slug or re.sub(r"[^a-z0-9]+", "-", f"ts-{code_raw}-{job.get('testId', '')}".lower()).strip("-")[:64]
 
+    exam_tag_str = str(meta.get("examTag") or meta.get("exam_tag") or "").strip()
+    is_bpsc_job = bool(job.get("hasFiveOptions")) or bool(re.search(r"\bbpsc\b", exam_tag_str, re.I))
     questions_json = []
     for idx, q in enumerate(merged, start=1):
         ans_letter = (q.answer or "a").strip().upper()
-        if ans_letter not in ("A", "B", "C", "D", "E"):
+        if ans_letter not in (("A", "B", "C", "D", "E") if is_bpsc_job else ("A", "B", "C", "D")):
             ans_letter = "A"
         opt_e_en = (q.en_options.get("e") or q.hi_options.get("e") or "").strip()
         opt_e_hi = (q.hi_options.get("e") or q.en_options.get("e") or "").strip()
@@ -175,9 +177,9 @@ def build_cbt_quiz_payload(job: dict, merged: list) -> dict:
             "C": (q.hi_options.get("c") or q.en_options.get("c") or "").strip(),
             "D": (q.hi_options.get("d") or q.en_options.get("d") or "").strip(),
         }
-        if opt_e_en or opt_e_hi:
-            opts_en_obj["E"] = opt_e_en or opt_e_hi
-            opts_hi_obj["E"] = opt_e_hi or opt_e_en
+        if is_bpsc_job:
+            opts_en_obj["E"] = opt_e_en or "Not Attempted"
+            opts_hi_obj["E"] = opt_e_hi or "प्रयास नहीं किया" 
         questions_json.append({
             "id": q.q_no or idx,
             "subject": str(meta.get("subject") or "General Studies"),
@@ -338,6 +340,16 @@ def process_job(job: dict, release_obj: dict) -> None:
 
         if not merged:
             raise ValueError("Merged question list is empty.")
+
+        # STRICT BPSC-ONLY 5-OPTION ENFORCEMENT (protects UPSC / UPPCS / other State PCS PDFs & Online CBT)
+        _exam_tag_raw = str(meta_in.get("examTag") or meta_in.get("exam_tag") or "").strip()
+        _is_bpsc_exam = bool(has_five) or bool(re.search(r"\bbpsc\b", _exam_tag_raw, re.I))
+        if not _is_bpsc_exam:
+            for _q in merged:
+                if isinstance(_q.en_options, dict):
+                    _q.en_options.pop("e", None)
+                if isinstance(_q.hi_options, dict):
+                    _q.hi_options.pop("e", None)
 
         meta = {
             "code": str(meta_in.get("code") or "ECA-TEST").strip(),

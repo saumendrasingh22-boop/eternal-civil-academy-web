@@ -58,7 +58,7 @@ export default function AdminSmartQuizStudio() {
 
   const handleTextChange = (val: string) => {
     setRawText(val);
-    const res = parseSmartQuizText(val);
+    const res = parseSmartQuizText(val, subjectTag, /\bbpsc\b/i.test(commissionOrExam));
     setParsedQuestions(res.questions);
     setSourceLang(res.sourceLang);
     setParseWarnings(res.warnings);

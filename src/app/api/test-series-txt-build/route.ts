@@ -23,6 +23,7 @@ interface TxtBuildJob {
   oldPdfUrls?: string[];
   meta: {
     code: string;
+    examTag?: string;
     series_title: string;
     subject: string;
     titleEn: string;
@@ -105,6 +106,10 @@ function calcPosNeg(maxMarks: number, totalQuestions: number, negFraction: strin
       ? Number((pos / 4).toFixed(4))
       : Number((pos / 3).toFixed(4));
   return { pos, neg };
+}
+
+function isBpscExamTag(examTag?: string): boolean {
+  return /\bbpsc\b/i.test(String(examTag || ""));
 }
 
 function detectFiveOptions(questions: any[]): boolean {
@@ -201,6 +206,7 @@ export async function POST(req: NextRequest) {
 
       const jobId = `ditto-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const meta = body?.meta || {};
+      const resolvedExamTag = String(meta.examTag || "").trim();
       const newJob: TxtBuildJob = {
         jobId,
         programId,
@@ -209,9 +215,10 @@ export async function POST(req: NextRequest) {
         englishTxt,
         hindiTxt,
         cbtQuestions,
-        hasFiveOptions: Boolean(body?.hasFiveOptions),
+        hasFiveOptions: resolvedExamTag ? isBpscExamTag(resolvedExamTag) : Boolean(body?.hasFiveOptions),
         meta: {
           code: String(meta.code || "ECA-TEST").trim(),
+          examTag: resolvedExamTag,
           series_title: String(meta.series_title || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
           subject: String(meta.subject || meta.titleEn || "General Studies").trim(),
           titleEn: String(meta.titleEn || meta.subject || "Test").trim(),
@@ -331,10 +338,11 @@ export async function POST(req: NextRequest) {
         englishTxt: "",
         hindiTxt: "",
         linkedSmartQuizSlug: slug,
-        hasFiveOptions: detectFiveOptions(foundQuiz.questions),
+        hasFiveOptions: isBpscExamTag(targetProgram?.examTag || meta.examTag),
         oldPdfUrls,
         meta: {
           code: String(meta.code || targetTest?.testCode || "ECA-TEST").trim(),
+          examTag: String(targetProgram?.examTag || meta.examTag || "").trim(),
           series_title: seriesTitle,
           subject: String(meta.subject || meta.titleEn || targetTest?.titleEn || "General Studies").trim(),
           titleEn: String(meta.titleEn || meta.subject || targetTest?.titleEn || "Test").trim(),
@@ -481,10 +489,11 @@ export async function POST(req: NextRequest) {
             englishTxt: "",
             hindiTxt: "",
             linkedSmartQuizSlug: slug,
-            hasFiveOptions: detectFiveOptions(foundQuiz.questions),
+            hasFiveOptions: isBpscExamTag(prog.examTag),
             oldPdfUrls,
             meta: {
               code: (t.testCode || `${prog.examTag.replace(/\s+/g, "-")}-T${t.testNumber}`).trim(),
+              examTag: String(prog.examTag || "").trim(),
               series_title: (prog.titleEn || prog.titleHi || "ETERNAL CIVIL ACADEMY TEST SERIES").trim(),
               subject: (t.titleEn || t.syllabus || "General Studies").trim(),
               titleEn: (t.titleEn || `Test ${t.testNumber}`).trim(),
