@@ -36,9 +36,9 @@ export interface BilingualCbtQuestion {
   subject: string;
   questionEn: string;
   questionHi: string;
-  optionsEn: { A: string; B: string; C: string; D: string };
-  optionsHi: { A: string; B: string; C: string; D: string };
-  correct: "A" | "B" | "C" | "D";
+  optionsEn: { A: string; B: string; C: string; D: string; E?: string };
+  optionsHi: { A: string; B: string; C: string; D: string; E?: string };
+  correct: "A" | "B" | "C" | "D" | "E";
   explanationEn: string;
   explanationHi: string;
 }

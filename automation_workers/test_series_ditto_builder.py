@@ -159,25 +159,32 @@ def build_cbt_quiz_payload(job: dict, merged: list) -> dict:
     questions_json = []
     for idx, q in enumerate(merged, start=1):
         ans_letter = (q.answer or "a").strip().upper()
-        if ans_letter not in ("A", "B", "C", "D"):
+        if ans_letter not in ("A", "B", "C", "D", "E"):
             ans_letter = "A"
+        opt_e_en = (q.en_options.get("e") or q.hi_options.get("e") or "").strip()
+        opt_e_hi = (q.hi_options.get("e") or q.en_options.get("e") or "").strip()
+        opts_en_obj = {
+            "A": (q.en_options.get("a") or q.hi_options.get("a") or "").strip(),
+            "B": (q.en_options.get("b") or q.hi_options.get("b") or "").strip(),
+            "C": (q.en_options.get("c") or q.hi_options.get("c") or "").strip(),
+            "D": (q.en_options.get("d") or q.hi_options.get("d") or "").strip(),
+        }
+        opts_hi_obj = {
+            "A": (q.hi_options.get("a") or q.en_options.get("a") or "").strip(),
+            "B": (q.hi_options.get("b") or q.en_options.get("b") or "").strip(),
+            "C": (q.hi_options.get("c") or q.en_options.get("c") or "").strip(),
+            "D": (q.hi_options.get("d") or q.en_options.get("d") or "").strip(),
+        }
+        if opt_e_en or opt_e_hi:
+            opts_en_obj["E"] = opt_e_en or opt_e_hi
+            opts_hi_obj["E"] = opt_e_hi or opt_e_en
         questions_json.append({
             "id": q.q_no or idx,
             "subject": str(meta.get("subject") or "General Studies"),
             "questionEn": (q.en_body or q.hi_body or "").strip(),
             "questionHi": (q.hi_body or q.en_body or "").strip(),
-            "optionsEn": {
-                "A": (q.en_options.get("a") or q.hi_options.get("a") or "").strip(),
-                "B": (q.en_options.get("b") or q.hi_options.get("b") or "").strip(),
-                "C": (q.en_options.get("c") or q.hi_options.get("c") or "").strip(),
-                "D": (q.en_options.get("d") or q.hi_options.get("d") or "").strip(),
-            },
-            "optionsHi": {
-                "A": (q.hi_options.get("a") or q.en_options.get("a") or "").strip(),
-                "B": (q.hi_options.get("b") or q.en_options.get("b") or "").strip(),
-                "C": (q.hi_options.get("c") or q.en_options.get("c") or "").strip(),
-                "D": (q.hi_options.get("d") or q.en_options.get("d") or "").strip(),
-            },
+            "optionsEn": opts_en_obj,
+            "optionsHi": opts_hi_obj,
             "correct": ans_letter,
             "explanationEn": (q.exp_en or q.exp_hi or "").strip(),
             "explanationHi": (q.exp_hi or q.exp_en or "").strip(),

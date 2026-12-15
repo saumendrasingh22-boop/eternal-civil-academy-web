@@ -31,7 +31,13 @@ function getSupabaseAdmin() {
   });
 }
 
-async function loadMap(): Promise<LeaderboardMap> {
+const TEST_ROW_PREFIX = "test_leaderboard_t:";
+
+function testRowKey(slug: string): string {
+  return `${TEST_ROW_PREFIX}${slug}`;
+}
+
+async function loadLegacyMap(): Promise<LeaderboardMap> {
   const sb = getSupabaseAdmin();
   if (!sb) return {};
   const { data } = await sb
@@ -44,13 +50,60 @@ async function loadMap(): Promise<LeaderboardMap> {
     : {};
 }
 
-async function saveMap(map: LeaderboardMap): Promise<string | null> {
+async function loadTestEntries(slug: string): Promise<LeaderboardEntry[]> {
+  const sb = getSupabaseAdmin();
+  if (!sb) return [];
+  const { data } = await sb
+    .from("site_cms_state")
+    .select("state_value")
+    .eq("state_key", testRowKey(slug))
+    .maybeSingle();
+  if (Array.isArray(data?.state_value)) {
+    return data.state_value as LeaderboardEntry[];
+  }
+  const legacy = await loadLegacyMap();
+  return Array.isArray(legacy[slug]) ? legacy[slug] : [];
+}
+
+async function loadEntriesForSlugs(slugs: string[]): Promise<LeaderboardMap> {
+  const sb = getSupabaseAdmin();
+  if (!sb || slugs.length === 0) return {};
+  const keys = slugs.map((s) => testRowKey(s));
+  const { data } = await sb
+    .from("site_cms_state")
+    .select("state_key, state_value")
+    .in("state_key", keys);
+  const out: LeaderboardMap = {};
+  const missing: string[] = [];
+  const rowMap = new Map<string, LeaderboardEntry[]>();
+  if (Array.isArray(data)) {
+    for (const row of data) {
+      if (typeof row?.state_key === "string" && Array.isArray(row?.state_value)) {
+        rowMap.set(row.state_key, row.state_value as LeaderboardEntry[]);
+      }
+    }
+  }
+  for (const s of slugs) {
+    const found = rowMap.get(testRowKey(s));
+    if (found) out[s] = found;
+    else missing.push(s);
+  }
+  if (missing.length > 0) {
+    const legacy = await loadLegacyMap();
+    for (const s of missing) {
+      out[s] = Array.isArray(legacy[s]) ? legacy[s] : [];
+    }
+  }
+  return out;
+}
+
+async function saveTestEntries(slug: string, list: LeaderboardEntry[]): Promise<string | null> {
   const sb = getSupabaseAdmin();
   if (!sb) return "Supabase not configured";
   const { error } = await sb.from("site_cms_state").upsert(
     {
-      state_key: STATE_KEY,
-      state_value: map,
+      state_key: testRowKey(slug),
+      state_value: list,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "state_key" }
@@ -90,8 +143,6 @@ export async function GET(req: NextRequest) {
   try {
     const mode = (req.nextUrl.searchParams.get("mode") || "test").trim();
     const studentKey = (req.nextUrl.searchParams.get("studentKey") || "").trim();
-    const map = await loadMap();
-
     // Overall Test Series Rank mode (only students who completed ALL required tests qualify!)
     if (mode === "series") {
       const slugsRaw = (req.nextUrl.searchParams.get("slugs") || "").trim();
@@ -132,6 +183,7 @@ export async function GET(req: NextRequest) {
         }
       > = {};
 
+      const map = await loadEntriesForSlugs(slugs);
       for (const s of slugs) {
         const entries = Array.isArray(map[s]) ? map[s] : [];
         for (const e of entries) {
@@ -208,7 +260,7 @@ export async function GET(req: NextRequest) {
     if (!slug) {
       return NextResponse.json({ ok: false, error: "slug required" }, { status: 400 });
     }
-    const list = Array.isArray(map[slug]) ? map[slug] : [];
+    const list = await loadTestEntries(slug);
     return NextResponse.json(buildResponse(list, studentKey));
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e?.message || "Server error" }, { status: 500 });
@@ -237,8 +289,7 @@ export async function POST(req: NextRequest) {
     const accuracy = Math.min(100, Math.max(0, Math.round(Number(body?.accuracy || 0))));
     const timeTakenSec = Math.max(1, Math.round(Number(body?.timeTakenSec || 1)));
 
-    const map = await loadMap();
-    const list = Array.isArray(map[slug]) ? map[slug] : [];
+    const list = await loadTestEntries(slug);
     const existingIdx = list.findIndex((e) => e.studentKey === studentKey);
 
     if (existingIdx >= 0) {
@@ -262,9 +313,8 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const trimmed = sortEntries(list).slice(0, 200);
-    map[slug] = trimmed;
-    const err = await saveMap(map);
+    const trimmed = sortEntries(list).slice(0, 500);
+    const err = await saveTestEntries(slug, trimmed);
     if (err) {
       return NextResponse.json({ ok: false, error: err }, { status: 500 });
     }

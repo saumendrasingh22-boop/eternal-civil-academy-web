@@ -257,10 +257,11 @@ export function exportTestPaperPdf(
         <div class="opt"><strong>(B)</strong> ${formatBoldHtml(opts.B)}</div>
         <div class="opt"><strong>(C)</strong> ${formatBoldHtml(opts.C)}</div>
         <div class="opt"><strong>(D)</strong> ${formatBoldHtml(opts.D)}</div>
+        ${opts.E ? `<div class="opt"><strong>(E)</strong> ${formatBoldHtml(opts.E)}</div>` : ""}
         ${
           includeSolutions
             ? `<div style="margin-top:8px; font-size:12px; color:#15803d; font-weight:700;">
-                 ${isHi ? "सही उत्तर:" : "Correct Answer:"} (${escapeHtml(q.correct)}) ${formatBoldHtml(opts[q.correct])}
+                 ${isHi ? "सही उत्तर:" : "Correct Answer:"} (${escapeHtml(q.correct)}) ${formatBoldHtml(opts[q.correct] || "")}
                </div>
                <div class="exp-box" style="margin-top:6px;">
                  <strong>${isHi ? "व्याख्या:" : "Explanation:"}</strong> ${splitLinesHtml(exp)}

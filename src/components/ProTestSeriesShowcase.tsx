@@ -78,15 +78,29 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const [pausedStats, setPausedStats] = useState<Record<string, { currentIdx: number; timeLeft: number; totalQuestions?: number }>>({});
 
   useEffect(() => {
-    try {
-      const rawPaused = window.localStorage.getItem("eca_cbt_paused_v1");
-      if (rawPaused) setPausedStats(JSON.parse(rawPaused));
-      const raw = window.localStorage.getItem("eca_cbt_attempts_v1");
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") setAttemptStats(parsed);
-      }
-    } catch {}
+    const syncLocalProgress = () => {
+      try {
+        const rawPaused = window.localStorage.getItem("eca_cbt_paused_v1");
+        setPausedStats(rawPaused ? JSON.parse(rawPaused) : {});
+        const raw = window.localStorage.getItem("eca_cbt_attempts_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") setAttemptStats(parsed);
+        }
+      } catch {}
+    };
+    syncLocalProgress();
+    const onVis = () => {
+      if (document.visibilityState === "visible") syncLocalProgress();
+    };
+    window.addEventListener("pageshow", syncLocalProgress);
+    window.addEventListener("focus", syncLocalProgress);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pageshow", syncLocalProgress);
+      window.removeEventListener("focus", syncLocalProgress);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeSectionTab, setActiveSectionTab] = useState<"sectional" | "full">("sectional");
@@ -497,9 +511,10 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         {(() => {
           const isFullLengthTest = (t: ScheduledSeriesTest) => {
             const syl = (t.syllabus || "").toLowerCase();
+            if (syl.includes("sectional")) return false;
+            if (syl.includes("full")) return true;
             const ttl = (t.titleEn || "").toLowerCase();
             return (
-              syl.includes("full") ||
               ttl.includes("general studies paper-1") ||
               ttl.includes("general studies paper-2") ||
               ttl.includes("csat") ||
@@ -580,7 +595,11 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       <span>{t.totalQuestions} MCQs • {t.durationMinutes} min</span>
                       <span className={`font-extrabold px-2 py-0.5 rounded-md ${timeOpen ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900 border border-amber-200"}`}>
                         {timeOpen
-                          ? isHi
+                          ? isScheduleSoon(t.scheduledAtIso)
+                            ? isHi
+                              ? "✓ लाइव • उपलब्ध"
+                              : "✓ Live • Available Now"
+                            : isHi
                             ? `✓ लाइव • ${formatIstDateOnly(t.scheduledAtIso)}`
                             : `✓ Live • ${formatIstDateOnly(t.scheduledAtIso)}`
                           : isScheduleSoon(t.scheduledAtIso)
@@ -731,7 +750,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   type="button"
                   onClick={() => setActiveSectionTab("sectional")}
                   className={`rounded-2xl border-2 px-3 sm:px-4 py-3.5 text-center font-extrabold text-xs sm:text-sm uppercase tracking-wide transition shadow-xs ${
-                    activeSectionTab === "sectional"
+                    activeSectionTab === "sectional" && (sectionalTests.length > 0 || fullLengthTests.length === 0)
                       ? "bg-[#0B1B3D] text-white border-[#0B1B3D] shadow"
                       : "bg-white text-[#0B1B3D] border-slate-200 hover:border-[#0B1B3D]/40"
                   }`}
@@ -742,7 +761,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   type="button"
                   onClick={() => setActiveSectionTab("full")}
                   className={`rounded-2xl border-2 px-3 sm:px-4 py-3.5 text-center font-extrabold text-xs sm:text-sm uppercase tracking-wide transition shadow-xs ${
-                    activeSectionTab === "full"
+                    activeSectionTab === "full" || (sectionalTests.length === 0 && fullLengthTests.length > 0)
                       ? "bg-[#E60000] text-white border-[#E60000] shadow"
                       : "bg-white text-[#0B1B3D] border-slate-200 hover:border-[#E60000]/40"
                   }`}
@@ -751,7 +770,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 </button>
               </div>
 
-              {activeSectionTab === "sectional" ? (
+              {activeSectionTab === "sectional" && (sectionalTests.length > 0 || fullLengthTests.length === 0) ? (
                 <div className="space-y-4">
                   <div className="space-y-3">
                     {sectionalTests.length > 0 ? (

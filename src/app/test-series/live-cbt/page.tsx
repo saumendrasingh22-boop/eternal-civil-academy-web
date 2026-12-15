@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { CBT_QUESTIONS, BilingualCbtQuestion } from "@/lib/siteData";
 import { loadLiveTests, DEFAULT_LIVE_TESTS } from "@/lib/liveTestsStore";
+import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import CbtLeaderboardCard from "@/components/CbtLeaderboardCard";
 import {
   exportMistakesPdfReport,
@@ -30,7 +31,7 @@ export default function LiveCbtSimulatorPage() {
   const [questions, setQuestions] = useState<BilingualCbtQuestion[]>([]);
   const [lang, setLang] = useState<"en" | "hi">("en");
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, "A" | "B" | "C" | "D">>({});
+  const [answers, setAnswers] = useState<Record<number, "A" | "B" | "C" | "D" | "E">>({});
   const [markedReview, setMarkedReview] = useState<Record<number, boolean>>({});
   const [timeLeft, setTimeLeft] = useState(600);
   const [submitted, setSubmitted] = useState(false);
@@ -70,9 +71,18 @@ export default function LiveCbtSimulatorPage() {
         for (const prog of progs) {
           const match = (prog?.tests || []).find((t: any) => t?.linkedSmartQuizSlug === slug);
           if (match) {
-            question = match.questionPdfEnUrl || match.questionPdfHiUrl || "";
-            solEn = match.solutionPdfEnUrl || "";
-            solHi = match.solutionPdfHiUrl || "";
+            const unlockSt = getItemUnlockState(prog.id);
+            const makeSafeDl = (variant: "qEn" | "sEn" | "sHi") => {
+              const qp = new URLSearchParams({ programId: prog.id, testId: match.id, variant });
+              if (unlockSt.utr) qp.set("utr", unlockSt.utr);
+              return `/api/test-series-download?${qp.toString()}`;
+            };
+            const hasQ = Boolean(match.hasQuestionPdfEn || match.hasQuestionPdfHi || match.questionPdfEnUrl || match.questionPdfHiUrl);
+            const hasSEn = Boolean(match.hasSolutionPdfEn || match.solutionPdfEnUrl);
+            const hasSHi = Boolean(match.hasSolutionPdfHi || match.solutionPdfHiUrl);
+            question = hasQ ? makeSafeDl("qEn") : "";
+            solEn = hasSEn ? makeSafeDl("sEn") : "";
+            solHi = hasSHi ? makeSafeDl("sHi") : "";
             resolvedTitle = match.titleEn || match.titleHi || prog.titleEn || "";
             if (match.durationMinutes) {
               resolvedDurSec = Number(match.durationMinutes) * 60;
@@ -442,6 +452,7 @@ export default function LiveCbtSimulatorPage() {
     }
     if (recordedSubmitRef.current || typeof window === "undefined") return;
     recordedSubmitRef.current = true;
+    clearPausedState();
     try {
       const sp = new URLSearchParams(window.location.search);
       const slugKey = (sp.get("smartQuiz") || sp.get("dailyTest") || sp.get("dailyCa") || sp.get("testId") || sp.get("slug") || "default").trim();
@@ -548,6 +559,7 @@ export default function LiveCbtSimulatorPage() {
               )}
               <button
                 onClick={() => {
+                  clearPausedState();
                   setAnswers({});
                   setMarkedReview({});
                   setCurrentIdx(0);
@@ -969,7 +981,7 @@ export default function LiveCbtSimulatorPage() {
             <div className="text-base sm:text-lg font-bold text-slate-900">{renderExamStem(questionText)}</div>
 
             <div className="mt-5 space-y-3">
-              {(["A", "B", "C", "D"] as const).map((opt) => {
+              {((optionsMap.E ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">).map((opt) => {
                 const selected = answers[currentQ.id] === opt;
                 return (
                   <button
@@ -988,7 +1000,7 @@ export default function LiveCbtSimulatorPage() {
                     >
                       {opt}
                     </span>
-                    <span className="text-sm sm:text-base">{renderInlineBold(optionsMap[opt])}</span>
+                    <span className="text-sm sm:text-base">{renderInlineBold(optionsMap[opt] || "")}</span>
                   </button>
                 );
               })}

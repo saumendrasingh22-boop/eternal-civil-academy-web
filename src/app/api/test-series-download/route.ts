@@ -263,11 +263,24 @@ export async function GET(req: NextRequest) {
               .from("upi_orders")
               .select("id, item_id, utr_number, is_approved")
               .eq("utr_number", utr)
-              .limit(1);
-            if (Array.isArray(ord) && ord.length > 0) {
+              .limit(5);
+            const matchedApproved = Array.isArray(ord)
+              ? ord.find(
+                  (row: any) =>
+                    row?.is_approved === true &&
+                    (!row?.item_id || String(row.item_id) === String(program.id))
+                )
+              : null;
+            const belongsToOtherProgram = Array.isArray(ord)
+              ? ord.some(
+                  (row: any) =>
+                    row?.item_id && String(row.item_id) !== String(program.id)
+                )
+              : false;
+            if (matchedApproved) {
               paidVerified = true;
             }
-            if (!paidVerified && utr.startsWith("pay_")) {
+            if (!paidVerified && !belongsToOtherProgram && utr.startsWith("pay_")) {
               const live = await verifyRazorpayPaymentLive(utr);
               if (live.ok) {
                 paidVerified = true;
