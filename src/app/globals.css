@@ -670,3 +670,13 @@ html.eca-dark .eca-back-icon-btn:hover {
   background-color: #1D2E4A !important;
   border-color: #47628E !important;
 }
+
+/* ECA_BACK_RECT_BTN_V1: Soft rounded-rectangle Back button in top Dark/Light Mode strip with spring press */
+.eca-back-rect-btn {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 150ms ease,
+              border-color 150ms ease !important;
+}
+.eca-back-rect-btn:active {
+  transform: scale(0.90) !important;
+}

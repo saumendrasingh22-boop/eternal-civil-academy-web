@@ -436,27 +436,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     const tests = (activeProgram.tests || []).slice().sort((a, b) => a.testNumber - b.testNumber);
 
     return (
-      <div className="space-y-6" data-tick={refreshTick}>
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setEnrollmentGateTest(null);
-              setSharedTargetTestId(null);
-              closeProgram();
-            }}
-            aria-label="Back"
-            title="Back"
-            className="eca-back-icon-btn inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-slate-200/90 text-[#0B1B3D] hover:border-[#0B1B3D]/40 hover:text-[#E60000] shadow-xs"
-          >
-            <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
-          </button>
-          <DeepShareButton
-            path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}`}
-            title={isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
-            subtitle={`${activeProgram.examTag} Test Series`}
-          />
-        </div>
+      <div className="space-y-5" data-tick={refreshTick}>
 
         {/* Smart Enrollment Gate Banner: Shown automatically when a non-enrolled user opens a shared paid test link */}
         {enrollmentGateTest && !isSeriesPaidUnlocked && (
@@ -519,18 +499,27 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           <div className="p-5 sm:p-7 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="space-y-2 max-w-3xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="bg-[#E60000] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
-                  {activeProgram.examTag}
-                </span>
-                <span className="bg-white/15 text-amber-200 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
-                  {tests.length} {isHi ? "निर्धारित टेस्ट" : "Scheduled Tests"}
-                </span>
-                {tests.some((t) => t.isDemoFree) && (
-                  <span className="bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
-                    {isHi ? "फ्री डेमो टेस्ट उपलब्ध" : "Free Demo Test Included"}
+              <div className="flex items-start justify-between gap-2 w-full">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="bg-[#E60000] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
+                    {activeProgram.examTag}
                   </span>
-                )}
+                  <span className="bg-white/15 text-amber-200 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
+                    {tests.length} {isHi ? "निर्धारित टेस्ट" : "Scheduled Tests"}
+                  </span>
+                  {tests.some((t) => t.isDemoFree) && (
+                    <span className="bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
+                      {isHi ? "फ्री डेमो" : "Free Demo"}
+                    </span>
+                  )}
+                </div>
+                <div className="shrink-0">
+                  <DeepShareButton
+                    path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}`}
+                    title={isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
+                    subtitle={`${activeProgram.examTag} Test Series`}
+                  />
+                </div>
               </div>
               <h2 className="text-xl sm:text-2xl font-extrabold leading-snug">
                 {isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
@@ -1072,13 +1061,25 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   {isHi ? prog.titleHi || prog.titleEn : prog.titleEn}
                 </h2>
 
-                <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                  {isHi ? prog.introHi || prog.introEn : prog.introEn}
-                </p>
-
                 {(prog.highlights.length > 0 || secCount > 0 || fullCount > 0) && (
-                  <ul className="space-y-1 pt-1">
-                    {(secCount > 0 || fullCount > 0) && (
+                  <ul className="space-y-1.5 pt-1">
+                    {prog.highlights.length > 0 ? (
+                      prog.highlights.slice(0, 3).map((h, i) => (
+                        <li
+                          key={i}
+                          className={`text-xs flex items-start gap-1.5 ${
+                            i === 0 ? "text-[#0B1B3D] font-extrabold" : "text-slate-700 font-semibold"
+                          }`}
+                        >
+                          <CheckCircle2
+                            className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                              i === 0 ? "text-[#E60000]" : "text-emerald-600"
+                            }`}
+                          />
+                          <span>{h}</span>
+                        </li>
+                      ))
+                    ) : (
                       <li className="text-xs text-[#0B1B3D] font-extrabold flex items-start gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5 text-[#E60000] shrink-0 mt-0.5" />
                         <span>
@@ -1090,12 +1091,6 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                         </span>
                       </li>
                     )}
-                    {prog.highlights.slice(0, 3).map((h, i) => (
-                      <li key={i} className="text-xs text-slate-700 font-semibold flex items-start gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{h}</span>
-                      </li>
-                    ))}
                   </ul>
                 )}
               </div>

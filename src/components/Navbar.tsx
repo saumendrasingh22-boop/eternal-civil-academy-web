@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Send, Menu, X, ShieldCheck, ChevronDown } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Send, Menu, X, ShieldCheck, ChevronDown, ArrowLeft } from "lucide-react";
 import PwaInstaller from "./PwaInstaller";
 import GlobalSearchModal from "./GlobalSearchModal";
 import DarkModeToggle from "./DarkModeToggle";
@@ -27,6 +27,29 @@ export default function Navbar() {
   const [navLinks, setNavLinks] = useState<NavTabItem[]>(DEFAULT_NAV_ITEMS);
 
   const pathname = usePathname() || "/";
+  const router = useRouter();
+
+  const handleHeaderBack = () => {
+    try {
+      const sp = new URLSearchParams(window.location.search || "");
+      const isTabMain =
+        pathname !== "/" &&
+        ((pathname === "/test-series" && !sp.get("series") && !sp.get("test")) ||
+          (pathname === "/material" && !sp.get("tab") && !sp.get("date")) ||
+          (pathname !== "/test-series" && pathname !== "/material" && pathname.split("/").filter(Boolean).length === 1));
+      if (isTabMain) {
+        router.replace("/");
+        return;
+      }
+      if (window.history.length > 1) {
+        window.history.back();
+      } else {
+        router.replace("/");
+      }
+    } catch {
+      router.replace("/");
+    }
+  };
   const isNavActive = (href: string) =>
     !href
       ? false
@@ -84,7 +107,19 @@ export default function Navbar() {
           </Link>
 
           <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 w-full sm:w-auto border-t border-white/10 pt-2 sm:border-t-0 sm:pt-0 shrink-0">
-            {/* Mobile order: [DarkMode] [App Install] [Search] [Menu] | Laptop order: [Search] [DarkMode] [App Install] [Links...] */}
+            {/* Rounded-rectangle tactile Back button on far-left of the Dark/Light Mode strip whenever inside a sub-page / Test Series */}
+            {pathname !== "/" && (
+              <button
+                type="button"
+                onClick={handleHeaderBack}
+                aria-label="Back"
+                title="Back"
+                className="eca-back-rect-btn mr-auto sm:mr-1 inline-flex items-center justify-center h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            )}
+            {/* Mobile order: [Back (left)] ... [DarkMode] [App Install] [Search] [Menu] | Laptop order: [Back] [Search] [DarkMode] [App Install] [Links...] */}
             <div className="order-1 sm:order-2 flex items-center">
               <DarkModeToggle />
             </div>
