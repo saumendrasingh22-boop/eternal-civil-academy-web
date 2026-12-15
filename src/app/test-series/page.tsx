@@ -104,25 +104,7 @@ export default function TestSeriesPage() {
             Test Series
           </h1>
 
-          <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-200 shadow-xs text-[11px] sm:text-xs font-extrabold shrink-0">
-            <Languages className="w-3.5 h-3.5 text-[#0B1B3D] mx-1 sm:mx-1.5" />
-            <button
-              onClick={() => setLang("en")}
-              className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg transition ${
-                lang === "en" ? "bg-[#0B1B3D] text-white" : "text-slate-700"
-              }`}
-            >
-              English
-            </button>
-            <button
-              onClick={() => setLang("hi")}
-              className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg transition ${
-                lang === "hi" ? "bg-[#E60000] text-white" : "text-slate-700"
-              }`}
-            >
-              हिन्दी
-            </button>
-          </div>
+
         </div>
 
         {/* Directly Below on Mobile (Full-Width 2 Columns) | Inline Right on Desktop */}

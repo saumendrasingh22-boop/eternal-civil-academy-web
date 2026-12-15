@@ -67,10 +67,7 @@ export default function DailyNcertSeriesFeed() {
     <div className="mb-8 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
         <div>
-          <span className="inline-block bg-red-50 text-[#E60000] text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-            Auto-Synced Daily 7:00 AM IST
-          </span>
-          <h2 className="text-lg sm:text-xl font-extrabold text-[#0B1B3D] mt-1">
+          <h2 className="text-lg sm:text-xl font-extrabold text-[#0B1B3D]">
             Daily Live NCERT Quiz Series ({tests.length})
           </h2>
         </div>
