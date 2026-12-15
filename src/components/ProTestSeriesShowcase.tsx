@@ -445,10 +445,11 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               setSharedTargetTestId(null);
               closeProgram();
             }}
-            className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition"
+            aria-label="Back"
+            title="Back"
+            className="eca-back-icon-btn inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-slate-200/90 text-[#0B1B3D] hover:border-[#0B1B3D]/40 hover:text-[#E60000] shadow-xs"
           >
-            <ArrowLeft className="w-4 h-4" />
-            {isHi ? "सभी टेस्ट सीरीज़ पर वापस जाएं" : "Back to All Test Series"}
+            <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
           </button>
           <DeepShareButton
             path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}`}
