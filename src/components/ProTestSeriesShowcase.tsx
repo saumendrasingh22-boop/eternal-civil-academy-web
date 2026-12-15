@@ -156,6 +156,31 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
 
                 setSelectedId(found.id);
 
+                // Restore exact tab + scroll directly to the test card when returning from Pause/Exit
+                try {
+                  const isReturning = window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1";
+                  const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
+                  if (isReturning && rawRet) {
+                    const ret = JSON.parse(rawRet);
+                    window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
+                    if (ret?.tab === "full" || ret?.tab === "sectional") {
+                      setActiveSectionTab(ret.tab);
+                    }
+                    if (ret?.testId) {
+                      setSharedTargetTestId(ret.testId);
+                      const scrollToCard = (attempt = 0) => {
+                        const el = document.getElementById(`shared-test-${ret.testId}`);
+                        if (el) {
+                          el.scrollIntoView({ behavior: "auto", block: "center" });
+                        } else if (attempt < 10) {
+                          setTimeout(() => scrollToCard(attempt + 1), 80);
+                        }
+                      };
+                      setTimeout(() => scrollToCard(0), 60);
+                    }
+                  }
+                } catch {}
+
                 if (qTest) {
                   const qtLower = qTest.toLowerCase();
                   const target = (found.tests || []).find(
@@ -664,7 +689,39 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                 </span>
                               )}
                               <Link
-                                href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(t.linkedSmartQuizSlug)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&lang=${lang}`}
+                                href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(t.linkedSmartQuizSlug)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}`}
+                                onClick={() => {
+                                  try {
+                                    const sSlug = activeProgram.slug || activeProgram.id;
+                                    window.sessionStorage.setItem(
+                                      "eca_return_test_v1",
+                                      JSON.stringify({
+                                        series: sSlug,
+                                        testId: t.id,
+                                        tab: activeSectionTab,
+                                        slug: t.linkedSmartQuizSlug,
+                                      })
+                                    );
+                                    window.sessionStorage.setItem(
+                                      `eca_cbt_meta_v1_${t.linkedSmartQuizSlug}`,
+                                      JSON.stringify({
+                                        programId: activeProgram.id,
+                                        testId: t.id,
+                                        titleEn: t.titleEn || "",
+                                        titleHi: t.titleHi || "",
+                                        progTitleEn: activeProgram.titleEn || "",
+                                        durationMinutes: t.durationMinutes || 0,
+                                        languageMode: t.languageMode || "bilingual",
+                                        maxMarks: t.maxMarks,
+                                        negativeFraction: t.negativeFraction,
+                                        negativeMarks: t.negativeMarks,
+                                        hasQ: Boolean(t.hasQuestionPdfEn || t.hasQuestionPdfHi || t.questionPdfEnUrl || t.questionPdfHiUrl),
+                                        hasSEn: Boolean(t.hasSolutionPdfEn || t.solutionPdfEnUrl),
+                                        hasSHi: Boolean(t.hasSolutionPdfHi || t.solutionPdfHiUrl),
+                                      })
+                                    );
+                                  } catch {}
+                                }}
                                 className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition ${
                                   isPaused
                                     ? "bg-amber-600 hover:bg-amber-700"

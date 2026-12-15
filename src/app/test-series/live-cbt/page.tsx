@@ -5,6 +5,7 @@ import { CBT_QUESTIONS, BilingualCbtQuestion } from "@/lib/siteData";
 import { loadLiveTests, DEFAULT_LIVE_TESTS } from "@/lib/liveTestsStore";
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import CbtLeaderboardCard from "@/components/CbtLeaderboardCard";
+import DarkModeToggle from "@/components/DarkModeToggle";
 import {
   exportMistakesPdfReport,
   exportTestPaperPdf,
@@ -21,6 +22,8 @@ import {
   AlertTriangle,
   Languages,
   FileText,
+  ChevronDown,
+  Check,
 } from "lucide-react";
 
 
@@ -33,138 +36,233 @@ export default function LiveCbtSimulatorPage() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, "A" | "B" | "C" | "D" | "E">>({});
   const [markedReview, setMarkedReview] = useState<Record<number, boolean>>({});
-  const [timeLeft, setTimeLeft] = useState(600);
+  const [timeLeft, setTimeLeft] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [dittoPdfLinks, setDittoPdfLinks] = useState<{ question?: string; solEn?: string; solHi?: string }>({});
   const [attemptInfo, setAttemptInfo] = useState<{ attempts: number; firstScore: number; firstMax: number } | null>(null);
-  const [quizDurationSec, setQuizDurationSec] = useState<number>(600);
+  const [quizDurationSec, setQuizDurationSec] = useState<number>(3600);
   const [markingScheme, setMarkingScheme] = useState<{ maxMarks?: number; negativeFraction?: string; positiveMarks?: number; negativeMarks?: number }>({});
   const recordedSubmitRef = React.useRef<boolean>(false);
   const resumedOnceRef = React.useRef<boolean>(false);
   const allowLeaveRef = React.useRef<boolean>(false);
+  const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const [confirmModal, setConfirmModal] = useState<null | "submit" | "pause">(null);
   const [showPaletteDrawer, setShowPaletteDrawer] = useState<boolean>(false);
-  const [resumedBanner, setResumedBanner] = useState<string>("");
+  const [showLangMenu, setShowLangMenu] = useState<boolean>(false);
+  const langMenuRef = React.useRef<HTMLDivElement | null>(null);
+  const swipeTouchRef = React.useRef<{ x: number; y: number } | null>(null);
   const [languageMode, setLanguageMode] = useState<"bilingual" | "hi_only" | "en_only">("bilingual");
   const [loadError, setLoadError] = useState<string>("");
 
-  // ECA_DITTO_PDF_LOADER: Load Paid Test Series metadata + ALWAYS load real Smart Quiz questions!
+  const getCbtSlugKey = () => {
+    if (typeof window === "undefined") return "default";
+    const sp = new URLSearchParams(window.location.search);
+    return (sp.get("smartQuiz") || sp.get("dailyTest") || sp.get("dailyCa") || sp.get("testId") || sp.get("slug") || sp.get("quiz") || "default").trim();
+  };
+
+  // Close language dropdown on outside click
+  useEffect(() => {
+    if (!showLangMenu) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setShowLangMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [showLangMenu]);
+
+  // ECA_DITTO_PDF_LOADER: Instant cache + Parallel Fetch + Safe Hydration (NEVER resets timer to 10:00 or Q.1!)
   useEffect(() => {
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
     const slug = (sp.get("smartQuiz") || sp.get("slug") || "").trim();
     if (!slug) return;
+
+    const hydrateAttemptOnce = (qList: BilingualCbtQuestion[], fullDurSec: number) => {
+      if (resumedOnceRef.current) return;
+      resumedOnceRef.current = true;
+      const safeFullDur = fullDurSec > 0 ? fullDurSec : Math.max(600, qList.length * 60);
+      setQuizDurationSec(safeFullDur);
+      try {
+        const raw = window.localStorage.getItem("eca_cbt_paused_v1");
+        const all = raw ? JSON.parse(raw) : {};
+        const saved = all?.[slug];
+        if (saved && typeof saved === "object" && typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
+          if (saved.answers && typeof saved.answers === "object") setAnswers(saved.answers);
+          if (saved.markedReview && typeof saved.markedReview === "object") setMarkedReview(saved.markedReview);
+          if (typeof saved.currentIdx === "number" && saved.currentIdx >= 0) {
+            setCurrentIdx(Math.min(qList.length - 1, saved.currentIdx));
+          }
+          setTimeLeft(saved.timeLeft);
+        } else {
+          setTimeLeft(safeFullDur);
+        }
+      } catch {
+        setTimeLeft(safeFullDur);
+      }
+      setIsHydrated(true);
+    };
+
+    // 0. Instant 0ms load from sessionStorage cache (eliminates waiting on Resume / re-entry!)
+    let cachedMeta: any = null;
+    try {
+      const rawMeta = window.sessionStorage.getItem(`eca_cbt_meta_v1_${slug}`);
+      if (rawMeta) cachedMeta = JSON.parse(rawMeta);
+    } catch {}
+
+    let cachedQuiz: any = null;
+    try {
+      const rawQuiz = window.sessionStorage.getItem(`eca_cbt_quiz_cache_v1_${slug}`);
+      if (rawQuiz) cachedQuiz = JSON.parse(rawQuiz);
+    } catch {}
+
+    if (cachedQuiz && Array.isArray(cachedQuiz.questions) && cachedQuiz.questions.length > 0) {
+      const initTitle = cachedMeta?.titleEn || cachedMeta?.titleHi || cachedQuiz.titleEn || cachedQuiz.titleHi || "Mock Test";
+      const initLangMode =
+        cachedMeta?.languageMode === "hi_only" || cachedMeta?.languageMode === "en_only"
+          ? cachedMeta.languageMode
+          : cachedQuiz.languageMode === "hi_only" || cachedQuiz.languageMode === "en_only"
+          ? cachedQuiz.languageMode
+          : "bilingual";
+      const initDurMin = Number(cachedMeta?.durationMinutes || cachedQuiz.durationMinutes || 0);
+      const initDurSec = initDurMin > 0 ? initDurMin * 60 : Math.max(600, cachedQuiz.questions.length * 60);
+
+      setTestTitle(initTitle);
+      setLanguageMode(initLangMode);
+      if (initLangMode === "hi_only") setLang("hi");
+      else if (initLangMode === "en_only") setLang("en");
+      if (cachedMeta) {
+        setMarkingScheme({
+          maxMarks: cachedMeta.maxMarks ? Number(cachedMeta.maxMarks) : undefined,
+          negativeFraction: cachedMeta.negativeFraction || (cachedMeta.negativeMarks === 0 ? "none" : undefined),
+          negativeMarks: cachedMeta.negativeMarks !== undefined ? Number(cachedMeta.negativeMarks) : undefined,
+        });
+      }
+      setQuestions(cachedQuiz.questions);
+      hydrateAttemptOnce(cachedQuiz.questions, initDurSec);
+    }
+
+    // 1. Fetch BOTH Test Series metadata and Smart Quiz questions IN PARALLEL (2x faster!)
     (async () => {
       let question = "";
       let solEn = "";
       let solHi = "";
       let foundProgMatch = false;
-      let resolvedTitle = "";
-      let resolvedLangMode: "bilingual" | "hi_only" | "en_only" = "bilingual";
-      let resolvedDurSec = 0;
+      let resolvedTitle = cachedMeta?.titleEn || cachedMeta?.titleHi || "";
+      let resolvedLangMode: "bilingual" | "hi_only" | "en_only" =
+        cachedMeta?.languageMode === "hi_only" || cachedMeta?.languageMode === "en_only"
+          ? cachedMeta.languageMode
+          : "bilingual";
+      let resolvedDurSec = cachedMeta?.durationMinutes ? Number(cachedMeta.durationMinutes) * 60 : 0;
 
-      // 1. Priority: Paid Test Series Programs (Ditto PDFs, Marks, Timer, Language Mode)
-      try {
-        const pr = await fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" });
-        const pd = await pr.json();
-        const progs = Array.isArray(pd?.programs) ? pd.programs : [];
-        for (const prog of progs) {
-          const match = (prog?.tests || []).find((t: any) => t?.linkedSmartQuizSlug === slug);
-          if (match) {
-            const unlockSt = getItemUnlockState(prog.id);
-            const makeSafeDl = (variant: "qEn" | "sEn" | "sHi") => {
-              const qp = new URLSearchParams({ programId: prog.id, testId: match.id, variant });
-              if (unlockSt.utr) qp.set("utr", unlockSt.utr);
-              return `/api/test-series-download?${qp.toString()}`;
-            };
-            const hasQ = Boolean(match.hasQuestionPdfEn || match.hasQuestionPdfHi || match.questionPdfEnUrl || match.questionPdfHiUrl);
-            const hasSEn = Boolean(match.hasSolutionPdfEn || match.solutionPdfEnUrl);
-            const hasSHi = Boolean(match.hasSolutionPdfHi || match.solutionPdfHiUrl);
-            question = hasQ ? makeSafeDl("qEn") : "";
-            solEn = hasSEn ? makeSafeDl("sEn") : "";
-            solHi = hasSHi ? makeSafeDl("sHi") : "";
-            resolvedTitle = match.titleEn || match.titleHi || prog.titleEn || "";
-            if (match.durationMinutes) {
-              resolvedDurSec = Number(match.durationMinutes) * 60;
-              setQuizDurationSec(resolvedDurSec);
-              try {
-                const rawP = window.localStorage.getItem("eca_cbt_paused_v1");
-                const pMap = rawP ? JSON.parse(rawP) : {};
-                if (!pMap?.[slug]?.timeLeft) setTimeLeft(resolvedDurSec);
-              } catch {
-                setTimeLeft(resolvedDurSec);
+      const [progRes, quizRes] = await Promise.allSettled([
+        fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()),
+        fetch("/api/smart-quizzes?slug=" + encodeURIComponent(slug) + "&_t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()),
+      ]);
+
+      if (progRes.status === "fulfilled") {
+        try {
+          const progs = Array.isArray(progRes.value?.programs) ? progRes.value.programs : [];
+          for (const prog of progs) {
+            const match = (prog?.tests || []).find((t: any) => t?.linkedSmartQuizSlug === slug);
+            if (match) {
+              const unlockSt = getItemUnlockState(prog.id);
+              const makeSafeDl = (variant: "qEn" | "sEn" | "sHi") => {
+                const qp = new URLSearchParams({ programId: prog.id, testId: match.id, variant });
+                if (unlockSt.utr) qp.set("utr", unlockSt.utr);
+                return `/api/test-series-download?${qp.toString()}`;
+              };
+              const hasQ = Boolean(match.hasQuestionPdfEn || match.hasQuestionPdfHi || match.questionPdfEnUrl || match.questionPdfHiUrl);
+              const hasSEn = Boolean(match.hasSolutionPdfEn || match.solutionPdfEnUrl);
+              const hasSHi = Boolean(match.hasSolutionPdfHi || match.solutionPdfHiUrl);
+              question = hasQ ? makeSafeDl("qEn") : "";
+              solEn = hasSEn ? makeSafeDl("sEn") : "";
+              solHi = hasSHi ? makeSafeDl("sHi") : "";
+              resolvedTitle = match.titleEn || match.titleHi || prog.titleEn || resolvedTitle;
+              if (match.durationMinutes) {
+                resolvedDurSec = Number(match.durationMinutes) * 60;
+                setQuizDurationSec(resolvedDurSec);
               }
+              foundProgMatch = true;
+              if (match.languageMode === "hi_only" || match.languageMode === "en_only") {
+                resolvedLangMode = match.languageMode;
+                setLanguageMode(match.languageMode);
+                setLang(match.languageMode === "hi_only" ? "hi" : "en");
+              }
+              setMarkingScheme({
+                maxMarks: match.maxMarks ? Number(match.maxMarks) : undefined,
+                negativeFraction: match.negativeFraction || (match.negativeMarks === 0 ? "none" : undefined),
+                negativeMarks: match.negativeMarks !== undefined ? Number(match.negativeMarks) : undefined,
+              });
+              break;
             }
-            foundProgMatch = true;
-            if (match.languageMode === "hi_only" || match.languageMode === "en_only") {
-              resolvedLangMode = match.languageMode;
-              setLanguageMode(match.languageMode);
-              setLang(match.languageMode === "hi_only" ? "hi" : "en");
-            }
-            setMarkingScheme({
-              maxMarks: match.maxMarks ? Number(match.maxMarks) : undefined,
-              negativeFraction: match.negativeFraction || (match.negativeMarks === 0 ? "none" : undefined),
-              negativeMarks: match.negativeMarks !== undefined ? Number(match.negativeMarks) : undefined,
-            });
-            break;
           }
+        } catch {}
+      }
+
+      if (quizRes.status === "fulfilled") {
+        try {
+          const d = quizRes.value;
+          const q = d?.quiz || (Array.isArray(d?.quizzes) ? d.quizzes.find((x: any) => x?.slug === slug) : null);
+          if (q) {
+            question = question || q.questionPdfEnUrl || q.questionPdfHiUrl || q.pdfUrls?.questionEn || "";
+            solEn = solEn || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
+            solHi = solHi || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
+
+            if (!resolvedTitle) {
+              resolvedTitle = q.titleEn || q.titleHi || "Mock Test";
+            }
+            if (resolvedLangMode === "bilingual" && (q.languageMode === "hi_only" || q.languageMode === "en_only")) {
+              resolvedLangMode = q.languageMode;
+              setLanguageMode(q.languageMode);
+              setLang(q.languageMode === "hi_only" ? "hi" : "en");
+            }
+            if (!resolvedDurSec && q.durationMinutes) {
+              resolvedDurSec = Number(q.durationMinutes) * 60;
+              setQuizDurationSec(resolvedDurSec);
+            }
+            if (!foundProgMatch) {
+              setMarkingScheme({
+                maxMarks: q.maxMarks
+                  ? Number(q.maxMarks)
+                  : q.positiveMarks && q.questions?.length
+                  ? Number(q.positiveMarks) * q.questions.length
+                  : undefined,
+                negativeFraction: q.negativeFraction,
+                positiveMarks: q.positiveMarks ? Number(q.positiveMarks) : undefined,
+                negativeMarks: q.negativeMarks !== undefined ? Number(q.negativeMarks) : undefined,
+              });
+            }
+
+            if (Array.isArray(q.questions) && q.questions.length > 0) {
+              try {
+                window.sessionStorage.setItem(
+                  `eca_cbt_quiz_cache_v1_${slug}`,
+                  JSON.stringify({
+                    titleEn: q.titleEn,
+                    titleHi: q.titleHi,
+                    durationMinutes: q.durationMinutes,
+                    languageMode: q.languageMode,
+                    questions: q.questions,
+                  })
+                );
+              } catch {}
+              setTestTitle(resolvedTitle || "Mock Test");
+              setQuestions(q.questions);
+              setLoadError("");
+              hydrateAttemptOnce(q.questions, resolvedDurSec);
+            } else if (!cachedQuiz) {
+              setLoadError("Questions for this test are not uploaded yet. Please try again later.");
+            }
+          } else if (!cachedQuiz) {
+            setLoadError("This test is currently unavailable. Please return to the Test Series page.");
+          }
+        } catch {
+          if (!cachedQuiz) setLoadError("Unable to load the test due to a network error. Please refresh.");
         }
-      } catch {}
-
-      // 2. ALWAYS fetch Smart Quiz questions from /api/smart-quizzes?slug=...
-      try {
-        const r = await fetch("/api/smart-quizzes?slug=" + encodeURIComponent(slug) + "&_t=" + Date.now(), { cache: "no-store" });
-        const d = await r.json();
-        const q = d?.quiz || (Array.isArray(d?.quizzes) ? d.quizzes.find((x: any) => x?.slug === slug) : null);
-        if (q) {
-          question = question || q.questionPdfEnUrl || q.questionPdfHiUrl || q.pdfUrls?.questionEn || "";
-          solEn = solEn || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
-          solHi = solHi || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
-
-          if (!resolvedTitle) {
-            resolvedTitle = q.titleEn || q.titleHi || "Mock Test";
-          }
-          if (resolvedLangMode === "bilingual" && (q.languageMode === "hi_only" || q.languageMode === "en_only")) {
-            resolvedLangMode = q.languageMode;
-            setLanguageMode(q.languageMode);
-            setLang(q.languageMode === "hi_only" ? "hi" : "en");
-          }
-          if (!resolvedDurSec && q.durationMinutes) {
-            const durSec = Number(q.durationMinutes) * 60;
-            setQuizDurationSec(durSec);
-            try {
-              const rawP = window.localStorage.getItem("eca_cbt_paused_v1");
-              const pMap = rawP ? JSON.parse(rawP) : {};
-              if (!pMap?.[slug]?.timeLeft) setTimeLeft(durSec);
-            } catch {
-              setTimeLeft(durSec);
-            }
-          }
-          if (!foundProgMatch) {
-            setMarkingScheme({
-              maxMarks: q.maxMarks
-                ? Number(q.maxMarks)
-                : q.positiveMarks && q.questions?.length
-                ? Number(q.positiveMarks) * q.questions.length
-                : undefined,
-              negativeFraction: q.negativeFraction,
-              positiveMarks: q.positiveMarks ? Number(q.positiveMarks) : undefined,
-              negativeMarks: q.negativeMarks !== undefined ? Number(q.negativeMarks) : undefined,
-            });
-          }
-
-          if (Array.isArray(q.questions) && q.questions.length > 0) {
-            setTestTitle(resolvedTitle || "Mock Test");
-            setQuestions(q.questions);
-            setLoadError("");
-          } else {
-            setLoadError("इस टेस्ट के प्रश्न अभी अपलोड नहीं हुए हैं। कृपया थोड़ी देर बाद पुनः प्रयास करें।");
-          }
-        } else {
-          setLoadError("यह टेस्ट अभी उपलब्ध नहीं है। कृपया टेस्ट सीरीज़ पेज पर वापस जाएं।");
-        }
-      } catch {
-        setLoadError("टेस्ट लोड करने में नेटवर्क समस्या आई। कृपया पेज रिफ्रेश करें।");
+      } else if (!cachedQuiz) {
+        setLoadError("Unable to load the test due to a network error. Please refresh.");
       }
 
       if (question || solEn || solHi) {
@@ -196,15 +294,36 @@ export default function LiveCbtSimulatorPage() {
       : allTests[0] || DEFAULT_LIVE_TESTS[0];
 
     if (matched && matched.questions.length > 0) {
+      const durSec = Math.max(120, matched.durationMinutes * 60);
       setTestTitle(matched.title);
       setQuestions(matched.questions);
-      setTimeLeft(Math.max(120, matched.durationMinutes * 60));
+      setQuizDurationSec(durSec);
+      const slugKey = getCbtSlugKey();
+      try {
+        const raw = window.localStorage.getItem("eca_cbt_paused_v1");
+        const all = raw ? JSON.parse(raw) : {};
+        const saved = all?.[slugKey];
+        if (saved && typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
+          if (saved.answers) setAnswers(saved.answers);
+          if (saved.markedReview) setMarkedReview(saved.markedReview);
+          if (typeof saved.currentIdx === "number" && saved.currentIdx >= 0) {
+            setCurrentIdx(Math.min(matched.questions.length - 1, saved.currentIdx));
+          }
+          setTimeLeft(saved.timeLeft);
+        } else {
+          setTimeLeft(durSec);
+        }
+      } catch {
+        setTimeLeft(durSec);
+      }
+      resumedOnceRef.current = true;
+      setIsHydrated(true);
     }
   }, []);
 
-  // ECA_RELIABLE_TIMER_AND_AUTOSAVE: Always ticks once questions load; pauses only on submit or exit modal
+  // ECA_RELIABLE_TIMER_AND_AUTOSAVE: Ticks only AFTER hydration finishes; pauses on submit or confirm modal
   useEffect(() => {
-    if (submitted || questions.length === 0 || confirmModal !== null) return;
+    if (!isHydrated || submitted || questions.length === 0 || confirmModal !== null) return;
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -216,11 +335,11 @@ export default function LiveCbtSimulatorPage() {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [submitted, questions.length, confirmModal]);
+  }, [isHydrated, submitted, questions.length, confirmModal]);
 
-  // Auto-save test progress continuously + on tab close/navigation so no attempt is ever lost
+  // Auto-save test progress ONLY AFTER isHydrated === true (never overwrites saved timeLeft or currentIdx!)
   useEffect(() => {
-    if (submitted || questions.length === 0 || typeof window === "undefined") return;
+    if (!isHydrated || submitted || questions.length === 0 || timeLeft <= 0 || typeof window === "undefined") return;
     const saveNow = () => {
       try {
         const slugKey = getCbtSlugKey();
@@ -245,7 +364,7 @@ export default function LiveCbtSimulatorPage() {
       window.removeEventListener("pagehide", saveNow);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submitted, questions.length, currentIdx, answers, markedReview, Math.floor(timeLeft / 5)]);
+  }, [isHydrated, submitted, questions.length, currentIdx, answers, markedReview, Math.floor(timeLeft / 5)]);
 
   // Lock background page scroll during full-screen distraction-free CBT exam mode
   useEffect(() => {
@@ -294,38 +413,6 @@ export default function LiveCbtSimulatorPage() {
     };
   }, [submitted, questions.length]);
 
-  
-  // ECA_PAUSE_RESUME_ENGINE: Auto-restore paused test progress & clear on submit
-  const getCbtSlugKey = () => {
-    if (typeof window === "undefined") return "default";
-    const sp = new URLSearchParams(window.location.search);
-    return (sp.get("smartQuiz") || sp.get("dailyTest") || sp.get("dailyCa") || sp.get("testId") || sp.get("slug") || sp.get("quiz") || "default").trim();
-  };
-
-  useEffect(() => {
-    if (questions.length === 0 || resumedOnceRef.current || typeof window === "undefined") return;
-    resumedOnceRef.current = true;
-    try {
-      const slugKey = getCbtSlugKey();
-      const raw = window.localStorage.getItem("eca_cbt_paused_v1");
-      if (!raw) return;
-      const all = JSON.parse(raw);
-      const saved = all?.[slugKey];
-      if (saved && typeof saved === "object") {
-        if (saved.answers && typeof saved.answers === "object") setAnswers(saved.answers);
-        if (saved.markedReview && typeof saved.markedReview === "object") setMarkedReview(saved.markedReview);
-        if (typeof saved.currentIdx === "number" && saved.currentIdx >= 0) {
-          setCurrentIdx(Math.min(questions.length - 1, saved.currentIdx));
-        }
-        if (typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
-          setTimeLeft(saved.timeLeft);
-        }
-        
-        
-      }
-    } catch {}
-  }, [questions.length]);
-
   const clearPausedState = () => {
     try {
       if (typeof window === "undefined") return;
@@ -355,19 +442,32 @@ export default function LiveCbtSimulatorPage() {
           pausedAt: new Date().toISOString(),
         };
         window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
+        window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
+        const sp = new URLSearchParams(window.location.search);
+        const spTestId = (sp.get("testId") || "").trim();
+        const spSeries = (sp.get("series") || "").trim();
+        if (spTestId && spSeries && !window.sessionStorage.getItem("eca_return_test_v1")) {
+          window.sessionStorage.setItem(
+            "eca_return_test_v1",
+            JSON.stringify({ series: spSeries, testId: spTestId, slug: slugKey })
+          );
+        }
       }
     } catch {}
     allowLeaveRef.current = true;
     (window as any).__ecaTestActive = false;
     setConfirmModal(null);
+    const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
+    if (spSeries) {
+      window.location.replace(`/test-series?series=${encodeURIComponent(spSeries)}`);
+      return;
+    }
     const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
     const stepsBack = hasGuard ? -2 : -1;
-    const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
-    const fallbackSeriesUrl = spSeries ? `/test-series?series=${encodeURIComponent(spSeries)}` : "/test-series";
     if (window.history.length > (hasGuard ? 2 : 1)) {
       window.history.go(stepsBack);
     } else {
-      window.location.replace(fallbackSeriesUrl);
+      window.location.replace("/test-series");
     }
   };
 
@@ -375,6 +475,26 @@ export default function LiveCbtSimulatorPage() {
     clearPausedState();
     setConfirmModal(null);
     setSubmitted(true);
+  };
+
+  const handleSwipeStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (e.touches.length !== 1) return;
+    swipeTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+
+  const handleSwipeEnd = (e: React.TouchEvent<HTMLElement>) => {
+    if (!swipeTouchRef.current || e.changedTouches.length === 0) return;
+    const dx = e.changedTouches[0].clientX - swipeTouchRef.current.x;
+    const dy = e.changedTouches[0].clientY - swipeTouchRef.current.y;
+    swipeTouchRef.current = null;
+    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (dx < 0) {
+      // Swipe Left -> Save & Next (selected answer is already saved in state)
+      setCurrentIdx((i) => (i < questions.length - 1 ? i + 1 : i));
+    } else {
+      // Swipe Right -> Previous (saved answers remain completely intact)
+      setCurrentIdx((i) => (i > 0 ? i - 1 : i));
+    }
   };
 
   const formatTime = (secs: number) => {
@@ -882,37 +1002,44 @@ export default function LiveCbtSimulatorPage() {
   }
 
   
-  // ECA_LOADING_SPINNER: Full-screen distraction-free loading screen while real test loads
+  // ECA_LOADING_SPINNER: Sleek dark-header app skeleton (NO blank white screen, strictly English UI)
   if (!submitted && questions.length === 0) {
     return (
-      <div className="fixed inset-0 z-[9999] bg-slate-50 flex items-center justify-center px-4">
-        <div className="max-w-md w-full text-center">
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-10 space-y-4">
+      <div className="fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+        <header className="bg-[#0B1B3D] text-white border-b-2 border-[#E60000] px-4 py-3 flex items-center justify-between shrink-0">
+          <div className="text-xs sm:text-sm font-extrabold truncate">
+            {testTitle || "Loading Test..."}
+          </div>
+          <div className="text-xs font-mono font-bold text-yellow-300">--:--</div>
+        </header>
+        <div className="flex-1 flex items-center justify-center px-4">
           {loadError ? (
-            <>
+            <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center space-y-4">
               <AlertTriangle className="w-10 h-10 mx-auto text-[#E60000]" />
-              <div className="text-base font-extrabold text-[#0B1B3D]">{loadError}</div>
+              <div className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">{loadError}</div>
               <a
                 href="/test-series"
                 className="inline-flex items-center gap-1.5 bg-[#0B1B3D] text-white text-xs font-extrabold px-5 py-2.5 rounded-xl"
               >
                 ← Back to Test Series
               </a>
-            </>
+            </div>
           ) : (
-            <>
-              <div className="w-10 h-10 mx-auto rounded-full border-4 border-[#0B1B3D]/20 border-t-[#E60000] animate-spin" />
-              <div className="text-base font-extrabold text-[#0B1B3D]">
-                {lang === "hi" ? "टेस्ट लोड हो रहा है..." : "Loading Your Test..."}
+            <div className="max-w-3xl w-full bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4 animate-pulse">
+              <div className="flex items-center gap-3">
+                <div className="w-5 h-5 rounded-full border-2 border-[#0B1B3D]/20 border-t-[#E60000] animate-spin" />
+                <span className="text-sm font-extrabold text-[#0B1B3D]">Loading Test Questions...</span>
               </div>
-              <p className="text-xs text-slate-500">
-                {lang === "hi"
-                  ? "कृपया कुछ सेकंड प्रतीक्षा करें, आपके प्रश्न तैयार हो रहे हैं।"
-                  : "Please wait a moment while your questions and timer load."}
-              </p>
-            </>
+              <div className="h-4 bg-slate-200 rounded w-5/6" />
+              <div className="h-4 bg-slate-200 rounded w-2/3" />
+              <div className="space-y-3 pt-3">
+                <div className="h-12 bg-slate-100 rounded-xl border border-slate-200" />
+                <div className="h-12 bg-slate-100 rounded-xl border border-slate-200" />
+                <div className="h-12 bg-slate-100 rounded-xl border border-slate-200" />
+                <div className="h-12 bg-slate-100 rounded-xl border border-slate-200" />
+              </div>
+            </div>
           )}
-        </div>
         </div>
       </div>
     );
@@ -924,14 +1051,18 @@ export default function LiveCbtSimulatorPage() {
   const markedCount = Object.values(markedReview).filter(Boolean).length;
   const leftCount = questions.length - answeredCount;
   const optionKeys = (optionsMap.E ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
+  const AVAILABLE_LANGUAGES: Array<{ code: "en" | "hi"; label: string }> = [
+    { code: "en", label: "English" },
+    { code: "hi", label: "हिन्दी (Hindi)" },
+  ];
 
   return (
     <div className="fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
-      {/* 1. Compact App Top Bar: Title + Timer on Left | Pause, Submit, Palette (Far-Right Corner) */}
+      {/* 1. Compact App Top Bar (Strictly English UI): Title + Timer | Pause, Submit, Palette (Far-Right Corner) */}
       <header className="bg-[#0B1B3D] text-white border-b-2 border-[#E60000] px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-sm">
         <div className="min-w-0 flex items-center gap-2.5">
           <div className="min-w-0">
-            <h1 className="text-xs sm:text-sm font-extrabold truncate leading-tight max-w-[160px] sm:max-w-[320px] md:max-w-[440px]">
+            <h1 className="text-xs sm:text-sm font-extrabold truncate leading-tight max-w-[155px] sm:max-w-[320px] md:max-w-[440px]">
               {testTitle}
             </h1>
             <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold text-yellow-300 mt-0.5">
@@ -947,14 +1078,14 @@ export default function LiveCbtSimulatorPage() {
             onClick={() => setConfirmModal("pause")}
             className="bg-amber-500 hover:bg-amber-600 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
           >
-            {lang === "hi" ? "पॉज़ / एग्जिट" : "Pause / Exit"}
+            Pause / Exit
           </button>
           <button
             type="button"
             onClick={() => setConfirmModal("submit")}
             className="bg-[#E60000] hover:bg-red-700 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
           >
-            {lang === "hi" ? "सबमिट" : "Submit"}
+            Submit
           </button>
           {/* Question Palette Button strictly at Far-Right Corner */}
           <button
@@ -964,7 +1095,7 @@ export default function LiveCbtSimulatorPage() {
             className="bg-white/15 hover:bg-white/25 border border-white/30 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition inline-flex items-center gap-1.5"
           >
             <span>☰</span>
-            <span className="hidden sm:inline">{lang === "hi" ? "पैलेट" : "Palette"}</span>
+            <span className="hidden sm:inline">Palette</span>
             <span className="bg-white/20 px-1.5 py-0.5 rounded text-[10px] font-black">
               {answeredCount}/{questions.length}
             </span>
@@ -972,7 +1103,7 @@ export default function LiveCbtSimulatorPage() {
         </div>
       </header>
 
-      {/* 2. Subject & Language Strip right below Top Bar */}
+      {/* 2. Subject Strip + Language Icon Dropdown + Homepage Dark/Light Mode Toggle */}
       <div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] shrink-0">
@@ -983,32 +1114,56 @@ export default function LiveCbtSimulatorPage() {
           </span>
         </div>
 
-        {languageMode === "bilingual" && (
-          <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-300 text-[11px] sm:text-xs font-extrabold shrink-0">
-            <button
-              type="button"
-              onClick={() => setLang("en")}
-              className={`px-2.5 py-1 rounded-md transition ${
-                lang === "en" ? "bg-[#0B1B3D] text-white shadow-xs" : "text-slate-700 hover:text-[#0B1B3D]"
-              }`}
-            >
-              English
-            </button>
-            <button
-              type="button"
-              onClick={() => setLang("hi")}
-              className={`px-2.5 py-1 rounded-md transition ${
-                lang === "hi" ? "bg-[#E60000] text-white shadow-xs" : "text-slate-700 hover:text-[#0B1B3D]"
-              }`}
-            >
-              हिन्दी
-            </button>
-          </div>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {languageMode === "bilingual" && (
+            <div className="relative" ref={langMenuRef}>
+              <button
+                type="button"
+                onClick={() => setShowLangMenu((v) => !v)}
+                aria-label="Change Question Language"
+                title="Change Question Language"
+                className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition"
+              >
+                <Languages className="w-4 h-4" />
+                <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+              </button>
+              {showLangMenu && (
+                <div className="absolute right-0 mt-1.5 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-[10002]">
+                  {AVAILABLE_LANGUAGES.map((item) => {
+                    const active = lang === item.code;
+                    return (
+                      <button
+                        key={item.code}
+                        type="button"
+                        onClick={() => {
+                          setLang(item.code);
+                          setShowLangMenu(false);
+                        }}
+                        className={`w-full text-left px-3 py-2 text-xs font-extrabold flex items-center justify-between transition ${
+                          active ? "bg-blue-50 text-[#0B1B3D]" : "text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-[#E60000]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Exact Homepage Dark / Light Mode Toggle */}
+          <DarkModeToggle />
+        </div>
       </div>
 
-      {/* 3. Main Scrollable Exam Question & Options Area */}
-      <main className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6">
+      {/* 3. Main Scrollable Exam Question & Options Area (Supports Swipe Left = Save & Next, Swipe Right = Previous) */}
+      <main
+        className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 touch-pan-y"
+        onTouchStart={handleSwipeStart}
+        onTouchEnd={handleSwipeEnd}
+      >
         <div className="max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs">
           <div className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
             {renderExamStem(questionText)}
@@ -1045,23 +1200,23 @@ export default function LiveCbtSimulatorPage() {
         </div>
       </main>
 
-      {/* 4. Sticky App-Style Bottom Navigation Bar */}
-      <footer className="bg-white border-t border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3 shrink-0 shadow-[0_-2px_8px_rgba(0,0,0,0.04)]">
-        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      {/* 4. Polished, Slightly Larger Bottom Action Bar + Clean Breathing Strip Below */}
+      <footer className="bg-white border-t border-slate-200 shrink-0 shadow-[0_-3px_12px_rgba(0,0,0,0.06)]">
+        <div className="max-w-4xl mx-auto px-3 sm:px-6 py-3 sm:py-3.5 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() =>
                 setMarkedReview((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))
               }
-              className={`px-3 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1 transition ${
+              className={`px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold border flex items-center gap-1.5 shadow-xs transition ${
                 markedReview[currentQ.id]
                   ? "bg-purple-600 text-white border-purple-600"
                   : "bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100"
               }`}
             >
-              <Flag className="w-3.5 h-3.5" />
-              <span>{lang === "hi" ? "रिव्यू" : "Mark Review"}</span>
+              <Flag className="w-4 h-4" />
+              <span>Mark Review</span>
             </button>
             <button
               type="button"
@@ -1072,44 +1227,46 @@ export default function LiveCbtSimulatorPage() {
                   return copy;
                 })
               }
-              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+              className="px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 transition"
             >
-              {lang === "hi" ? "क्लियर" : "Clear"}
+              Clear
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               disabled={currentIdx === 0}
               onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-              className="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-extrabold border border-slate-300 text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
+              className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold border border-slate-300 text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
             >
-              {lang === "hi" ? "पिछला" : "Previous"}
+              Previous
             </button>
             {currentIdx < questions.length - 1 ? (
               <button
                 type="button"
                 onClick={() => setCurrentIdx((i) => i + 1)}
-                className="bg-[#0B1B3D] hover:bg-slate-800 text-white px-4 sm:px-5 py-2 rounded-xl text-xs font-extrabold transition"
+                className="bg-[#0B1B3D] hover:bg-slate-800 text-white px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold shadow-sm transition"
               >
-                {lang === "hi" ? "सेव व अगला →" : "Save & Next →"}
+                Save &amp; Next →
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setConfirmModal("submit")}
-                className="bg-[#E60000] hover:bg-red-700 text-white px-4 sm:px-5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 transition"
+                className="bg-[#E60000] hover:bg-red-700 text-white px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 shadow-sm transition"
               >
                 <CheckCircle className="w-4 h-4" />
-                <span>{lang === "hi" ? "सबमिट करें" : "Finish & Submit"}</span>
+                <span>Finish &amp; Submit</span>
               </button>
             )}
           </div>
         </div>
+        {/* Clean Subtle Bottom Breathing Strip so buttons never touch the bottom edge / phone bar */}
+        <div className="bg-slate-100 border-t border-slate-200 h-3.5 sm:h-4 pb-[env(safe-area-inset-bottom)]" />
       </footer>
 
-      {/* Far-Right Slide-Over Question Palette Drawer */}
+      {/* Far-Right Slide-Over Question Palette Drawer (Strictly English UI) */}
       {showPaletteDrawer && (
         <div
           className="fixed inset-0 z-[10000] bg-black/45 backdrop-blur-[1px] flex justify-end"
@@ -1121,9 +1278,7 @@ export default function LiveCbtSimulatorPage() {
           >
             <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center justify-between">
               <div>
-                <h2 className="font-extrabold text-sm">
-                  {lang === "hi" ? "प्रश्न पैलेट (Question Palette)" : "Question Palette"}
-                </h2>
+                <h2 className="font-extrabold text-sm">Question Palette</h2>
                 <div className="text-[11px] text-slate-300 font-semibold mt-0.5">
                   Answered: {answeredCount} • Marked: {markedCount} • Left: {leftCount}
                 </div>
@@ -1179,7 +1334,7 @@ export default function LiveCbtSimulatorPage() {
                 }}
                 className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold py-2.5 rounded-xl"
               >
-                {lang === "hi" ? "पॉज़ / एग्जिट" : "Pause / Exit"}
+                Pause / Exit
               </button>
               <button
                 type="button"
@@ -1189,14 +1344,14 @@ export default function LiveCbtSimulatorPage() {
                 }}
                 className="flex-1 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold py-2.5 rounded-xl"
               >
-                {lang === "hi" ? "सबमिट करें" : "Submit Test"}
+                Submit Test
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Simple 2-Button Yes/No Confirmation Modal (Separate for Submit vs Pause) */}
+      {/* Simple 2-Button Yes/No Confirmation Modal (Strictly English UI) */}
       {confirmModal && (
         <div
           className="fixed inset-0 z-[10001] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
@@ -1209,12 +1364,10 @@ export default function LiveCbtSimulatorPage() {
             {confirmModal === "submit" ? (
               <>
                 <h3 className="text-lg font-extrabold text-[#0B1B3D]">
-                  {lang === "hi" ? "क्या आप टेस्ट सबमिट करना चाहते हैं?" : "Do you want to submit the test?"}
+                  Do you want to submit the test?
                 </h3>
                 <p className="text-xs font-semibold text-slate-600">
-                  {lang === "hi"
-                    ? `उत्तर दिए: ${answeredCount} / ${questions.length} • शेष: ${leftCount}`
-                    : `Answered: ${answeredCount} / ${questions.length} • Left: ${leftCount}`}
+                  Answered: {answeredCount} / {questions.length} • Left: {leftCount}
                 </p>
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <button
@@ -1222,26 +1375,24 @@ export default function LiveCbtSimulatorPage() {
                     onClick={() => setConfirmModal(null)}
                     className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
                   >
-                    {lang === "hi" ? "नहीं (No)" : "No"}
+                    No
                   </button>
                   <button
                     type="button"
                     onClick={handleSubmitFinal}
                     className="w-full bg-[#E60000] hover:bg-red-700 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
                   >
-                    {lang === "hi" ? "हाँ, सबमिट करें" : "Yes, Submit"}
+                    Yes, Submit
                   </button>
                 </div>
               </>
             ) : (
               <>
                 <h3 className="text-lg font-extrabold text-[#0B1B3D]">
-                  {lang === "hi" ? "क्या आप टेस्ट पॉज़ करना चाहते हैं?" : "Do you want to pause the test?"}
+                  Do you want to pause the test?
                 </h3>
                 <p className="text-xs font-semibold text-slate-600">
-                  {lang === "hi"
-                    ? "आपका बचा समय और उत्तर सुरक्षित रहेंगे — आप बाद में यहीं से जारी रख सकते हैं।"
-                    : "Your remaining time and answers will be saved so you can resume later."}
+                  Your remaining time, current question, and answers will be saved so you can resume right here later.
                 </p>
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <button
@@ -1249,14 +1400,14 @@ export default function LiveCbtSimulatorPage() {
                     onClick={() => setConfirmModal(null)}
                     className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
                   >
-                    {lang === "hi" ? "नहीं (No)" : "No"}
+                    No
                   </button>
                   <button
                     type="button"
                     onClick={handlePauseAndExit}
                     className="w-full bg-amber-500 hover:bg-amber-600 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
                   >
-                    {lang === "hi" ? "हाँ, पॉज़ करें" : "Yes, Pause"}
+                    Yes, Pause
                   </button>
                 </div>
               </>

@@ -2,8 +2,9 @@
 
 import { renderExamStem, renderExamExplanation } from "@/lib/examTextFormat";
 import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
+import DarkModeToggle from "@/components/DarkModeToggle";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar,
   CheckCircle2,
@@ -14,6 +15,8 @@ import {
   RotateCcw,
   Trophy,
   XCircle,
+  ChevronDown,
+  Check,
 } from "lucide-react";
 
 interface DailyTestMeta {
@@ -91,6 +94,20 @@ export default function DailyPracticeTestPage() {
   const [hasPausedAttempt, setHasPausedAttempt] = useState(false);
   const [showPaletteDrawer, setShowPaletteDrawer] = useState(false);
   const [confirmModal, setConfirmModal] = useState<null | "submit" | "pause">(null);
+  const [showLangMenu, setShowLangMenu] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
+  const swipeTouchRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!showLangMenu) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setShowLangMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [showLangMenu]);
 
   useEffect(() => {
     let active = true;
@@ -439,13 +456,7 @@ export default function DailyPracticeTestPage() {
                     onClick={() => setIsExamActive(true)}
                     className="bg-[#E60000] hover:bg-red-700 text-white text-sm font-extrabold px-7 py-3 rounded-xl shadow-sm transition"
                   >
-                    {hasPausedAttempt
-                      ? lang === "hi"
-                        ? "टेस्ट जारी रखें (Resume Test)"
-                        : "Resume Test"
-                      : lang === "hi"
-                        ? "टेस्ट शुरू करें (Start Test)"
-                        : "Start Test Now"}
+{hasPausedAttempt ? "Resume Test" : "Start Test Now"}
                   </button>
                   {hasPausedAttempt && (
                     <button
@@ -453,17 +464,17 @@ export default function DailyPracticeTestPage() {
                       onClick={handleReattempt}
                       className="bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs font-extrabold px-4 py-3 rounded-xl transition"
                     >
-                      {lang === "hi" ? "नए सिरे से शुरू करें" : "Restart Fresh"}
+                      Restart Fresh
                     </button>
                   )}
                 </div>
               </div>
             ) : (
               <div className="fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
-                {/* 1. Compact App Top Bar */}
+                {/* 1. Compact App Top Bar (Strictly English UI) */}
                 <header className="bg-[#0B1B3D] text-white border-b-2 border-[#E60000] px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-sm">
                   <div className="min-w-0">
-                    <h2 className="text-xs sm:text-sm font-extrabold truncate leading-tight max-w-[160px] sm:max-w-[320px] md:max-w-[440px]">
+                    <h2 className="text-xs sm:text-sm font-extrabold truncate leading-tight max-w-[155px] sm:max-w-[320px] md:max-w-[440px]">
                       {selectedMeta.title} ({formatDateLabel(selectedMeta.date)})
                     </h2>
                     <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold text-yellow-300 mt-0.5">
@@ -478,14 +489,14 @@ export default function DailyPracticeTestPage() {
                       onClick={() => setConfirmModal("pause")}
                       className="bg-amber-500 hover:bg-amber-600 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
                     >
-                      {lang === "hi" ? "पॉज़ / एग्जिट" : "Pause / Exit"}
+                      Pause / Exit
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmModal("submit")}
                       className="bg-[#E60000] hover:bg-red-700 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
                     >
-                      {lang === "hi" ? "सबमिट" : "Submit"}
+                      Submit
                     </button>
                     {/* Far-Right Corner Palette Button */}
                     <button
@@ -495,7 +506,7 @@ export default function DailyPracticeTestPage() {
                       className="bg-white/15 hover:bg-white/25 border border-white/30 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition inline-flex items-center gap-1.5"
                     >
                       <span>☰</span>
-                      <span className="hidden sm:inline">{lang === "hi" ? "पैलेट" : "Palette"}</span>
+                      <span className="hidden sm:inline">Palette</span>
                       <span className="bg-white/20 px-1.5 py-0.5 rounded text-[10px] font-black">
                         {Object.keys(answers).length}/{testData.questions.length}
                       </span>
@@ -503,7 +514,7 @@ export default function DailyPracticeTestPage() {
                   </div>
                 </header>
 
-                {/* 2. Subject & Language Strip */}
+                {/* 2. Subject Strip + Language Icon Dropdown + Homepage Dark/Light Mode Toggle */}
                 <div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2 flex items-center justify-between gap-2 shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] shrink-0">
@@ -516,30 +527,72 @@ export default function DailyPracticeTestPage() {
                     )}
                   </div>
 
-                  <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-300 text-[11px] sm:text-xs font-extrabold shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setLang("en")}
-                      className={`px-2.5 py-1 rounded-md transition ${
-                        lang === "en" ? "bg-[#0B1B3D] text-white shadow-xs" : "text-slate-700 hover:text-[#0B1B3D]"
-                      }`}
-                    >
-                      English
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLang("hi")}
-                      className={`px-2.5 py-1 rounded-md transition ${
-                        lang === "hi" ? "bg-[#E60000] text-white shadow-xs" : "text-slate-700 hover:text-[#0B1B3D]"
-                      }`}
-                    >
-                      हिन्दी
-                    </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <div className="relative" ref={langMenuRef}>
+                      <button
+                        type="button"
+                        onClick={() => setShowLangMenu((v) => !v)}
+                        aria-label="Change Question Language"
+                        title="Change Question Language"
+                        className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition"
+                      >
+                        <Languages className="w-4 h-4" />
+                        <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+                      </button>
+                      {showLangMenu && (
+                        <div className="absolute right-0 mt-1.5 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-[10002]">
+                          {(
+                            [
+                              { code: "en", label: "English" },
+                              { code: "hi", label: "हिन्दी (Hindi)" },
+                            ] as const
+                          ).map((item) => {
+                            const active = lang === item.code;
+                            return (
+                              <button
+                                key={item.code}
+                                type="button"
+                                onClick={() => {
+                                  setLang(item.code);
+                                  setShowLangMenu(false);
+                                }}
+                                className={`w-full text-left px-3 py-2 text-xs font-extrabold flex items-center justify-between transition ${
+                                  active ? "bg-blue-50 text-[#0B1B3D]" : "text-slate-700 hover:bg-slate-50"
+                                }`}
+                              >
+                                <span>{item.label}</span>
+                                {active && <Check className="w-3.5 h-3.5 text-[#E60000]" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                    <DarkModeToggle />
                   </div>
                 </div>
 
-                {/* 3. Scrollable Question & Options Area */}
-                <main className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6">
+                {/* 3. Scrollable Question & Options Area (Supports Swipe Left = Save & Next, Swipe Right = Previous) */}
+                <main
+                  className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 touch-pan-y"
+                  onTouchStart={(e) => {
+                    if (e.touches.length === 1) {
+                      swipeTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+                    }
+                  }}
+                  onTouchEnd={(e) => {
+                    if (!swipeTouchRef.current || e.changedTouches.length === 0) return;
+                    const dx = e.changedTouches[0].clientX - swipeTouchRef.current.x;
+                    const dy = e.changedTouches[0].clientY - swipeTouchRef.current.y;
+                    swipeTouchRef.current = null;
+                    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+                    if (dx < 0) {
+                      setCurrentIdx((i) => Math.min(testData.questions.length - 1, i + 1));
+                    } else {
+                      setCurrentIdx((i) => Math.max(0, i - 1));
+                    }
+                  }}
+                >
                   {activeQ && (
                     <div className="max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-5">
                       <div className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
@@ -576,9 +629,9 @@ export default function DailyPracticeTestPage() {
                   )}
                 </main>
 
-                {/* 4. Sticky Bottom Navigation Bar */}
-                <footer className="bg-white border-t border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3 shrink-0 shadow-[0_-2px_8px_rgba(0,0,0,0.04)]">
-                  <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
+                {/* 4. Larger, Polished Bottom Navigation Bar + Clean Breathing Strip Below */}
+                <footer className="bg-white border-t border-slate-200 shrink-0 shadow-[0_-3px_12px_rgba(0,0,0,0.06)]">
+                  <div className="max-w-4xl mx-auto px-3 sm:px-6 py-3 sm:py-3.5 flex flex-wrap items-center justify-between gap-2.5">
                     <button
                       type="button"
                       disabled={!activeQ || !answers[activeQ.id]}
@@ -590,42 +643,43 @@ export default function DailyPracticeTestPage() {
                           return cp;
                         })
                       }
-                      className="px-3 py-2 rounded-xl text-xs font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-40 transition"
+                      className="px-4 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 disabled:opacity-40 transition"
                     >
-                      {lang === "hi" ? "क्लियर" : "Clear"}
+                      Clear
                     </button>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2.5">
                       <button
                         type="button"
                         disabled={currentIdx === 0}
                         onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-                        className="px-3.5 sm:px-4 py-2 rounded-xl border border-slate-300 text-xs font-extrabold text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
+                        className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl border border-slate-300 text-xs sm:text-sm font-extrabold text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
                       >
-                        {lang === "hi" ? "पिछला" : "Previous"}
+                        Previous
                       </button>
                       {currentIdx < testData.questions.length - 1 ? (
                         <button
                           type="button"
                           onClick={() => setCurrentIdx((i) => Math.min(testData.questions.length - 1, i + 1))}
-                          className="px-4 sm:px-5 py-2 rounded-xl bg-[#0B1B3D] text-white text-xs font-extrabold hover:bg-slate-800 transition"
+                          className="px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-[#0B1B3D] text-white text-xs sm:text-sm font-extrabold hover:bg-slate-800 shadow-sm transition"
                         >
-                          {lang === "hi" ? "सेव व अगला →" : "Save & Next →"}
+                          Save &amp; Next →
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => setConfirmModal("submit")}
-                          className="px-4 sm:px-5 py-2 rounded-xl bg-[#E60000] text-white text-xs font-extrabold hover:bg-red-700 transition"
+                          className="px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-[#E60000] text-white text-xs sm:text-sm font-extrabold hover:bg-red-700 shadow-sm transition"
                         >
-                          {lang === "hi" ? "सबमिट करें" : "Finish & Submit"}
+                          Finish &amp; Submit
                         </button>
                       )}
                     </div>
                   </div>
+                  <div className="bg-slate-100 border-t border-slate-200 h-3.5 sm:h-4 pb-[env(safe-area-inset-bottom)]" />
                 </footer>
 
-                {/* Far-Right Slide-Over Question Palette Drawer */}
+                {/* Far-Right Slide-Over Question Palette Drawer (Strictly English UI) */}
                 {showPaletteDrawer && (
                   <div
                     className="fixed inset-0 z-[10000] bg-black/45 backdrop-blur-[1px] flex justify-end"
@@ -637,9 +691,7 @@ export default function DailyPracticeTestPage() {
                     >
                       <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center justify-between">
                         <div>
-                          <h3 className="font-extrabold text-sm">
-                            {lang === "hi" ? "प्रश्न पैलेट (Question Palette)" : "Question Palette"}
-                          </h3>
+                          <h3 className="font-extrabold text-sm">Question Palette</h3>
                           <div className="text-[11px] text-slate-300 font-semibold mt-0.5">
                             Answered: {Object.keys(answers).length} &bull; Left: {testData.questions.length - Object.keys(answers).length}
                           </div>
@@ -686,7 +738,7 @@ export default function DailyPracticeTestPage() {
                           }}
                           className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold py-2.5 rounded-xl"
                         >
-                          {lang === "hi" ? "पॉज़ / एग्जिट" : "Pause / Exit"}
+                          Pause / Exit
                         </button>
                         <button
                           type="button"
@@ -696,14 +748,14 @@ export default function DailyPracticeTestPage() {
                           }}
                           className="flex-1 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold py-2.5 rounded-xl"
                         >
-                          {lang === "hi" ? "सबमिट करें" : "Submit Test"}
+                          Submit Test
                         </button>
                       </div>
                     </div>
                   </div>
                 )}
 
-                {/* Simple 2-Button Yes/No Confirmation Modal */}
+                {/* Simple 2-Button Yes/No Confirmation Modal (Strictly English UI) */}
                 {confirmModal && (
                   <div
                     className="fixed inset-0 z-[10001] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
@@ -716,12 +768,10 @@ export default function DailyPracticeTestPage() {
                       {confirmModal === "submit" ? (
                         <>
                           <h3 className="text-lg font-extrabold text-[#0B1B3D]">
-                            {lang === "hi" ? "क्या आप टेस्ट सबमिट करना चाहते हैं?" : "Do you want to submit the test?"}
+                            Do you want to submit the test?
                           </h3>
                           <p className="text-xs font-semibold text-slate-600">
-                            {lang === "hi"
-                              ? `उत्तर दिए: ${Object.keys(answers).length} / ${testData.questions.length}`
-                              : `Answered: ${Object.keys(answers).length} / ${testData.questions.length}`}
+                            Answered: {Object.keys(answers).length} / {testData.questions.length}
                           </p>
                           <div className="grid grid-cols-2 gap-3 pt-1">
                             <button
@@ -729,26 +779,24 @@ export default function DailyPracticeTestPage() {
                               onClick={() => setConfirmModal(null)}
                               className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
                             >
-                              {lang === "hi" ? "नहीं (No)" : "No"}
+                              No
                             </button>
                             <button
                               type="button"
                               onClick={handleSubmit}
                               className="w-full bg-[#E60000] hover:bg-red-700 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
                             >
-                              {lang === "hi" ? "हाँ, सबमिट करें" : "Yes, Submit"}
+                              Yes, Submit
                             </button>
                           </div>
                         </>
                       ) : (
                         <>
                           <h3 className="text-lg font-extrabold text-[#0B1B3D]">
-                            {lang === "hi" ? "क्या आप टेस्ट पॉज़ करना चाहते हैं?" : "Do you want to pause the test?"}
+                            Do you want to pause the test?
                           </h3>
                           <p className="text-xs font-semibold text-slate-600">
-                            {lang === "hi"
-                              ? "आपका बचा समय और उत्तर सुरक्षित रहेंगे — आप बाद में यहीं से जारी रख सकते हैं।"
-                              : "Your remaining time and answers will be saved so you can resume later."}
+                            Your remaining time, current question, and answers will be saved so you can resume later.
                           </p>
                           <div className="grid grid-cols-2 gap-3 pt-1">
                             <button
@@ -756,14 +804,14 @@ export default function DailyPracticeTestPage() {
                               onClick={() => setConfirmModal(null)}
                               className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
                             >
-                              {lang === "hi" ? "नहीं (No)" : "No"}
+                              No
                             </button>
                             <button
                               type="button"
                               onClick={handlePauseExam}
                               className="w-full bg-amber-500 hover:bg-amber-600 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
                             >
-                              {lang === "hi" ? "हाँ, पॉज़ करें" : "Yes, Pause"}
+                              Yes, Pause
                             </button>
                           </div>
                         </>
