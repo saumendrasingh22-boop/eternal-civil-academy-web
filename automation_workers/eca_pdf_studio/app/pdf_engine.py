@@ -611,20 +611,28 @@ _LIST_HDR_RE = re.compile(
     re.IGNORECASE,
 )
 _LIST_HDR_PREFIX_RE = re.compile(
-    r"^((?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2)(?:\s*\([^)]*\))?\s*[:\-–—]?)\s+(?=\(?[ivxIVX]{1,4}[.)]|\d+[.)]|\(?[A-D][.)])",
+    r"^((?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2)(?:\s*\([^)]*\))?\s*[:\-–—]?)\s+(?=\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[A-Dक-ङ][.)])",
     re.IGNORECASE,
 )
 _INLINE_LIST2_SPLIT_RE = re.compile(
-    r"\s+(?=(?:सूची|List)\s*[-–—:]?\s*(?:II|2)(?:\s*\([^)]*\))?(?:\s*[:\-–—]?\s*$|\s+(?:\(?[ivxIVX]{1,4}[.)]|\d+[.)]|\(?[A-D][.)])))",
+    r"\s+(?=(?:सूची|List)\s*[-–—:]?\s*(?:II|2)(?:\s*\([^)]*\))?(?:\s*[:\-–—]?\s*$|\s+(?:\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[A-Dक-ङ][.)])))",
     re.IGNORECASE,
 )
 _ROMAN_ITEM_RE = re.compile(r"^(\([ivxIVX]{1,4}\)|[ivxIVX]{1,4}[.)])\s+(.+)$")
 _ALPHA_LIST_ITEM_RE = re.compile(r"^(\([A-D]\)|[A-D][.)])\s+(.+)$")
+_NUM_PAREN_ITEM_RE = re.compile(r"^(\(\d{1,2}\)|\d{1,2}\))\s+(.+)$")
+_HI_ALPHA_ITEM_RE = re.compile(r"^(\([क-ङ]\)|[क-ङ][.)])\s+(.+)$")
 _INLINE_ROMAN_SPLIT_RE = re.compile(r"\s+(?=\((?:ii|iii|iv|v|vi|II|III|IV|V|VI)\)\s+)")
 
 
 def _is_match_list_item(ln: str) -> bool:
-    return bool(_STMT_LINE_RE.match(ln) or _ROMAN_ITEM_RE.match(ln) or _ALPHA_LIST_ITEM_RE.match(ln))
+    return bool(
+        _STMT_LINE_RE.match(ln)
+        or _NUM_PAREN_ITEM_RE.match(ln)
+        or _ROMAN_ITEM_RE.match(ln)
+        or _ALPHA_LIST_ITEM_RE.match(ln)
+        or _HI_ALPHA_ITEM_RE.match(ln)
+    )
 
 
 def _expand_inline_match_lists(lines: list[str]) -> list[str]:
@@ -685,7 +693,7 @@ def _unwrap_accidental_linebreaks(lines: list[str]) -> list[str]:
             or bool(_LIST_HDR_RE.match(ln))
             or bool(_STMT_LINE_RE.match(ln))
             or bool(_ROMAN_ITEM_RE.match(ln))
-            or (in_list_section and bool(_ALPHA_LIST_ITEM_RE.match(ln)))
+            or (in_list_section and bool(_ALPHA_LIST_ITEM_RE.match(ln) or _NUM_PAREN_ITEM_RE.match(ln) or _HI_ALPHA_ITEM_RE.match(ln)))
             or bool(_AR_LABEL_RE.match(ln))
             or bool(_CODE_LINE_RE.match(ln))
             or bool(_CLOSING_Q_START_RE.match(ln))
@@ -825,7 +833,7 @@ def _fmt_multiline(text: str) -> str:
     return html.escape(text.strip()).replace("\n", "<br/>")
 
 
-_PAIR_OPT_SPLIT_RE = re.compile(r"\s+(—|–)\s+")
+_PAIR_OPT_SPLIT_RE = re.compile(r"\s+(—|–|-)\s+")
 _DEVANAGARI_COMBINING_RE = re.compile(r"[\u0901-\u0903\u093a-\u094f\u0951-\u0957\u0962-\u0963]")
 
 
@@ -2300,10 +2308,7 @@ def _render_single_lang_question_chunk_html(
         body = (q.hi_body or q.en_body) if is_hi else (q.en_body or q.hi_body)
         opts = (q.hi_options or q.en_options) if is_hi else (q.en_options or q.hi_options)
         body_blocks = _format_question_body_blocks(body)
-        body_html = "".join(
-            f'<div class="q-stem">{b}</div>' if idx == 0 else b
-            for idx, b in enumerate(body_blocks)
-        )
+        body_html = "".join(body_blocks)
         opt_blocks = _render_option_blocks(opts, allow_grid=True)
         opts_html = "".join(opt_blocks)
         blocks.append(
@@ -2315,6 +2320,8 @@ def _render_single_lang_question_chunk_html(
 
     lang_attr = "hi" if is_hi else "en"
     font_fam = '"Noto Sans Devanagari", "Noto Sans", sans-serif' if is_hi else '"Noto Sans", "Noto Sans Devanagari", sans-serif'
+    sl_fs = "11.0pt" if is_hi else "10.5pt"
+    sl_lh = "1.44" if is_hi else "1.38"
     return f"""<!DOCTYPE html>
 <html lang="{lang_attr}">
 <head>
@@ -2323,8 +2330,8 @@ def _render_single_lang_question_chunk_html(
 {_common_page_css()}
 body {{
     font-family: {font_fam};
-    font-size: 9.8pt;
-    line-height: 1.42;
+    font-size: {sl_fs};
+    line-height: {sl_lh};
     color: #111111;
 }}
 .sl-flow {{
@@ -2533,12 +2540,20 @@ def build_single_lang_question_paper_pdf(
     return output_path
 
 
+_MD_BOLD_RE = re.compile(r"\*\*([^*\n]+?)\*\*")
+
+
+def _escape_with_bold(text: str) -> str:
+    """Safely HTML-escapes text and converts Markdown **bold** spans to <b>bold</b>."""
+    return _MD_BOLD_RE.sub(r"<b>\1</b>", html.escape(text or ""))
+
+
 def _format_exp_para(text: str) -> str:
-    """Bolds structured lead-in labels like 'कथन 1 सही है:' or 'Statement 1 is correct:'."""
+    """Bolds structured lead-in labels like 'कथन 1 सही है:' or 'Statement 1 is correct:' and converts **bold**."""
     m = _LEAD_BOLD_RE.match(text.strip())
     if m:
-        return f"<b>{html.escape(m.group(1))}</b> {html.escape(m.group(2))}"
-    return html.escape(text.strip())
+        return f"<b>{_escape_with_bold(m.group(1))}</b> {_escape_with_bold(m.group(2))}"
+    return _escape_with_bold(text.strip())
 
 
 def _format_explanation_html(exp_text: str, is_hi: bool) -> str:
@@ -2613,16 +2628,16 @@ def _format_explanation_html(exp_text: str, is_hi: bool) -> str:
         for extra_p in main_paras[1:]:
             parts.append(f'<div class="sol-exp-para">{_format_exp_para(extra_p)}</div>')
     if opt_facts:
-        lis = "".join(f"<li>{html.escape(f)}</li>" for f in opt_facts)
+        lis = "".join(f"<li>{_escape_with_bold(f)}</li>" for f in opt_facts)
         parts.append(f'<ul class="sol-fact-list">{lis}</ul>')
     if value_items:
-        lis = "".join(f"<li>{html.escape(item)}</li>" for item in value_items)
+        lis = "".join(f"<li>{_escape_with_bold(item)}</li>" for item in value_items)
         parts.append(
             f'<div class="sol-val-title">{val_heading}</div>'
             f'<ul class="sol-value-list">{lis}</ul>'
         )
     if ref_lines:
-        refs = "<br/>".join(html.escape(r) for r in ref_lines)
+        refs = "<br/>".join(_escape_with_bold(r) for r in ref_lines)
         parts.append(
             f'<div class="sol-refs"><b>{ref_heading}</b><br/>{refs}</div>'
         )
@@ -2678,9 +2693,9 @@ def _render_solution_chunk_html(
 
     sol_items = []
     for q in questions:
-        q_text = q.hi_body if is_hi else q.en_body
-        q_opts = q.hi_options if is_hi else q.en_options
-        exp_text = q.exp_hi if is_hi else q.exp_en
+        q_text = (q.hi_body or q.en_body) if is_hi else (q.en_body or q.hi_body)
+        q_opts = (q.hi_options or q.en_options) if is_hi else (q.en_options or q.hi_options)
+        exp_text = (q.exp_hi or q.exp_en) if is_hi else (q.exp_en or q.exp_hi)
         ans_lbl = q.answer.upper() if q.answer else "-"
         ans_word = "सही विकल्प" if is_hi else "Correct Option"
         opts_html = _render_options_html(q_opts)

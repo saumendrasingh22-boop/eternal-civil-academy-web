@@ -312,8 +312,22 @@ def process_job(job: dict, release_obj: dict) -> None:
             if hi_qs and en_qs:
                 res = merge_hindi_english_tests(hi_qs, en_qs)
                 merged = res[0] if isinstance(res, tuple) else res
+            elif en_qs and not hi_qs:
+                merged = [
+                    QuestionItem(
+                        q_no=q.q_no,
+                        hi_body="",
+                        hi_options={},
+                        en_body=q.en_body or q.hi_body,
+                        en_options=q.en_options or q.hi_options,
+                        answer=q.answer,
+                        exp_hi="",
+                        exp_en=q.exp_en or q.exp_hi,
+                    )
+                    for q in en_qs
+                ]
             else:
-                merged = hi_qs or en_qs
+                merged = hi_qs
 
         if not merged:
             raise ValueError("Merged question list is empty.")
