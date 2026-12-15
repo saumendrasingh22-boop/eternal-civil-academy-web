@@ -3,6 +3,7 @@
 import { renderExamStem, renderExamExplanation } from "@/lib/examTextFormat";
 import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
 import DarkModeToggle from "@/components/DarkModeToggle";
+import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -559,11 +560,7 @@ export default function DailyPracticeTestPage() {
                   </div>
 
                   <div className="flex items-center justify-center min-w-0 px-1">
-                    <img
-                      src="/logo.jpg"
-                      alt="Eternal Civil Academy"
-                      className="h-7 sm:h-8 w-auto object-contain rounded-md border border-slate-200/80 bg-white px-1 py-0.5 shadow-2xs"
-                    />
+                    <EcaCbtBrandLogo />
                   </div>
 
                   <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">

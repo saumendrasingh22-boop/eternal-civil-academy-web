@@ -530,3 +530,16 @@ html.eca-dark .eca-cbt-lang-menu {
   background-color: #162238 !important;
   border-color: #334155 !important;
 }
+
+/* ECA_CBT_BRAND_PILL_V1: Luxury crisp Dark Mode finishing for Test Series center logo */
+html.eca-dark .eca-cbt-brand-pill {
+  background: linear-gradient(180deg, #1E2E4D 0%, #152238 100%) !important;
+  border-color: rgba(148, 163, 184, 0.30) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 3px rgba(0, 0, 0, 0.32) !important;
+}
+html.eca-dark .eca-cbt-brand-title {
+  color: #F8FAFC !important;
+}
+html.eca-dark .eca-cbt-brand-sub {
+  color: #FBBF24 !important;
+}

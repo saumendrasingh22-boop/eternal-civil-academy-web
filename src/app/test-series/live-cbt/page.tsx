@@ -6,6 +6,7 @@ import { loadLiveTests, DEFAULT_LIVE_TESTS } from "@/lib/liveTestsStore";
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import CbtLeaderboardCard from "@/components/CbtLeaderboardCard";
 import DarkModeToggle from "@/components/DarkModeToggle";
+import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
 import {
   exportMistakesPdfReport,
   exportTestPaperPdf,
@@ -1200,13 +1201,9 @@ export default function LiveCbtSimulatorPage() {
           </button>
         </div>
 
-        {/* Center: Eternal Civil Academy Logo (between Save Question icon and Language icon; no test/subject name here) */}
+        {/* Center: Premium Eternal Civil Academy Brand Emblem (between Save Question icon and Language icon) */}
         <div className="flex items-center justify-center min-w-0 px-1">
-          <img
-            src="/logo.jpg"
-            alt="Eternal Civil Academy"
-            className="h-7 sm:h-8 w-auto object-contain rounded-md border border-slate-200/80 bg-white px-1 py-0.5 shadow-2xs"
-          />
+          <EcaCbtBrandLogo />
         </div>
 
         {/* Right: Language Icon Dropdown + Homepage Dark/Light Mode Toggle */}
