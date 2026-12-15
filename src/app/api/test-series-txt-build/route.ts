@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { TestSeriesProgram } from "@/lib/testSeriesProgramsTypes";
+import { loadQuizBySlug, loadQuizzesBySlugs, saveSingleQuiz } from "@/lib/smartQuizStore";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -159,8 +160,8 @@ export async function GET(req: NextRequest) {
     }
     const quizSlug = (req.nextUrl.searchParams.get("quizSlug") || "").trim();
     if (quizSlug) {
-      const existingQuizzes = await loadState<any[]>(SMART_QUIZZES_KEY, []);
-      const found = existingQuizzes.find((q) => String(q?.slug || "").trim() === quizSlug);
+      const sb = getSupabaseAdmin();
+      const found = sb ? await loadQuizBySlug(sb, quizSlug) : null;
       return NextResponse.json({
         slug: quizSlug,
         questions: Array.isArray(found?.questions) ? found.questions : [],
@@ -278,16 +279,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "programId, testId, and linkedSmartQuizSlug are required" }, { status: 400 });
       }
 
-      const [existingQuizzes, programs, existingJobs] = await Promise.all([
-        loadState<any[]>(SMART_QUIZZES_KEY, []),
+      const sb = getSupabaseAdmin();
+      const [foundQuiz, programs, existingJobs] = await Promise.all([
+        sb ? loadQuizBySlug(sb, slug) : Promise.resolve(null),
         loadState<TestSeriesProgram[]>(PROGRAMS_KEY, []),
         loadState<TxtBuildJob[]>(JOBS_KEY, []),
       ]);
 
-      const foundQuiz = existingQuizzes.find((q) => q?.slug === slug);
       if (!foundQuiz || !Array.isArray(foundQuiz.questions) || foundQuiz.questions.length === 0) {
         return NextResponse.json(
-          { error: "Saved questions not found for this test. Please upload .txt files once." },
+          { error: "Saved questions not found for this test in database (lost earlier due to old 8.5 MB limit). Please re-upload English + Hindi .txt once — after that, 1-click rebuild will always work." },
           { status: 404 }
         );
       }
@@ -305,20 +306,17 @@ export async function POST(req: NextRequest) {
       const negFraction = String(meta.negativeFraction || targetTest?.negativeFraction || "1/3");
       const { pos, neg } = calcPosNeg(marksNum, foundQuiz.questions.length, negFraction);
 
-      // Immediately sync Live CBT positiveMarks & negativeMarks so students see correct scoring in 1 second
-      const nextQuizzes = existingQuizzes.map((q) =>
-        q?.slug === slug
-          ? {
-              ...q,
-              titleEn: String(meta.titleEn || q.titleEn || ""),
-              titleHi: String(meta.titleHi || meta.titleEn || q.titleHi || ""),
-              durationMinutes: Number(meta.durationMinutes) || q.durationMinutes || 120,
-              positiveMarks: pos,
-              negativeMarks: neg,
-            }
-          : q
-      );
-      await saveState(SMART_QUIZZES_KEY, nextQuizzes);
+      // Immediately sync Live CBT scoring in dedicated fast per-quiz row (~300 KB, <150ms)
+      if (sb) {
+        await saveSingleQuiz(sb, {
+          ...foundQuiz,
+          titleEn: String(meta.titleEn || foundQuiz.titleEn || ""),
+          titleHi: String(meta.titleHi || meta.titleEn || foundQuiz.titleHi || ""),
+          durationMinutes: Number(meta.durationMinutes) || foundQuiz.durationMinutes || 120,
+          positiveMarks: pos,
+          negativeMarks: neg,
+        });
+      }
 
       const jobId = `ditto-reb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const seriesTitle = String(meta.series_title || targetProgram?.titleEn || "ETERNAL CIVIL ACADEMY TEST SERIES").trim();
@@ -414,9 +412,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Valid programId and targetMaxMarks are required" }, { status: 400 });
       }
 
-      const [programs, existingQuizzes, existingJobs] = await Promise.all([
+      const sb = getSupabaseAdmin();
+      const [programs, existingJobs] = await Promise.all([
         loadState<TestSeriesProgram[]>(PROGRAMS_KEY, []),
-        loadState<any[]>(SMART_QUIZZES_KEY, []),
         loadState<TxtBuildJob[]>(JOBS_KEY, []),
       ]);
 
@@ -425,13 +423,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Test series not found" }, { status: 404 });
       }
 
-      const quizBySlug = new Map<string, any>();
-      for (const q of existingQuizzes) {
-        if (q?.slug) quizBySlug.set(String(q.slug), q);
-      }
+      const allSlugs = (prog.tests || [])
+        .map((t) => String(t.linkedSmartQuizSlug || "").trim())
+        .filter(Boolean);
+      const quizBySlug = sb ? await loadQuizzesBySlugs(sb, allSlugs) : new Map<string, any>();
 
       const newQueuedJobs: TxtBuildJob[] = [];
       const updatedSlugScoring = new Map<string, { pos: number; neg: number }>();
+      const missingTests: Array<{ testNumber: number; titleEn: string }> = [];
       let updatedCount = 0;
       let queuedCount = 0;
       let skippedCount = 0;
@@ -520,6 +519,7 @@ export async function POST(req: NextRequest) {
           };
         }
 
+        missingTests.push({ testNumber: t.testNumber, titleEn: t.titleEn || `Test ${t.testNumber}` });
         return {
           ...t,
           totalQuestions: qCount,
@@ -540,25 +540,28 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // 1. Update Live CBT quizzes immediately
-      if (updatedSlugScoring.size > 0) {
-        const nextQuizzes = existingQuizzes.map((q) => {
-          const patch = q?.slug ? updatedSlugScoring.get(String(q.slug)) : undefined;
-          return patch ? { ...q, positiveMarks: patch.pos, negativeMarks: patch.neg } : q;
-        });
-        await saveState(SMART_QUIZZES_KEY, nextQuizzes);
-      }
-
-      // 2. Save updated program tests
+      // 1. Save updated program tests FIRST (tiny ~40 KB row)
       const nextPrograms = programs.map((p) =>
         p.id === programId ? { ...p, updatedAt: new Date().toISOString(), tests: updatedTests } : p
       );
       const pErr = await saveState(PROGRAMS_KEY, nextPrograms);
       if (pErr) return NextResponse.json({ error: pErr }, { status: 500 });
 
+      // 2. Update Live CBT scoring per-quiz in dedicated fast rows (never rewrites 8.5 MB row!)
+      if (sb && updatedSlugScoring.size > 0) {
+        await Promise.all(
+          Array.from(updatedSlugScoring.entries()).map(async ([sKey, patch]) => {
+            const qObj = quizBySlug.get(sKey);
+            if (qObj) {
+              await saveSingleQuiz(sb, { ...qObj, positiveMarks: patch.pos, negativeMarks: patch.neg });
+            }
+          })
+        );
+      }
+
       // 3. Queue all rebuild jobs & trigger ONE single sequential GitHub Action run
       let workflowTriggered = false;
-      let dispatchNote = "Live CBT updated immediately.";
+      let dispatchNote = "";
       if (newQueuedJobs.length > 0) {
         const queuedTestIds = new Set(newQueuedJobs.map((j) => `${j.programId}::${j.testId}`));
         const keptOldJobs = existingJobs.filter((j) => !queuedTestIds.has(`${j.programId}::${j.testId}`));
@@ -571,13 +574,25 @@ export async function POST(req: NextRequest) {
         dispatchNote = dispatch.note;
       }
 
+      const missingNums = missingTests.map((m) => `T${m.testNumber}`).join(", ");
+      const missingWarn =
+        missingTests.length > 0
+          ? ` ⚠️ ${missingTests.length} test(s) (${missingNums}) could NOT be rebuilt because their saved questions were missing from DB (old 8.5 MB limit) — re-upload their .txt once to permanently store them.`
+          : "";
+
+      const finalMsg =
+        queuedCount === 0 && missingTests.length > 0
+          ? `⚠️ 0 PDFs queued! ${missingTests.length} test(s) (${missingNums}) have no saved questions in DB (lost earlier due to the old 8.5 MB limit). Please re-upload their English + Hindi .txt once — after that, 1-click rebuild will always work!`
+          : `Queued ${queuedCount} PDF rebuild(s) for ${targetMaxMarks} Marks (skipped ${skippedCount}). ${dispatchNote}${missingWarn}`;
+
       return NextResponse.json({
         ok: true,
         updatedCount,
         queuedCount,
         skippedCount,
+        missingTests,
         workflowTriggered,
-        message: `Updated ${updatedCount} test(s) to ${targetMaxMarks} Marks (skipped ${skippedCount} already matching). Queued ${queuedCount} PDF rebuild(s). ${dispatchNote}`,
+        message: finalMsg,
       });
     }
 
@@ -590,25 +605,21 @@ export async function POST(req: NextRequest) {
       const testId = String(body?.testId || "");
       const errorMessage = String(body?.errorMessage || "").trim();
 
-      const existingJobs = await loadState<TxtBuildJob[]>(JOBS_KEY, []);
-      await saveState(
-        JOBS_KEY,
-        existingJobs.filter((j) => j.jobId !== jobId)
-      );
+      const sb = getSupabaseAdmin();
+      const linkedSlug: string | undefined =
+        !errorMessage && body?.cbtQuiz?.slug ? String(body.cbtQuiz.slug).trim() : undefined;
 
-      let linkedSlug: string | undefined = undefined;
-      if (!errorMessage && body?.cbtQuiz && body.cbtQuiz.slug) {
-        const cbtQuiz = body.cbtQuiz;
-        linkedSlug = String(cbtQuiz.slug);
-        const existingQuizzes = await loadState<any[]>(SMART_QUIZZES_KEY, []);
-        const nextQuizzes = [
-          cbtQuiz,
-          ...existingQuizzes.filter((q) => q?.slug !== linkedSlug && q?.id !== cbtQuiz.id),
-        ];
-        await saveState(SMART_QUIZZES_KEY, nextQuizzes);
-      }
-
+      // 1. FIRST update test_series_programs_v1 with the brand-new PDF URLs (~40 KB, ~100ms)
+      //    so the website ALWAYS immediately replaces old PDFs and NEVER times out before saving URLs!
       const programs = await loadState<TestSeriesProgram[]>(PROGRAMS_KEY, []);
+      const stampIst = new Date().toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
       const nextPrograms = programs.map((p) => {
         if (p.id !== programId) return p;
         return {
@@ -633,7 +644,8 @@ export async function POST(req: NextRequest) {
               totalQuestions: Number(body?.totalQuestions) || t.totalQuestions,
               linkedSmartQuizSlug: linkedSlug || t.linkedSmartQuizSlug,
               pdfBuildStatus: "ready" as const,
-              pdfBuildMessage: `Ready: 3 Ditto PDFs (GitHub) + Live CBT (${Number(body?.totalQuestions) || 0} Qs)`,
+              pdfBuildJobId: jobId || t.pdfBuildJobId,
+              pdfBuildMessage: `Ready: 3 Ditto PDFs (${Number(body?.totalQuestions) || 0} Qs • Updated ${stampIst})`,
             };
           }),
         };
@@ -641,6 +653,23 @@ export async function POST(req: NextRequest) {
       const pErr = await saveState(PROGRAMS_KEY, nextPrograms);
       if (pErr) return NextResponse.json({ error: pErr }, { status: 500 });
 
+      // 2. SECOND save full CBT quiz into its own dedicated ~300 KB row `smart_quiz_q:<slug>` (~150ms)
+      //    (Eliminates the 8.57 MB monolithic smart_quizzes_v1 bottleneck forever!)
+      let quizSaveErr: string | null = null;
+      if (sb && !errorMessage && body?.cbtQuiz && linkedSlug) {
+        quizSaveErr = await saveSingleQuiz(sb, body.cbtQuiz);
+      }
+
+      // 3. THIRD remove completed job from queue
+      const existingJobs = await loadState<TxtBuildJob[]>(JOBS_KEY, []);
+      await saveState(
+        JOBS_KEY,
+        existingJobs.filter((j) => j.jobId !== jobId)
+      );
+
+      if (quizSaveErr) {
+        return NextResponse.json({ ok: true, linkedSlug, quizWarning: quizSaveErr });
+      }
       return NextResponse.json({ ok: true, linkedSlug });
     }
 

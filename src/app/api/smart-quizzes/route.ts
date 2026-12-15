@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { SmartQuizItem } from "@/lib/smartQuizzesTypes";
+import { loadAllMergedQuizzes, loadQuizBySlug, saveSingleQuiz, quizItemKey } from "@/lib/smartQuizStore";
 import type { BilingualCbtQuestion } from "@/lib/siteData";
 
 export const dynamic = "force-dynamic";
@@ -141,16 +142,16 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const target = searchParams.get("target");
     const slug = searchParams.get("slug");
-    const all = await loadAllQuizzes();
-
+    const sb = getSupabaseAdmin();
     if (slug) {
-      const found = all.find((q) => q.slug === slug || q.id === slug) || null;
+      const found = sb ? await loadQuizBySlug(sb, slug) : null;
       return NextResponse.json(
         { quiz: found },
         { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" } }
       );
     }
 
+    const all = sb ? await loadAllMergedQuizzes(sb) : [];
     const filtered = target ? all.filter((q) => q.targetSection === target) : all;
     return NextResponse.json(
       { quizzes: filtered },
@@ -245,12 +246,12 @@ Items: ${JSON.stringify(payload)}`;
       if (!quiz || !quiz.id || !Array.isArray(quiz.questions) || quiz.questions.length === 0) {
         return NextResponse.json({ ok: false, error: "Invalid quiz payload" }, { status: 400 });
       }
-      const existing = await loadAllQuizzes();
-      const next = [quiz, ...existing.filter((x) => x.id !== quiz.id)];
-      const err = await saveAllQuizzes(next);
+      const sb = getSupabaseAdmin();
+      if (!sb) return NextResponse.json({ ok: false, error: "Supabase not configured" }, { status: 500 });
+      const err = await saveSingleQuiz(sb, quiz);
       if (err) return NextResponse.json({ ok: false, error: err }, { status: 500 });
       const pdfTriggered = await triggerSmartQuizPdfWorkflow(quiz.slug);
-      return NextResponse.json({ ok: true, quiz, total: next.length, pdfTriggered });
+      return NextResponse.json({ ok: true, quiz, pdfTriggered });
     }
 
     if (action === "rebuild_pdfs") {
@@ -262,28 +263,39 @@ Items: ${JSON.stringify(payload)}`;
     if (action === "sync_bilingual_pdfs") {
       const slug = String(body?.slug || "").trim();
       if (!slug) return NextResponse.json({ error: "Missing slug" }, { status: 400 });
-      const existing = await loadAllQuizzes();
-      const idx = existing.findIndex((q) => q.slug === slug);
-      if (idx === -1) return NextResponse.json({ error: "Quiz not found" }, { status: 404 });
-      const cur = existing[idx];
-      existing[idx] = {
+      const sb = getSupabaseAdmin();
+      if (!sb) return NextResponse.json({ error: "Supabase not configured" }, { status: 500 });
+      const cur = await loadQuizBySlug(sb, slug);
+      if (!cur) return NextResponse.json({ error: "Quiz not found" }, { status: 404 });
+      const updatedQuiz = {
         ...cur,
         titleEn: typeof body?.titleEn === "string" && body.titleEn.trim() ? body.titleEn.trim() : cur.titleEn,
         titleHi: typeof body?.titleHi === "string" && body.titleHi.trim() ? body.titleHi.trim() : cur.titleHi,
         questions: Array.isArray(body?.questions) && body.questions.length ? body.questions : cur.questions,
         pdfUrls: body?.pdfUrls && typeof body.pdfUrls === "object" ? body.pdfUrls : cur.pdfUrls,
       };
-      const err = await saveAllQuizzes(existing);
+      const err = await saveSingleQuiz(sb, updatedQuiz);
       if (err) return NextResponse.json({ error: err }, { status: 500 });
       return NextResponse.json({ ok: true, slug });
     }
 
     if (action === "delete") {
       const id = String(body?.id || "");
+      const slugToDel = String(body?.slug || "").trim();
+      const sb = getSupabaseAdmin();
+      if (sb && slugToDel) {
+        await sb.from("site_cms_state").delete().eq("state_key", quizItemKey(slugToDel));
+      }
       const existing = await loadAllQuizzes();
+      const target = existing.find((x) => x.id === id);
+      if (sb && target?.slug) {
+        await sb.from("site_cms_state").delete().eq("state_key", quizItemKey(target.slug));
+      }
       const next = existing.filter((x) => x.id !== id);
-      const err = await saveAllQuizzes(next);
-      if (err) return NextResponse.json({ ok: false, error: err }, { status: 500 });
+      if (next.length !== existing.length) {
+        const err = await saveAllQuizzes(next);
+        if (err) return NextResponse.json({ ok: false, error: err }, { status: 500 });
+      }
       return NextResponse.json({ ok: true, total: next.length });
     }
 

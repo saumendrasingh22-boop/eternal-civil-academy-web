@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { loadQuizzesBySlugs, saveSingleQuiz } from "@/lib/smartQuizStore";
 import {
   isTestTimeReached,
   type TestSeriesProgram,
@@ -55,51 +56,42 @@ async function syncLinkedQuizzes(tests: ScheduledSeriesTest[]) {
   const linked = (tests || []).filter((t) => Boolean(t.linkedSmartQuizSlug));
   if (linked.length === 0) return;
   try {
-    const { data } = await sb
-      .from("site_cms_state")
-      .select("state_value")
-      .eq("state_key", "smart_quizzes_v1")
-      .maybeSingle();
-    const quizzes: any[] = Array.isArray(data?.state_value) ? data.state_value : [];
-    if (quizzes.length === 0) return;
-    let changed = false;
-    const updated = quizzes.map((q) => {
-      const match = linked.find((t) => t.linkedSmartQuizSlug === q?.slug);
-      if (!match) return q;
-      changed = true;
-      const qCount = Math.max(1, Array.isArray(q.questions) ? q.questions.length : match.totalQuestions || 150);
-      const maxM = Math.max(1, Number(match.maxMarks) || qCount);
-      const pos = Number((maxM / qCount).toFixed(4));
-      const frac = match.negativeFraction || (match.negativeMarks === 0 ? "none" : match.negativeMarks === 0.25 ? "1/4" : "1/3");
-      const neg = frac === "none" ? 0 : frac === "1/4" ? Number((pos / 4).toFixed(4)) : Number((pos / 3).toFixed(4));
-      const qpUrl = match.questionPdfEnUrl || q.questionPdfEnUrl || q.pdfUrls?.questionEn;
-      const sEnUrl = match.solutionPdfEnUrl || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn;
-      const sHiUrl = match.solutionPdfHiUrl || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi;
-      return {
-        ...q,
-        titleEn: match.titleEn || q.titleEn,
-        titleHi: match.titleEn || q.titleHi,
-        durationMinutes: Number(match.durationMinutes) || q.durationMinutes || 120,
-        positiveMarks: pos,
-        negativeMarks: neg,
-        questionPdfEnUrl: qpUrl,
-        questionPdfHiUrl: qpUrl,
-        solutionPdfEnUrl: sEnUrl,
-        solutionPdfHiUrl: sHiUrl,
-        pdfUrls: {
-          questionEn: qpUrl,
-          questionHi: qpUrl,
-          solutionEn: sEnUrl,
-          solutionHi: sHiUrl,
-        },
-      };
-    });
-    if (changed) {
-      await sb.from("site_cms_state").upsert(
-        { state_key: "smart_quizzes_v1", state_value: updated, updated_at: new Date().toISOString() },
-        { onConflict: "state_key" }
-      );
-    }
+    const slugs = linked.map((t) => String(t.linkedSmartQuizSlug || "").trim()).filter(Boolean);
+    const quizMap = await loadQuizzesBySlugs(sb, slugs);
+    if (quizMap.size === 0) return;
+    await Promise.all(
+      linked.map(async (match) => {
+        const slug = String(match.linkedSmartQuizSlug || "").trim();
+        const q = quizMap.get(slug);
+        if (!q) return;
+        const qCount = Math.max(1, Array.isArray(q.questions) ? q.questions.length : match.totalQuestions || 150);
+        const maxM = Math.max(1, Number(match.maxMarks) || qCount);
+        const pos = Number((maxM / qCount).toFixed(4));
+        const frac = match.negativeFraction || (match.negativeMarks === 0 ? "none" : match.negativeMarks === 0.25 ? "1/4" : "1/3");
+        const neg = frac === "none" ? 0 : frac === "1/4" ? Number((pos / 4).toFixed(4)) : Number((pos / 3).toFixed(4));
+        const qpUrl = match.questionPdfEnUrl || q.questionPdfEnUrl || q.pdfUrls?.questionEn;
+        const sEnUrl = match.solutionPdfEnUrl || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn;
+        const sHiUrl = match.solutionPdfHiUrl || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi;
+        await saveSingleQuiz(sb, {
+          ...q,
+          titleEn: match.titleEn || q.titleEn,
+          titleHi: match.titleEn || q.titleHi,
+          durationMinutes: Number(match.durationMinutes) || q.durationMinutes || 120,
+          positiveMarks: pos,
+          negativeMarks: neg,
+          questionPdfEnUrl: qpUrl,
+          questionPdfHiUrl: qpUrl,
+          solutionPdfEnUrl: sEnUrl,
+          solutionPdfHiUrl: sHiUrl,
+          pdfUrls: {
+            questionEn: qpUrl,
+            questionHi: qpUrl,
+            solutionEn: sEnUrl,
+            solutionHi: sHiUrl,
+          },
+        });
+      })
+    );
   } catch {}
 }
 
@@ -215,7 +207,30 @@ export async function POST(req: NextRequest) {
         originalPriceInr: incoming.originalPriceInr ? Number(incoming.originalPriceInr) : undefined,
         customPaymentUrl: (incoming.customPaymentUrl || "").trim() || undefined,
         isPublished: incoming.isPublished !== false,
-        tests: Array.isArray(incoming.tests) ? incoming.tests : [],
+        tests: (Array.isArray(incoming.tests) ? incoming.tests : []).map((t) => {
+          const prevProg = existing.find((p) => p.id === (incoming.id || "") || p.slug === safeSlug);
+          const dbTest = prevProg?.tests?.find((dt) => dt.id === t.id);
+          if (
+            dbTest &&
+            dbTest.pdfBuildStatus === "ready" &&
+            dbTest.pdfBuildJobId &&
+            dbTest.pdfBuildJobId !== t.pdfBuildJobId &&
+            (t.pdfBuildStatus === "queued" || t.pdfBuildStatus === "building" || !t.questionPdfEnUrl || t.questionPdfEnUrl !== dbTest.questionPdfEnUrl)
+          ) {
+            return {
+              ...t,
+              questionPdfEnUrl: dbTest.questionPdfEnUrl || t.questionPdfEnUrl,
+              questionPdfHiUrl: dbTest.questionPdfHiUrl,
+              solutionPdfHiUrl: dbTest.solutionPdfHiUrl || t.solutionPdfHiUrl,
+              solutionPdfEnUrl: dbTest.solutionPdfEnUrl || t.solutionPdfEnUrl,
+              linkedSmartQuizSlug: dbTest.linkedSmartQuizSlug || t.linkedSmartQuizSlug,
+              pdfBuildStatus: dbTest.pdfBuildStatus,
+              pdfBuildJobId: dbTest.pdfBuildJobId,
+              pdfBuildMessage: dbTest.pdfBuildMessage,
+            };
+          }
+          return t;
+        }),
         createdAt: incoming.createdAt || nowIso,
         updatedAt: nowIso,
       };
