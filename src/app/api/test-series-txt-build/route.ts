@@ -379,7 +379,6 @@ export async function POST(req: NextRequest) {
                       isDemoFree: body?.isDemoFree !== undefined ? Boolean(body.isDemoFree) : t.isDemoFree,
                       scheduledAtIso: meta.scheduledAtIso ? String(meta.scheduledAtIso) : t.scheduledAtIso,
                       manualOverride: meta.manualOverride || t.manualOverride,
-                      languageMode: (meta.languageMode || t.languageMode || "bilingual") as "bilingual" | "hi_only" | "en_only",
                       maxMarks: marksNum,
                       negativeFraction: negFraction as "1/3" | "1/4" | "none",
                       negativeMarks: neg,

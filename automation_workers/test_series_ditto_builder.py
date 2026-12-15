@@ -335,13 +335,12 @@ def process_job(job: dict, release_obj: dict) -> None:
 
         lang_mode = str(meta_in.get("languageMode") or "").strip().lower()
         if lang_mode not in ("bilingual", "hi_only", "en_only"):
-            lang_mode = "bilingual"
-        # Safety net: if only 1 .txt file was uploaded even in default bilingual mode, auto-use single-language mode
-        if lang_mode == "bilingual" and not (isinstance(cbt_questions, list) and len(cbt_questions) > 0):
             if hi_txt.strip() and not en_txt.strip():
                 lang_mode = "hi_only"
             elif en_txt.strip() and not hi_txt.strip():
                 lang_mode = "en_only"
+            else:
+                lang_mode = "bilingual"
 
         with tempfile.TemporaryDirectory(prefix="eca_ditto_") as tmpdir:
             tdir = Path(tmpdir)
