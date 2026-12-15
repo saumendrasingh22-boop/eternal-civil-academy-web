@@ -21,6 +21,7 @@ import {
   Menu,
   Bookmark,
   Flag,
+  Pause,
 } from "lucide-react";
 
 interface DailyTestMeta {
@@ -526,10 +527,18 @@ export default function DailyPracticeTestPage() {
                     <h2 className="text-xs sm:text-sm font-extrabold text-white truncate leading-tight">
                       {formatCbtSubjectTitle(selectedMeta.title, lang)} ({formatDateLabel(selectedMeta.date)})
                     </h2>
-                    <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-mono font-bold text-amber-300 tracking-wider mt-0.5">
-                      <Clock className="w-3 h-3 text-amber-300/90 shrink-0" />
+                    <button
+                      type="button"
+                      onClick={() => setConfirmModal("pause")}
+                      title="Pause Test"
+                      aria-label="Pause Test"
+                      className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-mono font-bold text-amber-300 hover:text-amber-200 tracking-wider mt-0.5 py-0.5 pr-1.5 -ml-0.5 rounded-md hover:bg-white/10 transition"
+                    >
+                      <span className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-amber-300/80 bg-white/10 shrink-0">
+                        <Pause className="w-2.5 h-2.5 fill-current text-amber-300" />
+                      </span>
                       <span>{hrs}:{mins}:{secs}</span>
-                    </div>
+                    </button>
                   </div>
 
                   <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -616,7 +625,7 @@ export default function DailyPracticeTestPage() {
                           {(
                             [
                               { code: "en", label: "English" },
-                              { code: "hi", label: "हिन्दी (Hindi)" },
+                              { code: "hi", label: "हिन्दी" },
                             ] as const
                           ).map((item) => {
                             const active = lang === item.code;
