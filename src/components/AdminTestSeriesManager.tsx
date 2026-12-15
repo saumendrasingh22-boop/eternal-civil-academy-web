@@ -1202,6 +1202,22 @@ export default function AdminTestSeriesManager() {
                     onChange={(e) => setBulkMarks(Number(e.target.value) || 150)}
                     className="w-28 rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-[#0B1B3D]"
                   />
+                  <div className="flex items-center gap-1 mt-1">
+                    {[100, 150, 200, 300].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setBulkMarks(preset)}
+                        className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold border transition ${
+                          bulkMarks === preset
+                            ? "bg-indigo-700 text-white border-indigo-700"
+                            : "bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100"
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div>
                   <label className="block text-[10px] font-extrabold text-indigo-950 mb-1">
@@ -1557,8 +1573,37 @@ export default function AdminTestSeriesManager() {
                                       : Number((pos / 3).toFixed(4));
                                   updateTest(t.id, { maxMarks: maxM, negativeFraction: frac, negativeMarks: neg });
                                 }}
-                                className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-bold"
+                                className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
                               />
+                              <div className="flex flex-wrap items-center gap-1 mt-1">
+                                {[100, 150, 200, 300].map((preset) => (
+                                  <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() => {
+                                      const qCnt = Math.max(1, Number(t.totalQuestions) || 150);
+                                      const frac =
+                                        t.negativeFraction ||
+                                        (t.negativeMarks === 0 ? "none" : t.negativeMarks === 0.25 ? "1/4" : "1/3");
+                                      const pos = preset / qCnt;
+                                      const neg =
+                                        frac === "none"
+                                          ? 0
+                                          : frac === "1/4"
+                                          ? Number((pos / 4).toFixed(4))
+                                          : Number((pos / 3).toFixed(4));
+                                      updateTest(t.id, { maxMarks: preset, negativeFraction: frac, negativeMarks: neg });
+                                    }}
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border transition ${
+                                      (t.maxMarks ?? 150) === preset
+                                        ? "bg-indigo-700 text-white border-indigo-700"
+                                        : "bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100"
+                                    }`}
+                                  >
+                                    {preset}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                             <div>
                               <label className="block text-[10px] font-bold text-indigo-950 mb-0.5">
