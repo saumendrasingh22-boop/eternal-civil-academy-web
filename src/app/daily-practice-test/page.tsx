@@ -4,6 +4,7 @@ import { renderExamStem, renderExamExplanation } from "@/lib/examTextFormat";
 import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
 import DarkModeToggle from "@/components/DarkModeToggle";
 import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
+import CbtSwipeDeck from "@/components/CbtSwipeDeck";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -654,25 +655,11 @@ export default function DailyPracticeTestPage() {
                 </div>
 
                 {/* 3. Scrollable Question & Options Area (Swipe + Re-click Option to Deselect) */}
-                <main
-                  className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 touch-pan-y"
-                  onTouchStart={(e) => {
-                    if (e.touches.length === 1) {
-                      swipeTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-                    }
-                  }}
-                  onTouchEnd={(e) => {
-                    if (!swipeTouchRef.current || e.changedTouches.length === 0) return;
-                    const dx = e.changedTouches[0].clientX - swipeTouchRef.current.x;
-                    const dy = e.changedTouches[0].clientY - swipeTouchRef.current.y;
-                    swipeTouchRef.current = null;
-                    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-                    if (dx < 0) {
-                      setCurrentIdx((i) => Math.min(testData.questions.length - 1, i + 1));
-                    } else {
-                      setCurrentIdx((i) => Math.max(0, i - 1));
-                    }
-                  }}
+                <CbtSwipeDeck
+                  currentIndex={currentIdx}
+                  totalCount={testData.questions.length}
+                  onIndexChange={(idx) => setCurrentIdx(idx)}
+                  className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
                 >
                   {activeQ && (
                     <div className="eca-cbt-card max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-5">
@@ -719,7 +706,7 @@ export default function DailyPracticeTestPage() {
                       </div>
                     </div>
                   )}
-                </main>
+                </CbtSwipeDeck>
 
                 {/* 4. Single-Row Premium Bottom Bar: ONLY 3 Bold Outlined Buttons (NO Clear Button) */}
                 <footer className="eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">

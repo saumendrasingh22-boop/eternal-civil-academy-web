@@ -7,6 +7,7 @@ import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import CbtLeaderboardCard from "@/components/CbtLeaderboardCard";
 import DarkModeToggle from "@/components/DarkModeToggle";
 import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
+import CbtSwipeDeck from "@/components/CbtSwipeDeck";
 import {
   exportMistakesPdfReport,
   exportTestPaperPdf,
@@ -1021,10 +1022,11 @@ export default function LiveCbtSimulatorPage() {
         </div>
 
         {/* 4. Scrollable Question + Options + Toggleable Explanation Area (Swipe Left/Right supported) */}
-        <main
+        <CbtSwipeDeck
+          currentIndex={solutionIdx}
+          totalCount={questions.length}
+          onIndexChange={(idx) => setSolutionIdx(idx)}
           className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
-          onTouchStart={handleSwipeStart}
-          onTouchEnd={handleSolSwipeEnd}
         >
           <div className="max-w-3xl mx-auto eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 space-y-5">
             <div className="text-[15px] sm:text-lg font-bold text-slate-900 leading-relaxed">
@@ -1134,7 +1136,7 @@ export default function LiveCbtSimulatorPage() {
               )}
             </div>
           </div>
-        </main>
+        </CbtSwipeDeck>
 
         {/* 5. Bottom Navigation Bar: Previous | Q X / N | Next */}
         <footer className="eca-cbt-footer bg-white border-t border-slate-200 px-3 sm:px-5 py-2.5 shrink-0">
@@ -1489,10 +1491,11 @@ export default function LiveCbtSimulatorPage() {
       </div>
 
       {/* 3. Main Scrollable Exam Question & Options Area (Swipe Left = Save & Next, Swipe Right = Previous; Re-click Option = Deselect) */}
-      <main
-        className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 touch-pan-y"
-        onTouchStart={handleSwipeStart}
-        onTouchEnd={handleSwipeEnd}
+      <CbtSwipeDeck
+        currentIndex={currentIdx}
+        totalCount={questions.length}
+        onIndexChange={(idx) => setCurrentIdx(idx)}
+        className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
       >
         <div className="eca-cbt-card max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs">
           <div className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
@@ -1542,7 +1545,7 @@ export default function LiveCbtSimulatorPage() {
             })}
           </div>
         </div>
-      </main>
+      </CbtSwipeDeck>
 
       {/* 4. Single-Row Premium Bottom Bar: ONLY 3 Bold, Clean Outlined Buttons (Mark Review | Previous | Save & Next) — NO Clear Button */}
       <footer className="eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
