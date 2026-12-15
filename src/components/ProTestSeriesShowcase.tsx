@@ -247,43 +247,25 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       String(t.testNumber) === qTest
                   );
                   if (target) {
-                    const st = getItemUnlockState(found.id);
-                    const unlocked = st.status === "approved" || found.priceInr === 0;
-                    const freeDemo = target.isDemoFree || target.manualOverride === "force_unlocked";
-                    const timeOpen = isTestTimeReached(target, Date.now());
-
                     const ttl = `${target.titleEn || ""} ${target.titleHi || ""} ${target.syllabus || ""}`.toLowerCase();
                     const isFull =
                       ttl.includes("full") ||
                       ttl.includes("flt") ||
                       ttl.includes("mock") ||
+                      ttl.includes("general studies paper-1") ||
+                      ttl.includes("general studies paper-2") ||
                       ttl.includes("csat") ||
+                      ttl.includes("सामान्य अध्ययन पेपर-1") ||
+                      ttl.includes("सामान्य अध्ययन पेपर-2") ||
                       ttl.includes("पेपर-2") ||
                       ttl.includes("सीसैट");
 
-                    if ((unlocked || freeDemo) && timeOpen) {
-                      if (target.linkedSmartQuizSlug) {
-                        window.location.assign(
-                          `/test-series/live-cbt?smartQuiz=${encodeURIComponent(target.linkedSmartQuizSlug)}&series=${encodeURIComponent(cleanSeriesSlug)}&lang=${lang}`
-                        );
-                        return;
-                      }
-                      if (isFull) setActiveSectionTab("full");
-                      setSharedTargetTestId(target.id);
-                      setTimeout(() => {
-                        document.getElementById(`shared-test-${target.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-                      }, 220);
-                    } else if (!unlocked && !freeDemo) {
-                      // Not enrolled -> land right at the front of the Test Series with Enrollment Payment Prompt!
-                      setEnrollmentGateTest(target);
-                      window.scrollTo({ top: 0, behavior: "auto" });
-                    } else {
-                      if (isFull) setActiveSectionTab("full");
-                      setSharedTargetTestId(target.id);
-                      setTimeout(() => {
-                        document.getElementById(`shared-test-${target.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-                      }, 220);
-                    }
+                    // Always land cleanly on the exact shared Test card inside the Test Series
+                    // (never auto-launch or bounce into Live CBT / Resume modal for sender or recipient!)
+                    const targetTab: "sectional" | "full" = isFull ? "full" : "sectional";
+                    setActiveSectionTab(targetTab);
+                    setSharedTargetTestId(target.id);
+                    setPendingReturnTest({ testId: target.id, tab: targetTab });
                   }
                 }
               }
