@@ -1026,7 +1026,7 @@ export default function LiveCbtSimulatorPage() {
 
         {/* 4. Scrollable Question + Options + Toggleable Explanation Area (Swipe Left/Right supported) */}
         <main
-          className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-5"
+          className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
           onTouchStart={handleSwipeStart}
           onTouchEnd={handleSolSwipeEnd}
         >
@@ -1494,7 +1494,7 @@ export default function LiveCbtSimulatorPage() {
 
       {/* 3. Main Scrollable Exam Question & Options Area (Swipe Left = Save & Next, Swipe Right = Previous; Re-click Option = Deselect) */}
       <main
-        className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 touch-pan-y"
+        className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 touch-pan-y"
         onTouchStart={handleSwipeStart}
         onTouchEnd={handleSwipeEnd}
       >

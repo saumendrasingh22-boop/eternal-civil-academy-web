@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Send, Menu, X, ShieldCheck, ChevronDown } from "lucide-react";
@@ -34,6 +34,24 @@ export default function Navbar() {
       ? pathname === "/"
       : pathname === href || pathname.startsWith(href + "/");
 
+  const headerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof window === "undefined") return;
+    const updateH = () => {
+      document.documentElement.style.setProperty("--eca-nav-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    };
+    updateH();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateH) : null;
+    ro?.observe(el);
+    window.addEventListener("resize", updateH);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", updateH);
+    };
+  }, []);
+
   useEffect(() => {
     const sync = () => {
       const items = normalizeNavItems(loadNoCodeCms().navItems).filter((t) => t.visible);
@@ -45,7 +63,7 @@ export default function Navbar() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-40 shadow-md">
+    <header ref={headerRef} className="sticky top-0 z-40 shadow-md">
       {/* Tier 1: Primary Brand Identity Bar */}
       <div className="bg-[#0B1B3D] text-white border-b border-white/10">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 md:h-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">

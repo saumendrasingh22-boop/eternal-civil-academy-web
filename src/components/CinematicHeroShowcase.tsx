@@ -74,10 +74,11 @@ export default function CinematicHeroShowcase({
   const [buyPhase, setBuyPhase] = useState<BuyPhase>("idle");
   const [rippleKey, setRippleKey] = useState(0);
 
-  // Proportional ResizeObserver for 640x430 Artboard (Zero Clipping)
+  // Proportional ResizeObserver for 640x430 Artboard (Zero Clipping, Zero Initial Mobile Jump)
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [artScale, setArtScale] = useState(1);
   const [artLeft, setArtLeft] = useState(0);
+  const [artMeasured, setArtMeasured] = useState(false);
 
   // Exact Equal-Width Headline Fitter (Line 1 === Line 2 to the exact pixel on every mobile & laptop)
   const h1BoxRef = useRef<HTMLHeadingElement | null>(null);
@@ -130,7 +131,7 @@ export default function CinematicHeroShowcase({
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = hostRef.current;
     if (!el) return;
     const measure = () => {
@@ -138,6 +139,7 @@ export default function CinematicHeroShowcase({
       const s = Math.min(w / 640, 1);
       setArtScale(s);
       setArtLeft(Math.max(0, (w - 640 * s) / 2));
+      setArtMeasured(true);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -396,13 +398,32 @@ export default function CinematicHeroShowcase({
             </div>
           </div>
 
-          {/* RIGHT COLUMN (7 cols on lg): Zero-Clipping Auto-Scaled 640x430 Studio Artboard */}
+          {/* RIGHT COLUMN (7 cols on lg): Zero-Clipping Auto-Scaled 640x430 Studio Artboard (Zero CLS / Zero Mobile Jump) */}
           <div className="lg:col-span-7">
             <div
               ref={hostRef}
-              className="w-full relative"
-              style={{ height: `${Math.round(430 * artScale)}px` }}
+              className="w-full max-w-[640px] mx-auto relative overflow-hidden"
+              style={{
+                aspectRatio: "640 / 430",
+              }}
             >
+              {/* Pre-hydration exact-size responsive frame so the aspirant photo NEVER flashes giant in bottom-right on mobile */}
+              {!artMeasured && (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <img
+                    src="/hero/aspirant-circle.webp"
+                    alt="UPSC & UPPCS Aspirant"
+                    width={330}
+                    height={400}
+                    loading="eager"
+                    fetchPriority="high"
+                    className="block select-none object-contain h-[91.16%] w-auto"
+                    style={{
+                      filter: "drop-shadow(0 18px 28px rgba(11, 27, 61, 0.22))",
+                    }}
+                  />
+                </div>
+              )}
               <div
                 style={{
                   width: 640,
@@ -412,6 +433,7 @@ export default function CinematicHeroShowcase({
                   left: artLeft,
                   transformOrigin: "top left",
                   transform: `scale(${artScale})`,
+                  visibility: artMeasured ? "visible" : "hidden",
                 }}
               >
                 {/* SCENE 1: Clean, Original Single Female Aspirant Photo (NO Double Circle, NO Extra Background) */}

@@ -616,3 +616,8 @@ a[class*="rounded-"]:active,
 .eca-cbt-opt-selected:active {
   transform: scale(0.985) !important;
 }
+
+/* ECA_TS_STICKY_BAR_V1: Opaque matching background so Test Series cards hide cleanly under Paid/Free bar */
+html.eca-dark .eca-ts-sticky-bar {
+  background-color: #0B1221 !important;
+}
