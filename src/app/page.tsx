@@ -355,8 +355,9 @@ export default function HomePage() {
               ))}
             </div>
           ) : filteredTestSeries.length > 0 ? (
+            <>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {filteredTestSeries.slice(0, 6).map((program) => {
+              {filteredTestSeries.slice(0, 3).map((program) => {
                 const isPaid = Number(program.priceInr || 0) > 0;
                 const totalTests =
                   program.totalPlannedTests ||
@@ -450,6 +451,18 @@ export default function HomePage() {
                 );
               })}
             </div>
+            {filteredTestSeries.length > 3 && (
+              <div className="mt-4 flex justify-center">
+                <Link
+                  href="/test-series"
+                  className="inline-flex items-center gap-2 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs sm:text-sm font-extrabold px-5 py-2.5 rounded-xl shadow-xs transition"
+                >
+                  <span>Open All Test Series ({filteredTestSeries.length})</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            )}
+            </>
           ) : (
             <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-[#FF9933] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
               <div>
