@@ -27,6 +27,9 @@ import {
   Check,
   Menu,
   Bookmark,
+  ArrowLeft,
+  X,
+  BarChart3,
 } from "lucide-react";
 
 
@@ -95,6 +98,10 @@ export default function LiveCbtSimulatorPage() {
   const [questionTimes, setQuestionTimes] = useState<Record<number, number>>({});
   const [savedQuestions, setSavedQuestions] = useState<Record<number, boolean>>({});
   const [loadError, setLoadError] = useState<string>("");
+  const [solutionIdx, setSolutionIdx] = useState<number>(0);
+  const [openExplanationMap, setOpenExplanationMap] = useState<Record<number, boolean>>({});
+  const [showScorecardModal, setShowScorecardModal] = useState<boolean>(false);
+  const isSolutionsEntryRef = React.useRef<boolean>(false);
 
   const getCbtSlugKey = () => {
     if (typeof window === "undefined") return "default";
@@ -154,6 +161,33 @@ export default function LiveCbtSimulatorPage() {
       resumedOnceRef.current = true;
       const safeFullDur = fullDurSec > 0 ? fullDurSec : Math.max(600, qList.length * 60);
       setQuizDurationSec(safeFullDur);
+      const isSolMode = (new URLSearchParams(window.location.search).get("mode") || "").toLowerCase() === "solutions";
+      if (isSolMode) {
+        isSolutionsEntryRef.current = true;
+        try {
+          const rawAtt = window.localStorage.getItem("eca_cbt_attempts_v1");
+          const allAtt = rawAtt ? JSON.parse(rawAtt) : {};
+          const attRec = allAtt?.[slug];
+          if (attRec) {
+            if (attRec.lastAnswers && typeof attRec.lastAnswers === "object") setAnswers(attRec.lastAnswers);
+            if (attRec.lastQuestionTimes && typeof attRec.lastQuestionTimes === "object") setQuestionTimes(attRec.lastQuestionTimes);
+            if (attRec.attempts > 0) {
+              setAttemptInfo({ attempts: attRec.attempts, firstScore: attRec.firstScore, firstMax: attRec.firstMax });
+            }
+          } else {
+            const rawPz = window.localStorage.getItem("eca_cbt_paused_v1");
+            const allPz = rawPz ? JSON.parse(rawPz) : {};
+            const pzRec = allPz?.[slug];
+            if (pzRec?.answers && typeof pzRec.answers === "object") setAnswers(pzRec.answers);
+            if (pzRec?.questionTimes && typeof pzRec.questionTimes === "object") setQuestionTimes(pzRec.questionTimes);
+          }
+        } catch {}
+        setSolutionIdx(0);
+        setOpenExplanationMap({});
+        setSubmitted(true);
+        setIsHydrated(true);
+        return;
+      }
       try {
         const raw = window.localStorage.getItem("eca_cbt_paused_v1");
         const all = raw ? JSON.parse(raw) : {};
@@ -556,9 +590,40 @@ export default function LiveCbtSimulatorPage() {
   };
 
   const handleSubmitFinal = () => {
+    isSolutionsEntryRef.current = false;
+    recordedSubmitRef.current = false;
     clearPausedState();
     setConfirmModal(null);
+    setSolutionIdx(0);
+    setOpenExplanationMap({});
     setSubmitted(true);
+  };
+
+  const handleExitFromSolutions = () => {
+    try {
+      window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
+      const sp = new URLSearchParams(window.location.search);
+      const spTestId = (sp.get("testId") || "").trim();
+      const spSeries = (sp.get("series") || "").trim();
+      if (spTestId && spSeries && !window.sessionStorage.getItem("eca_return_test_v1")) {
+        window.sessionStorage.setItem(
+          "eca_return_test_v1",
+          JSON.stringify({ series: spSeries, testId: spTestId, slug: getCbtSlugKey() })
+        );
+      }
+      document.body.style.overflow = "";
+    } catch {}
+    allowLeaveRef.current = true;
+    (window as any).__ecaTestActive = false;
+    const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
+    const stepsBack = hasGuard ? -2 : -1;
+    const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
+    const fallbackSeriesUrl = spSeries ? `/test-series?series=${encodeURIComponent(spSeries)}` : "/test-series";
+    if (window.history.length > (hasGuard ? 2 : 1)) {
+      window.history.go(stepsBack);
+    } else {
+      window.location.replace(fallbackSeriesUrl);
+    }
   };
 
   const handleSwipeStart = (e: React.TouchEvent<HTMLElement>) => {
@@ -677,6 +742,7 @@ export default function LiveCbtSimulatorPage() {
     }
     if (recordedSubmitRef.current || typeof window === "undefined") return;
     recordedSubmitRef.current = true;
+    if (isSolutionsEntryRef.current) return;
     clearPausedState();
     try {
       const sp = new URLSearchParams(window.location.search);
@@ -690,6 +756,9 @@ export default function LiveCbtSimulatorPage() {
             ...prev,
             attempts: Number(prev.attempts) + 1,
             lastScore: analytics.score,
+            lastMax: analytics.max,
+            lastAnswers: answers,
+            lastQuestionTimes: questionTimes,
             lastSubmittedAt: new Date().toISOString(),
           }
         : {
@@ -697,6 +766,9 @@ export default function LiveCbtSimulatorPage() {
             firstScore: analytics.score,
             firstMax: analytics.max,
             lastScore: analytics.score,
+            lastMax: analytics.max,
+            lastAnswers: answers,
+            lastQuestionTimes: questionTimes,
             firstSubmittedAt: new Date().toISOString(),
             lastSubmittedAt: new Date().toISOString(),
           };
@@ -711,16 +783,36 @@ export default function LiveCbtSimulatorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submitted]);
 
-  if (submitted) {
-    const res = getAnalytics();
+  // Auto-scroll active question circle into view in Solutions top bar
+  useEffect(() => {
+    if (!submitted || questions.length === 0) return;
+    try {
+      document.getElementById(`sol-circle-${solutionIdx}`)?.scrollIntoView({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    } catch {}
+  }, [solutionIdx, submitted, questions.length]);
 
-    const filteredQuestions = questions.filter((q) => {
-      const userAns = answers[q.id];
-      if (reviewFilter === "mistakes") return !!userAns && userAns !== q.correct;
-      if (reviewFilter === "skipped") return !userAns;
-      if (reviewFilter === "correct") return userAns === q.correct;
-      return true;
-    });
+  if (submitted && questions.length > 0) {
+    const res = getAnalytics();
+    const solQ = questions[solutionIdx] || questions[0];
+    const solUserAns = answers[solQ.id];
+    const solIsCorrect = Boolean(solUserAns && solUserAns === solQ.correct);
+    const solIsWrong = Boolean(solUserAns && solUserAns !== solQ.correct);
+    const solQText = lang === "hi" ? solQ.questionHi || solQ.questionEn : solQ.questionEn || solQ.questionHi;
+    const solOpts = lang === "hi" ? solQ.optionsHi || solQ.optionsEn : solQ.optionsEn || solQ.optionsHi;
+    const solExp = (lang === "hi" ? solQ.explanationHi || solQ.explanationEn : solQ.explanationEn || solQ.explanationHi) || "";
+    const isExpOpen = Boolean(openExplanationMap[solQ.id]);
+    const solOptionKeys = (isBpscSeries ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
+    const solSaved = Boolean(savedQuestions[solQ.id]);
+    const solQSec = questionTimes[solQ.id] || 0;
+
+    const AVAILABLE_SOL_LANGS: Array<{ code: "en" | "hi"; label: string }> = [
+      { code: "en", label: "English" },
+      { code: "hi", label: "हिन्दी (Hindi)" },
+    ];
 
     const mistakesPayload: MistakeExportItem[] = questions
       .filter((q) => !!answers[q.id] && answers[q.id] !== q.correct)
@@ -738,185 +830,437 @@ export default function LiveCbtSimulatorPage() {
         };
       });
 
-    return (
-      <div className="max-w-5xl mx-auto px-4 py-8">
-        <div className="bg-white rounded-2xl border-2 border-[#0B1B3D] p-6 sm:p-8 shadow-lg">
-          {/* Top Header & Language Toggle */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-5">
-            <div>
-              <span className="inline-flex items-center gap-1.5 bg-yellow-100 text-yellow-900 text-xs font-extrabold px-3 py-1 rounded-full">
-                <Award className="w-4 h-4" /> Performance Analysis • {testTitle}
-              </span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0B1B3D] mt-2">
-                {attemptInfo && attemptInfo.attempts > 1 ? (
-                  <>
-                    Official Score (Attempt #1): <span className="text-emerald-700">{attemptInfo.firstScore}</span> / {attemptInfo.firstMax}
-                  </>
-                ) : (
-                  <>
-                    Official Score: <span className="text-[#E60000]">{res.score}</span> / {res.max}
-                  </>
-                )}
-              </h1>
-              {attemptInfo && (
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-extrabold">
-                  <span className="bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded-full">
-                    ✓ Attempted ({attemptInfo.attempts}x)
-                  </span>
-                  {attemptInfo.attempts > 1 && (
-                    <span className="bg-indigo-100 text-indigo-900 px-2.5 py-0.5 rounded-full">
-                      This Re-Attempt Score: {res.score} / {res.max} (Only 1st attempt counts)
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
+    const handleSolSwipeEnd = (e: React.TouchEvent<HTMLElement>) => {
+      if (!swipeTouchRef.current || e.changedTouches.length === 0) return;
+      const dx = e.changedTouches[0].clientX - swipeTouchRef.current.x;
+      const dy = e.changedTouches[0].clientY - swipeTouchRef.current.y;
+      swipeTouchRef.current = null;
+      if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      if (dx < 0) {
+        setSolutionIdx((i) => (i < questions.length - 1 ? i + 1 : i));
+      } else {
+        setSolutionIdx((i) => (i > 0 ? i - 1 : i));
+      }
+    };
 
-            <div className="flex items-center gap-2">
-              {languageMode === "bilingual" && (
+    return (
+      <div className="eca-cbt-shell fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+        {/* 1. Top Header: Back + Subject + Compact Score | Scorecard + Re-Attempt */}
+        <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-xs">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={handleExitFromSolutions}
+              aria-label="Back to Test Series"
+              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white shrink-0 transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-xs sm:text-sm font-extrabold text-white truncate leading-tight">
+                {formatCbtSubjectTitle(testTitle, lang)}
+              </h1>
+              <div className="flex items-center gap-2 text-[11px] font-bold text-slate-300 mt-0.5 truncate">
+                <span className="text-amber-300 font-extrabold">Score: {res.score}/{res.max}</span>
+                <span className="text-emerald-400">✓ {res.correct}</span>
+                <span className="text-red-400">✗ {res.wrong}</span>
+                <span className="text-slate-400">○ {res.skipped}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowScorecardModal(true)}
+              className="inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 border border-white/25 text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg transition"
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>Scorecard</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                isSolutionsEntryRef.current = false;
+                recordedSubmitRef.current = false;
+                clearPausedState();
+                setAnswers({});
+                setMarkedReview({});
+                setQuestionTimes({});
+                setCurrentIdx(0);
+                setSolutionIdx(0);
+                setOpenExplanationMap({});
+                setTimeLeft(quizDurationSec || 600);
+                setSubmitted(false);
+                setReviewFilter("all");
+              }}
+              className="inline-flex items-center gap-1 bg-[#C81E1E] hover:bg-[#B01818] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg transition"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Re-Attempt</span>
+            </button>
+          </div>
+        </header>
+
+        {/* 2. Testbook-Style Horizontal Scrollable Question Circles Bar (Green=Correct, Red=Wrong, Neutral=Skipped) */}
+        <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
+          {questions.map((q, idx) => {
+            const uAns = answers[q.id];
+            const isOk = Boolean(uAns && uAns === q.correct);
+            const isBad = Boolean(uAns && uAns !== q.correct);
+            const isActive = idx === solutionIdx;
+            return (
+              <button
+                key={q.id}
+                id={`sol-circle-${idx}`}
+                type="button"
+                onClick={() => setSolutionIdx(idx)}
+                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full shrink-0 text-xs font-extrabold border-2 flex items-center justify-center transition ${
+                  isOk
+                    ? "bg-emerald-600 border-emerald-600 text-white"
+                    : isBad
+                    ? "bg-[#DC2626] border-[#DC2626] text-white"
+                    : "eca-cbt-sol-unattempted bg-slate-100 border-slate-300 text-slate-700"
+                } ${isActive ? "ring-2 ring-offset-2 ring-[#0B1B3D] dark:ring-amber-400 scale-105" : "opacity-85 hover:opacity-100"}`}
+              >
+                <span>{idx + 1}</span>
+                {isOk && (
+                  <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-white text-emerald-700 border border-emerald-600 flex items-center justify-center">
+                    <Check className="w-2.5 h-2.5 stroke-[3]" />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 3. Question Meta Strip: [Q Circle | Status | Time | Save] -- [ECA Logo] -- [Lang | Dark/Light] */}
+        <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-1.5 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <span
+              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold border-2 ${
+                solIsCorrect
+                  ? "bg-emerald-600 border-emerald-600 text-white"
+                  : solIsWrong
+                  ? "bg-[#DC2626] border-[#DC2626] text-white"
+                  : "eca-cbt-sol-unattempted bg-slate-100 border-slate-300 text-[#0B1B3D]"
+              }`}
+            >
+              {solutionIdx + 1}
+            </span>
+            <span
+              className={`text-[10px] sm:text-[11px] font-extrabold px-2 py-0.5 rounded-full ${
+                solIsCorrect
+                  ? "bg-emerald-100 text-emerald-800"
+                  : solIsWrong
+                  ? "bg-red-100 text-red-700"
+                  : "bg-slate-200 text-slate-700"
+              }`}
+            >
+              {solIsCorrect ? "✓ Correct" : solIsWrong ? "✗ Wrong" : "Skipped"}
+            </span>
+            {solQSec > 0 && (
+              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono font-bold text-slate-500">
+                <Clock className="w-3 h-3" /> {formatMinSec(solQSec)}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => toggleSaveQuestion(solQ.id)}
+              aria-label={solSaved ? "Remove Saved Question" : "Save Question"}
+              className={`p-1 rounded-lg border transition ${
+                solSaved
+                  ? "bg-amber-50 border-amber-400 text-amber-600"
+                  : "border-transparent text-slate-500 hover:bg-slate-100"
+              }`}
+            >
+              <Bookmark className={`w-3.5 h-3.5 ${solSaved ? "fill-amber-500 text-amber-500" : ""}`} />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-center min-w-0 px-1">
+            <EcaCbtBrandLogo />
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {languageMode === "bilingual" && (
+              <div className="relative" ref={langMenuRef}>
                 <button
-                  onClick={() => setLang(lang === "en" ? "hi" : "en")}
-                  className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs font-extrabold px-3.5 py-2 rounded-xl"
+                  type="button"
+                  onClick={() => setShowLangMenu((v) => !v)}
+                  aria-label="Change Question Language"
+                  className="inline-flex items-center gap-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2 py-1.5 rounded-lg text-xs font-extrabold transition"
                 >
                   <Languages className="w-4 h-4" />
-                  <span>{lang === "en" ? "Switch to Hindi" : "Switch to English"}</span>
+                  <ChevronDown className="w-3 h-3 opacity-75" />
                 </button>
-              )}
-              <button
-                onClick={() => {
-                  clearPausedState();
-                  setAnswers({});
-                  setMarkedReview({});
-                  setQuestionTimes({});
-                  setCurrentIdx(0);
-                  setTimeLeft(quizDurationSec || 600);
-                  setSubmitted(false);
-                  setReviewFilter("all");
-                }}
-                className="inline-flex items-center gap-1.5 bg-[#0B1B3D] text-white text-xs font-bold px-4 py-2 rounded-xl"
-              >
-                <RotateCcw className="w-4 h-4" /> Re-Attempt
-              </button>
-            </div>
+                {showLangMenu && (
+                  <div className="eca-cbt-lang-menu absolute right-0 mt-1.5 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-[10002]">
+                    {AVAILABLE_SOL_LANGS.map((item) => {
+                      const active = lang === item.code;
+                      return (
+                        <button
+                          key={item.code}
+                          type="button"
+                          onClick={() => {
+                            setLang(item.code);
+                            setShowLangMenu(false);
+                          }}
+                          className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between transition ${
+                            active ? "bg-amber-50 text-[#0B1B3D]" : "text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-[#E60000]" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+            <DarkModeToggle />
           </div>
-          <CbtLeaderboardCard
-            slug={getCbtSlugKey()}
-            score={Number(res.score)}
-            maxMarks={Number(res.max)}
-            correct={res.correct}
-            wrong={res.wrong}
-            skipped={res.skipped}
-            accuracy={res.accuracy}
-            timeTakenSec={Math.max(1, (quizDurationSec || 7200) - timeLeft)}
-            lang={lang}
-          />
+        </div>
 
-          {/* 4 Metric Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
-            <div className="bg-emerald-50 border border-emerald-200 p-3.5 rounded-xl text-center">
-              <div className="text-xl font-extrabold text-emerald-700">{res.correct}</div>
-              <div className="text-xs font-bold text-emerald-800">Correct</div>
-            </div>
-            <div className="bg-red-50 border border-red-200 p-3.5 rounded-xl text-center">
-              <div className="text-xl font-extrabold text-[#E60000]">{res.wrong}</div>
-              <div className="text-xs font-bold text-red-800">Mistakes</div>
-            </div>
-            <div className="bg-slate-100 border border-slate-200 p-3.5 rounded-xl text-center">
-              <div className="text-xl font-extrabold text-slate-700">{res.skipped}</div>
-              <div className="text-xs font-bold text-slate-600">Skipped</div>
-            </div>
-            <div className="bg-blue-50 border border-blue-200 p-3.5 rounded-xl text-center">
-              <div className="text-xl font-extrabold text-[#0B1B3D]">{res.accuracy}%</div>
-              <div className="text-xs font-bold text-blue-900">Accuracy</div>
-            </div>
-          </div>
-
-          {/* Deep Performance Diagnosis: Strong Points vs Weak Points */}
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4">
-              <h2 className="text-xs font-extrabold uppercase text-emerald-800 flex items-center gap-1.5">
-                <TrendingUp className="w-4 h-4" /> Strong Areas
-              </h2>
-              <p className="text-sm font-bold text-slate-900 mt-1.5">
-                {res.strongSubjects.length > 0
-                  ? res.strongSubjects.join(", ")
-                  : "Attempt more questions accurately to build strong areas"}
-              </p>
-              <p className="text-xs text-emerald-800 mt-1">
-                High conceptual clarity and zero negative marking in these subjects.
-              </p>
+        {/* 4. Scrollable Question + Options + Toggleable Explanation Area (Swipe Left/Right supported) */}
+        <main
+          className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-5"
+          onTouchStart={handleSwipeStart}
+          onTouchEnd={handleSolSwipeEnd}
+        >
+          <div className="max-w-3xl mx-auto eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 space-y-5">
+            <div className="text-[15px] sm:text-lg font-bold text-slate-900 leading-relaxed">
+              {renderExamStem(solQText)}
             </div>
 
-            <div className="bg-red-50/70 border border-red-200 rounded-2xl p-4">
-              <h2 className="text-xs font-extrabold uppercase text-[#E60000] flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4" /> Weak Points
-              </h2>
-              <p className="text-sm font-bold text-slate-900 mt-1.5">
-                {res.weakSubjects.length > 0
-                  ? res.weakSubjects.join(", ")
-                  : "No weak areas detected in this mock test"}
-              </p>
-              <p className="text-xs text-red-800 mt-1">
-                Revise NCERT Crux and review your filtered mistakes below to eliminate negative marks.
-              </p>
-            </div>
-          </div>
+            {/* Options with Green (Correct) & Red (Wrong User Pick) highlights */}
+            <div className="space-y-3">
+              {solOptionKeys.map((key) => {
+                const rawOptText = (solOpts as any)?.[key];
+                if (!rawOptText && !(isBpscSeries && key === "E")) return null;
+                const optText =
+                  rawOptText ||
+                  (key === "E"
+                    ? lang === "hi"
+                      ? "प्रयास नहीं किया"
+                      : "Not Attempted"
+                    : "");
+                const isRightOpt = key === solQ.correct;
+                const isUserWrongOpt = key === solUserAns && solUserAns !== solQ.correct;
 
-          {/* Subject-wise Accuracy Breakdown */}
-          <div className="mt-5 bg-slate-50 border border-slate-200 rounded-2xl p-4">
-            <h3 className="text-xs font-extrabold uppercase text-[#0B1B3D] mb-3">
-              Subject-Wise Performance
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {Object.entries(res.subjectStats).map(([subj, st]) => {
-                const pct = Math.round((st.correct / st.total) * 100);
                 return (
-                  <div key={subj} className="bg-white p-3 rounded-xl border border-slate-200">
-                    <div className="flex justify-between text-xs font-bold mb-1">
-                      <span className="text-[#0B1B3D]">{subj}</span>
-                      <span className={pct >= 70 ? "text-emerald-700" : "text-[#E60000]"}>
-                        {st.correct}/{st.total} ({pct}%)
+                  <div
+                    key={key}
+                    className={`w-full text-left p-3.5 sm:p-4 rounded-xl border-2 flex items-start gap-3 transition ${
+                      isRightOpt
+                        ? "eca-cbt-sol-opt-correct border-emerald-500 bg-emerald-50/90 text-slate-900"
+                        : isUserWrongOpt
+                        ? "eca-cbt-sol-opt-wrong border-[#DC2626] bg-red-50/90 text-slate-900"
+                        : "eca-cbt-opt border-slate-200 bg-white text-slate-800"
+                    }`}
+                  >
+                    <span
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 ${
+                        isRightOpt
+                          ? "bg-emerald-600 text-white"
+                          : isUserWrongOpt
+                          ? "bg-[#DC2626] text-white"
+                          : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {key}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <span className="text-sm sm:text-base font-medium leading-snug block">
+                        {renderInlineBold(optText)}
                       </span>
-                    </div>
-                    <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full ${pct >= 70 ? "bg-emerald-600" : "bg-[#E60000]"}`}
-                        style={{ width: `${pct}%` }}
-                      />
+                      {isRightOpt && (
+                        <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                          <Check className="w-3.5 h-3.5" />
+                          {solUserAns === key
+                            ? lang === "hi"
+                              ? "सही उत्तर (आपका चयन)"
+                              : "Correct Answer (Your Choice)"
+                            : lang === "hi"
+                            ? "सही उत्तर"
+                            : "Correct Answer"}
+                        </span>
+                      )}
+                      {isUserWrongOpt && (
+                        <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-[#DC2626] dark:text-red-300">
+                          ✗ {lang === "hi" ? "आपका उत्तर (गलत)" : "Your Answer (Wrong)"}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
               })}
             </div>
-          </div>
 
-          {/* 100% Free Zero-Bandwidth Client-Side PDF Download Hub (Each offers English & Hindi choice) */}
-          <div className="mt-6 bg-slate-50 border border-slate-200 rounded-2xl p-4">
-            <div className="text-xs font-extrabold text-[#0B1B3D] uppercase mb-3 flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-[#E60000]" /> Download Test PDFs (English / Hindi • Instant Unlimited)
-            </div>
-            <div className="flex flex-wrap gap-2.5">
+            {/* User-Controlled Toggleable Explanation Section RIGHT BELOW the Question/Options */}
+            <div className="pt-1">
               <button
-                onClick={() => setPdfPickerType(pdfPickerType === "mistakes" ? null : "mistakes")}
-                disabled={mistakesPayload.length === 0}
-                className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 disabled:opacity-40 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                type="button"
+                onClick={() =>
+                  setOpenExplanationMap((prev) => ({ ...prev, [solQ.id]: !prev[solQ.id] }))
+                }
+                className="eca-cbt-sol-exp-btn w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl border-2 border-[#0B1B3D]/25 bg-slate-50 hover:bg-slate-100 text-[#0B1B3D] text-xs sm:text-sm font-extrabold transition"
               >
-                <Download className="w-4 h-4" />
-                <span>My Mistakes PDF ({mistakesPayload.length})</span>
+                <span className="inline-flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#E60000]" />
+                  {lang === "hi"
+                    ? isExpOpen
+                      ? "व्याख्या बंद करें"
+                      : "व्याख्या देखें (View Explanation)"
+                    : isExpOpen
+                    ? "Hide Explanation"
+                    : "View Explanation"}
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${isExpOpen ? "rotate-180" : ""}`}
+                />
               </button>
 
-{/* ECA_DITTO_RESULT_BUTTONS */}
-              {dittoPdfLinks.question || dittoPdfLinks.solHi || dittoPdfLinks.solEn ? (
-                <>
+              {isExpOpen && (
+                <div className="eca-cbt-sol-exp-box mt-2.5 p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/80 text-xs sm:text-sm text-slate-800 leading-relaxed">
+                  {solExp ? (
+                    renderExamExplanation(solExp)
+                  ) : (
+                    <span className="text-slate-500 font-semibold">
+                      {lang === "hi"
+                        ? "इस प्रश्न की व्याख्या अभी उपलब्ध नहीं है।"
+                        : "Detailed explanation is not available for this question."}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </main>
+
+        {/* 5. Bottom Navigation Bar: Previous | Q X / N | Next */}
+        <footer className="eca-cbt-footer bg-white border-t border-slate-200 px-3 sm:px-5 py-2.5 shrink-0">
+          <div className="max-w-3xl mx-auto flex items-center justify-between gap-2.5">
+            <button
+              type="button"
+              disabled={solutionIdx === 0}
+              onClick={() => setSolutionIdx((i) => Math.max(0, i - 1))}
+              className="eca-cbt-btn-prev flex-1 max-w-[160px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold border-2 border-slate-400 text-[#0B1B3D] bg-white hover:bg-slate-100 disabled:opacity-40 transition text-center"
+            >
+              Previous
+            </button>
+
+            <span className="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300 tabular-nums">
+              {solutionIdx + 1} / {questions.length}
+            </span>
+
+            <button
+              type="button"
+              disabled={solutionIdx >= questions.length - 1}
+              onClick={() => setSolutionIdx((i) => Math.min(questions.length - 1, i + 1))}
+              className="eca-cbt-btn-next flex-1 max-w-[160px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold border-2 border-[#0B1B3D] text-[#0B1B3D] bg-slate-50 hover:bg-slate-100 disabled:opacity-40 transition text-center"
+            >
+              Next →
+            </button>
+          </div>
+        </footer>
+
+        {/* Scorecard & Full Analytics Modal (Leaderboard, Strong/Weak Areas, Subject Breakdown, PDFs) */}
+        {showScorecardModal && (
+          <div className="fixed inset-0 z-[10005] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+            <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-7 shadow-2xl border border-slate-200 space-y-5">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 bg-yellow-100 text-yellow-900 text-xs font-extrabold px-3 py-1 rounded-full">
+                    <Award className="w-4 h-4" /> Scorecard • {formatCbtSubjectTitle(testTitle, lang)}
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-[#0B1B3D] mt-2">
+                    Score: <span className="text-[#E60000]">{res.score}</span> / {res.max}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowScorecardModal(false)}
+                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700"
+                  aria-label="Close Scorecard"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <CbtLeaderboardCard
+                slug={getCbtSlugKey()}
+                score={Number(res.score)}
+                maxMarks={Number(res.max)}
+                correct={res.correct}
+                wrong={res.wrong}
+                skipped={res.skipped}
+                accuracy={res.accuracy}
+                timeTakenSec={Math.max(1, (quizDurationSec || 7200) - timeLeft)}
+                lang={lang}
+              />
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl text-center">
+                  <div className="text-xl font-extrabold text-emerald-700">{res.correct}</div>
+                  <div className="text-xs font-bold text-emerald-800">Correct</div>
+                </div>
+                <div className="bg-red-50 border border-red-200 p-3 rounded-xl text-center">
+                  <div className="text-xl font-extrabold text-[#E60000]">{res.wrong}</div>
+                  <div className="text-xs font-bold text-red-800">Wrong</div>
+                </div>
+                <div className="bg-slate-100 border border-slate-200 p-3 rounded-xl text-center">
+                  <div className="text-xl font-extrabold text-slate-700">{res.skipped}</div>
+                  <div className="text-xs font-bold text-slate-600">Skipped</div>
+                </div>
+                <div className="bg-blue-50 border border-blue-200 p-3 rounded-xl text-center">
+                  <div className="text-xl font-extrabold text-[#0B1B3D]">{res.accuracy}%</div>
+                  <div className="text-xs font-bold text-blue-900">Accuracy</div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
+                  <h3 className="text-xs font-extrabold uppercase text-emerald-800 flex items-center gap-1.5">
+                    <TrendingUp className="w-4 h-4" /> Strong Areas
+                  </h3>
+                  <p className="text-sm font-bold text-slate-900 mt-1">
+                    {res.strongSubjects.length > 0 ? res.strongSubjects.join(", ") : "Attempt more questions accurately"}
+                  </p>
+                </div>
+                <div className="bg-red-50/70 border border-red-200 rounded-xl p-3.5">
+                  <h3 className="text-xs font-extrabold uppercase text-[#E60000] flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4" /> Weak Points
+                  </h3>
+                  <p className="text-sm font-bold text-slate-900 mt-1">
+                    {res.weakSubjects.length > 0 ? res.weakSubjects.join(", ") : "No weak areas detected"}
+                  </p>
+                </div>
+              </div>
+
+              {/* PDF Downloads Hub */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
+                <div className="text-xs font-extrabold text-[#0B1B3D] uppercase flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-[#E60000]" /> Download PDFs
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => exportMistakesPdfReport(testTitle, mistakesPayload, lang)}
+                    disabled={mistakesPayload.length === 0}
+                    className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 disabled:opacity-40 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl"
+                  >
+                    <Download className="w-3.5 h-3.5" /> My Mistakes PDF ({mistakesPayload.length})
+                  </button>
                   {dittoPdfLinks.question && (
                     <a
                       href={dittoPdfLinks.question}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 border-2 border-[#0B1B3D] text-[#0B1B3D] text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-xs transition"
+                      className="inline-flex items-center gap-1.5 bg-white border border-slate-300 text-[#0B1B3D] text-xs font-extrabold px-3.5 py-2 rounded-xl"
                     >
-                      <Download className="w-4 h-4" />
-                      <span>{languageMode === "hi_only" ? "Question Paper PDF (हिन्दी)" : languageMode === "en_only" ? "Question Paper PDF (English)" : "Question Paper PDF (Bilingual)"}</span>
+                      <Download className="w-3.5 h-3.5" /> Question Paper PDF
                     </a>
                   )}
                   {dittoPdfLinks.solHi && (
@@ -924,10 +1268,9 @@ export default function LiveCbtSimulatorPage() {
                       href={dittoPdfLinks.solHi}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                      className="inline-flex items-center gap-1.5 bg-[#0B1B3D] text-white text-xs font-extrabold px-3.5 py-2 rounded-xl"
                     >
-                      <Download className="w-4 h-4" />
-                      <span>व्याख्या PDF (Hindi Solution)</span>
+                      <Download className="w-3.5 h-3.5" /> व्याख्या PDF (HI)
                     </a>
                   )}
                   {dittoPdfLinks.solEn && (
@@ -935,169 +1278,22 @@ export default function LiveCbtSimulatorPage() {
                       href={dittoPdfLinks.solEn}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                      className="inline-flex items-center gap-1.5 bg-[#0B1B3D] text-white text-xs font-extrabold px-3.5 py-2 rounded-xl"
                     >
-                      <Download className="w-4 h-4" />
-                      <span>English Solution PDF</span>
+                      <Download className="w-3.5 h-3.5" /> Sol-PDF (EN)
                     </a>
                   )}
-                </>
-              ) : (
-                <>
-                  <button
-                    onClick={() => setPdfPickerType(pdfPickerType === "solution" ? null : "solution")}
-                    className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Complete Solution PDF</span>
-                  </button>
-
-                  <button
-                    onClick={() => setPdfPickerType(pdfPickerType === "question" ? null : "question")}
-                    className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-[#0B1B3D] text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Question Paper PDF</span>
-                  </button>
-                </>
-              )}
+                </div>
+              </div>
             </div>
-
-            {pdfPickerType && (
-              <div className="mt-3 p-3 bg-white border border-slate-200 rounded-xl flex flex-wrap items-center gap-2">
-                <span className="text-xs font-extrabold text-[#0B1B3D] mr-2">
-                  Choose Language for{" "}
-                  {pdfPickerType === "mistakes"
-                    ? "Mistakes PDF"
-                    : pdfPickerType === "solution"
-                    ? "Complete Solution PDF"
-                    : "Question Paper PDF"}
-                  :
-                </span>
-                <button
-                  onClick={() => {
-                    if (pdfPickerType === "mistakes") {
-                      exportMistakesPdfReport(testTitle, mistakesPayload, "en");
-                    } else if (pdfPickerType === "solution" && dittoPdfLinks.solEn) {
-                      window.open(dittoPdfLinks.solEn, "_blank", "noopener,noreferrer");
-                    } else if (pdfPickerType === "question" && dittoPdfLinks.question) {
-                      window.open(dittoPdfLinks.question, "_blank", "noopener,noreferrer");
-                    } else {
-                      exportTestPaperPdf(testTitle, questions, "en", pdfPickerType === "solution");
-                    }
-                    setPdfPickerType(null);
-                  }}
-                  className="bg-[#0B1B3D] text-white text-xs font-bold px-3.5 py-1.5 rounded-lg"
-                >
-                  Download English PDF
-                </button>
-                <button
-                  onClick={() => {
-                    if (pdfPickerType === "mistakes") {
-                      exportMistakesPdfReport(testTitle, mistakesPayload, "hi");
-                    } else if (pdfPickerType === "solution" && dittoPdfLinks.solHi) {
-                      window.open(dittoPdfLinks.solHi, "_blank", "noopener,noreferrer");
-                    } else if (pdfPickerType === "question" && dittoPdfLinks.question) {
-                      window.open(dittoPdfLinks.question, "_blank", "noopener,noreferrer");
-                    } else {
-                      exportTestPaperPdf(testTitle, questions, "hi", pdfPickerType === "solution");
-                    }
-                    setPdfPickerType(null);
-                  }}
-                  className="bg-[#E60000] text-white text-xs font-bold px-3.5 py-1.5 rounded-lg"
-                >
-                  Download Hindi PDF
-                </button>
-              </div>
-            )}
           </div>
-
-          {/* 4-Way Filter Tabs */}
-          <div className="mt-6 pt-5 border-t border-slate-200 flex flex-wrap gap-2">
-            {[
-              { id: "all", label: `All (${questions.length})` },
-              { id: "mistakes", label: `Mistakes (${res.wrong})` },
-              { id: "skipped", label: `Skipped (${res.skipped})` },
-              { id: "correct", label: `Correct (${res.correct})` },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setReviewFilter(tab.id as any)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition ${
-                  reviewFilter === tab.id
-                    ? tab.id === "mistakes"
-                      ? "bg-[#E60000] text-white"
-                      : "bg-[#0B1B3D] text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Filtered Questions List */}
-          <div className="mt-5 space-y-4">
-            {filteredQuestions.length === 0 ? (
-              <div className="text-center py-8 text-xs font-bold text-slate-500 bg-slate-50 rounded-xl">
-                No questions in this filter category.
-              </div>
-            ) : (
-              filteredQuestions.map((q) => {
-                const userAns = answers[q.id];
-                const isRight = userAns === q.correct;
-                const qText = lang === "hi" ? q.questionHi : q.questionEn;
-                const opts = lang === "hi" ? q.optionsHi : q.optionsEn;
-                const exp = lang === "hi" ? q.explanationHi : q.explanationEn;
-
-                return (
-                  <div key={q.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50">
-                    <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className="font-extrabold text-[#0B1B3D]">
-                        Q{q.id} • {q.subject}
-                      </span>
-                      <span
-                        className={`font-bold px-2.5 py-0.5 rounded ${
-                          !userAns
-                            ? "bg-slate-200 text-slate-700"
-                            : isRight
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-red-100 text-[#E60000]"
-                        }`}
-                      >
-                        {!userAns ? "Skipped" : isRight ? `Correct (+${res.posPerQ.toFixed(2)})` : res.negPerQ > 0 ? `Mistake (-${res.negPerQ.toFixed(2)})` : "Wrong (0)"}
-                      </span>
-                    </div>
-                    <div className="text-sm font-bold text-slate-900">{renderExamStem(qText)}</div>
-                    {userAns && !isRight && (
-                      <p className="text-xs text-[#E60000] font-bold mt-1.5">
-                        Your Answer: {userAns}. {opts[userAns] || (userAns === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : "")}
-                      </p>
-                    )}
-                    <p className="text-xs text-emerald-700 font-bold mt-1">
-                      Correct Answer: {q.correct}. {opts[q.correct]}
-                    </p>
-                    {exp && (
-                      <div className="mt-2 p-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-700">
-                        <div className="font-extrabold text-[#0B1B3D] mb-1">
-                          {lang === "hi" ? "व्याख्या:" : "Explanation:"}
-                        </div>
-                        {renderExamExplanation(exp)}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
+        )}
       </div>
     );
   }
 
-  
   // ECA_LOADING_SPINNER: Sleek dark-header app skeleton (NO blank white screen, strictly English UI)
-  if (!submitted && questions.length === 0) {
+  if (questions.length === 0) {
     return (
       <div className="fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
         <header className="bg-[#0B1B3D] text-white border-b-2 border-[#E60000] px-4 py-3 flex items-center justify-between shrink-0">

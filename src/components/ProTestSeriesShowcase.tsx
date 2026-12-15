@@ -74,7 +74,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
   const programsRef = useRef<TestSeriesProgram[]>([]);
   const [loading, setLoading] = useState(true);
-  const [attemptStats, setAttemptStats] = useState<Record<string, { attempts: number; firstScore: number; firstMax: number }>>({});
+  const [attemptStats, setAttemptStats] = useState<Record<string, { attempts: number; firstScore: number; firstMax: number; lastScore?: number; lastMax?: number }>>({});
   const [pausedStats, setPausedStats] = useState<Record<string, { currentIdx: number; timeLeft: number; totalQuestions?: number }>>({});
 
   useEffect(() => {
@@ -636,11 +636,57 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 Boolean(t.questionPdfEnUrl || t.questionPdfHiUrl || t.solutionPdfEnUrl || t.solutionPdfHiUrl);
 
               const isSharedTarget = sharedTargetTestId === t.id;
+              const slugKey = t.linkedSmartQuizSlug || "";
+              const st = slugKey ? attemptStats[slugKey] : undefined;
+              const pz = slugKey ? pausedStats[slugKey] : undefined;
+              const isPaused = Boolean(pz && pz.timeLeft > 0);
+              const isAttempted = Boolean(st && st.attempts > 0);
+              const rawScoreVal = st ? Number(st.lastScore ?? st.firstScore ?? 0) : 0;
+              const rawMaxVal = st ? Number(st.lastMax ?? st.firstMax ?? t.maxMarks ?? t.totalQuestions ?? 100) : Number(t.maxMarks ?? t.totalQuestions ?? 100);
+              const safeMaxVal = rawMaxVal > 0 ? rawMaxVal : 100;
+              const scorePct = Math.max(0, Math.min(100, (rawScoreVal / safeMaxVal) * 100));
+              const formattedScoreVal = Number.isInteger(rawScoreVal) ? String(rawScoreVal) : rawScoreVal.toFixed(2).replace(/\.?0+$/, "");
+
+              const saveCbtNavMeta = () => {
+                if (!slugKey) return;
+                try {
+                  const sSlug = activeProgram.slug || activeProgram.id;
+                  window.sessionStorage.setItem(
+                    "eca_return_test_v1",
+                    JSON.stringify({
+                      series: sSlug,
+                      testId: t.id,
+                      tab: activeSectionTab,
+                      slug: slugKey,
+                    })
+                  );
+                  window.sessionStorage.setItem(
+                    `eca_cbt_meta_v1_${slugKey}`,
+                    JSON.stringify({
+                      programId: activeProgram.id,
+                      examTag: activeProgram.examTag || "",
+                      testId: t.id,
+                      titleEn: t.titleEn || "",
+                      titleHi: t.titleHi || "",
+                      progTitleEn: activeProgram.titleEn || "",
+                      durationMinutes: t.durationMinutes || 0,
+                      languageMode: t.languageMode || "bilingual",
+                      maxMarks: t.maxMarks,
+                      negativeFraction: t.negativeFraction,
+                      negativeMarks: t.negativeMarks,
+                      hasQ: Boolean(t.hasQuestionPdfEn || t.hasQuestionPdfHi || t.questionPdfEnUrl || t.questionPdfHiUrl),
+                      hasSEn: Boolean(t.hasSolutionPdfEn || t.solutionPdfEnUrl),
+                      hasSHi: Boolean(t.hasSolutionPdfHi || t.solutionPdfHiUrl),
+                    })
+                  );
+                } catch {}
+              };
+
               return (
                 <div
                   key={t.id}
                   id={`shared-test-${t.id}`}
-                  className={`bg-white rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition ${
+                  className={`relative bg-white rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col gap-3.5 transition ${
                     isSharedTarget
                       ? "border-[#FF9933] ring-2 ring-[#FF9933]/70 bg-amber-50/50"
                       : isFreeDemo && timeOpen
@@ -650,8 +696,9 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       : "border-slate-200 bg-slate-50/50"
                   }`}
                 >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  {/* Top Row: Badges on Left + Share Button on Top-Right (North-East corner) */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] min-w-0">
                       <span className="bg-[#0B1B3D] text-white font-extrabold px-2.5 py-0.5 rounded-md">
                         TEST {displayNum}
                       </span>
@@ -683,6 +730,17 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       )}
                     </div>
 
+                    <div className="shrink-0">
+                      <DeepShareButton
+                        path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&test=${encodeURIComponent(t.id)}`}
+                        title={isHi ? t.titleHi || t.titleEn : t.titleEn}
+                        subtitle={isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Test Info + Score Progress Bar (when attempted) */}
+                  <div className="space-y-1.5">
                     <h4 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
                       {isHi ? t.titleHi || t.titleEn : t.titleEn}
                     </h4>
@@ -701,9 +759,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                             ? isHi
                               ? "✓ लाइव • उपलब्ध"
                               : "✓ Live • Available Now"
-                            : isHi
-                            ? `✓ लाइव • ${formatIstDateOnly(t.scheduledAtIso)}`
-                            : `✓ Live • ${formatIstDateOnly(t.scheduledAtIso)}`
+                            : `✓ ${isHi ? "लाइव" : "Live"} • ${formatIstDateOnly(t.scheduledAtIso)}`
                           : isScheduleSoon(t.scheduledAtIso)
                           ? isHi
                             ? "⏳ जल्द आ रहा है • तिथि शीघ्र घोषित होगी"
@@ -713,12 +769,29 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           : `🔒 Unlocks on: ${formatIstDateTime(t.scheduledAtIso)}`}
                       </span>
                     </div>
+
+                    {/* Proportional Score Progress Line (replaces Attempted 1x/2x/Official Score badge) */}
+                    {canAccess && isAttempted && (
+                      <div className="pt-1.5 flex items-center gap-3">
+                        <div className="eca-score-track flex-1 h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              scorePct >= 60 ? "bg-emerald-600" : scorePct >= 33 ? "bg-amber-500" : "bg-[#E60000]"
+                            }`}
+                            style={{ width: `${scorePct}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-extrabold text-[#0B1B3D] whitespace-nowrap tabular-nums">
+                          {formattedScoreVal} / {safeMaxVal}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Right Action Area */}
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {/* Action Rows: Row 1 = [Resume/Attempt] + [Solutions] | Row 2 = [Question Paper PDF] + [व्याख्या PDF (HI)] + [Sol-PDF (EN)] */}
+                  <div className="flex flex-col gap-2 pt-0.5">
                     {!timeOpen ? (
-                      <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-300 text-slate-700 text-xs font-extrabold px-3.5 py-2.5 rounded-xl">
+                      <div className="inline-flex items-center gap-1.5 w-fit bg-slate-100 border border-slate-300 text-slate-700 text-xs font-extrabold px-3.5 py-2.5 rounded-xl">
                         <Clock className="w-4 h-4 text-[#E60000]" />
                         {isScheduleSoon(t.scheduledAtIso)
                           ? isHi
@@ -729,149 +802,120 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           : `Opens ${formatIstDateTime(t.scheduledAtIso)}`}
                       </div>
                     ) : !canAccess ? (
-                      activeProgram.customPaymentUrl ? (
-                        <a
-                          href={activeProgram.customPaymentUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
-                        >
-                          <Lock className="w-3.5 h-3.5" />
-                          {isHi ? `पेमेंट कर अनलॉक करें (₹${activeProgram.priceInr})` : `Unlock via Payment (₹${activeProgram.priceInr})`}
-                        </a>
-                      ) : (
-                        <RazorpayPayButton
-                          itemId={activeProgram.id}
-                          itemType="test_series"
-                          itemTitle={activeProgram.titleEn}
-                          priceInr={activeProgram.priceInr}
-                          unlockStatus={unlockState.status}
-                          pendingUtr={unlockState.utr}
-                          buttonLabel={isHi ? "पेमेंट कर अनलॉक करें" : "Unlock Test Series"}
-                          onUnlocked={() => setRefreshTick((t) => t + 1)}
-                        />
-                      )
+                      <div className="w-fit">
+                        {activeProgram.customPaymentUrl ? (
+                          <a
+                            href={activeProgram.customPaymentUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                            {isHi ? `पेमेंट कर अनलॉक करें (₹${activeProgram.priceInr})` : `Unlock via Payment (₹${activeProgram.priceInr})`}
+                          </a>
+                        ) : (
+                          <RazorpayPayButton
+                            itemId={activeProgram.id}
+                            itemType="test_series"
+                            itemTitle={activeProgram.titleEn}
+                            priceInr={activeProgram.priceInr}
+                            unlockStatus={unlockState.status}
+                            pendingUtr={unlockState.utr}
+                            buttonLabel={isHi ? "पेमेंट कर अनलॉक करें" : "Unlock Test Series"}
+                            onUnlocked={() => setRefreshTick((t) => t + 1)}
+                          />
+                        )}
+                      </div>
                     ) : (
                       <>
-                        {t.linkedSmartQuizSlug && (() => {
-                          const st = attemptStats[t.linkedSmartQuizSlug];
-                          const pz = pausedStats[t.linkedSmartQuizSlug];
-                          const isPaused = Boolean(pz && pz.timeLeft > 0);
-                          const isAttempted = Boolean(st && st.attempts > 0);
-                          return (
-                            <>
-                              {isAttempted && (
-                                <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl">
-                                  ✓ {isHi ? `अटेम्प्टेड (${st.attempts}x)` : `Attempted (${st.attempts}x)`} • {isHi ? "स्कोर" : "Official Score"}: {st.firstScore}/{st.firstMax}
-                                </span>
-                              )}
-                              <Link
-                                href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(t.linkedSmartQuizSlug)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}`}
-                                onClick={() => {
-                                  try {
-                                    const sSlug = activeProgram.slug || activeProgram.id;
-                                    window.sessionStorage.setItem(
-                                      "eca_return_test_v1",
-                                      JSON.stringify({
-                                        series: sSlug,
-                                        testId: t.id,
-                                        tab: activeSectionTab,
-                                        slug: t.linkedSmartQuizSlug,
-                                      })
-                                    );
-                                    window.sessionStorage.setItem(
-                                      `eca_cbt_meta_v1_${t.linkedSmartQuizSlug}`,
-                                      JSON.stringify({
-                                        programId: activeProgram.id,
-                                        examTag: activeProgram.examTag || "",
-                                        testId: t.id,
-                                        titleEn: t.titleEn || "",
-                                        titleHi: t.titleHi || "",
-                                        progTitleEn: activeProgram.titleEn || "",
-                                        durationMinutes: t.durationMinutes || 0,
-                                        languageMode: t.languageMode || "bilingual",
-                                        maxMarks: t.maxMarks,
-                                        negativeFraction: t.negativeFraction,
-                                        negativeMarks: t.negativeMarks,
-                                        hasQ: Boolean(t.hasQuestionPdfEn || t.hasQuestionPdfHi || t.questionPdfEnUrl || t.questionPdfHiUrl),
-                                        hasSEn: Boolean(t.hasSolutionPdfEn || t.solutionPdfEnUrl),
-                                        hasSHi: Boolean(t.hasSolutionPdfHi || t.solutionPdfHiUrl),
-                                      })
-                                    );
-                                  } catch {}
-                                }}
-                                className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition ${
-                                  isPaused
-                                    ? "bg-amber-600 hover:bg-amber-700"
-                                    : isAttempted
-                                    ? "bg-indigo-700 hover:bg-indigo-800"
-                                    : "bg-[#E60000] hover:bg-red-700"
-                                }`}
-                              >
-                                <Play className="w-3.5 h-3.5" />
-                                {isPaused
-                                  ? isHi
-                                    ? "रिज़्यूम करें (Resume)"
-                                    : "Resume Test"
+                        {/* Row 1: Primary Live Test Button + Solutions Button right beside it */}
+                        {slugKey && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}`}
+                              onClick={saveCbtNavMeta}
+                              className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition ${
+                                isPaused
+                                  ? "bg-amber-600 hover:bg-amber-700"
                                   : isAttempted
-                                  ? isHi
-                                    ? "री-अटेम्प्ट करें"
-                                    : "Re-Attempt Test"
-                                  : isHi
-                                  ? "लाइव टेस्ट दें"
-                                  : "Attempt Live Test"}
-                              </Link>
-                            </>
-                          );
-                        })()}
-                        {(t.hasQuestionPdfEn || t.questionPdfEnUrl) && (
-                          <button
-                            type="button"
-                            onClick={() => downloadTestPdf(activeProgram.id, t.id, "qEn", unlockState.utr)}
-                            className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[11px] font-extrabold px-3 py-2 rounded-xl"
-                          >
-                            <Download className="w-3.5 h-3.5" /> {!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Question Paper PDF" : "Q-PDF (EN)"}
-                          </button>
+                                  ? "bg-indigo-700 hover:bg-indigo-800"
+                                  : "bg-[#E60000] hover:bg-red-700"
+                              }`}
+                            >
+                              <Play className="w-3.5 h-3.5" />
+                              {isPaused
+                                ? isHi
+                                  ? "रिज़्यूम करें (Resume)"
+                                  : "Resume Test"
+                                : isAttempted
+                                ? isHi
+                                  ? "री-अटेम्प्ट करें"
+                                  : "Re-Attempt Test"
+                                : isHi
+                                ? "लाइव टेस्ट दें"
+                                : "Attempt Live Test"}
+                            </Link>
+
+                            <Link
+                              href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}&mode=solutions`}
+                              onClick={saveCbtNavMeta}
+                              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                            >
+                              <BookOpen className="w-3.5 h-3.5" />
+                              {isHi ? "सॉल्यूशन (Solutions)" : "Solutions"}
+                            </Link>
+                          </div>
                         )}
-                        {(t.hasQuestionPdfHi || t.questionPdfHiUrl) && (
-                          <button
-                            type="button"
-                            onClick={() => downloadTestPdf(activeProgram.id, t.id, "qHi", unlockState.utr)}
-                            className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[11px] font-extrabold px-3 py-2 rounded-xl"
-                          >
-                            <Download className="w-3.5 h-3.5" /> प्रश्न PDF (HI)
-                          </button>
+
+                        {/* Row 2 (Below Row 1): Question Paper PDF -> व्याख्या PDF (HI) -> Sol-PDF (EN) */}
+                        {hasAnyPdf && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {(t.hasQuestionPdfEn || t.questionPdfEnUrl) && (
+                              <button
+                                type="button"
+                                onClick={() => downloadTestPdf(activeProgram.id, t.id, "qEn", unlockState.utr)}
+                                className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[11px] font-extrabold px-3 py-2 rounded-xl transition"
+                              >
+                                <Download className="w-3.5 h-3.5" /> {!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Question Paper PDF" : "Q-PDF (EN)"}
+                              </button>
+                            )}
+                            {(t.hasQuestionPdfHi || t.questionPdfHiUrl) && (
+                              <button
+                                type="button"
+                                onClick={() => downloadTestPdf(activeProgram.id, t.id, "qHi", unlockState.utr)}
+                                className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[11px] font-extrabold px-3 py-2 rounded-xl transition"
+                              >
+                                <Download className="w-3.5 h-3.5" /> प्रश्न PDF (HI)
+                              </button>
+                            )}
+                            {(t.hasSolutionPdfHi || t.solutionPdfHiUrl) && (
+                              <button
+                                type="button"
+                                onClick={() => downloadTestPdf(activeProgram.id, t.id, "sHi", unlockState.utr)}
+                                className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl transition"
+                              >
+                                <FileText className="w-3.5 h-3.5" /> व्याख्या PDF (HI)
+                              </button>
+                            )}
+                            {(t.hasSolutionPdfEn || t.solutionPdfEnUrl) && (
+                              <button
+                                type="button"
+                                onClick={() => downloadTestPdf(activeProgram.id, t.id, "sEn", unlockState.utr)}
+                                className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl transition"
+                              >
+                                <FileText className="w-3.5 h-3.5" /> Sol-PDF (EN)
+                              </button>
+                            )}
+                          </div>
                         )}
-                        {(t.hasSolutionPdfEn || t.solutionPdfEnUrl) && (
-                          <button
-                            type="button"
-                            onClick={() => downloadTestPdf(activeProgram.id, t.id, "sEn", unlockState.utr)}
-                            className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl"
-                          >
-                            <FileText className="w-3.5 h-3.5" /> Sol-PDF (EN)
-                          </button>
-                        )}
-                        {(t.hasSolutionPdfHi || t.solutionPdfHiUrl) && (
-                          <button
-                            type="button"
-                            onClick={() => downloadTestPdf(activeProgram.id, t.id, "sHi", unlockState.utr)}
-                            className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl"
-                          >
-                            <FileText className="w-3.5 h-3.5" /> व्याख्या PDF (HI)
-                          </button>
-                        )}
-                        {!t.linkedSmartQuizSlug && !hasAnyPdf && (
+
+                        {!slugKey && !hasAnyPdf && (
                           <span className="text-[11px] font-bold text-slate-500">
                             {isHi ? "पेपर अपलोड हो रहा है..." : "Paper uploading soon..."}
                           </span>
                         )}
                       </>
                     )}
-                    <DeepShareButton
-                      path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&test=${encodeURIComponent(t.id)}`}
-                      title={isHi ? t.titleHi || t.titleEn : t.titleEn}
-                      subtitle={isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
-                    />
                   </div>
                 </div>
               );

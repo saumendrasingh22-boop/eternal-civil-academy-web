@@ -551,3 +551,33 @@ html.eca-dark .eca-cbt-orig-logo {
 html.eca-dark .eca-cbt-orig-logo img {
   filter: brightness(0.94) contrast(1.03);
 }
+
+/* ECA_CBT_SOLUTIONS_V1: Calm Dark Mode styling for Testbook-style Solutions viewer & Score Bar */
+html.eca-dark .eca-score-track {
+  background-color: #243450 !important;
+}
+html.eca-dark .eca-cbt-sol-unattempted {
+  background-color: #1E2C47 !important;
+  border-color: #364B6E !important;
+  color: #CBD5E1 !important;
+}
+html.eca-dark .eca-cbt-sol-opt-correct {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border-color: #34D399 !important;
+  color: #ECFDF5 !important;
+}
+html.eca-dark .eca-cbt-sol-opt-wrong {
+  background-color: rgba(239, 68, 68, 0.16) !important;
+  border-color: #F87171 !important;
+  color: #FEF2F2 !important;
+}
+html.eca-dark .eca-cbt-sol-exp-btn {
+  background-color: #1B2A44 !important;
+  border-color: #334A6E !important;
+  color: #F8FAFC !important;
+}
+html.eca-dark .eca-cbt-sol-exp-box {
+  background-color: #142036 !important;
+  border-color: #2A3D5E !important;
+  color: #E2E8F0 !important;
+}
