@@ -58,9 +58,16 @@ export interface TestSeriesProgram {
   updatedAt: string;
 }
 
+export const SCHEDULE_SOON_VALUE = "SOON";
+
+export function isScheduleSoon(iso?: string): boolean {
+  return String(iso || "").trim().toUpperCase() === SCHEDULE_SOON_VALUE;
+}
+
 export function isTestTimeReached(test: ScheduledSeriesTest, nowMs: number = Date.now()): boolean {
   if (test.manualOverride === "force_unlocked") return true;
   if (test.manualOverride === "force_locked") return false;
+  if (isScheduleSoon(test.scheduledAtIso)) return false;
   if (!test.scheduledAtIso) return true;
   const ts = Date.parse(test.scheduledAtIso);
   if (Number.isNaN(ts)) return true;
@@ -68,6 +75,7 @@ export function isTestTimeReached(test: ScheduledSeriesTest, nowMs: number = Dat
 }
 
 export function formatIstDateTime(iso: string): string {
+  if (isScheduleSoon(iso)) return "Coming Soon (Date TBA)";
   if (!iso) return "Immediate";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -87,6 +95,7 @@ export function formatIstDateTime(iso: string): string {
 }
 
 export function formatIstDateOnly(iso: string): string {
+  if (isScheduleSoon(iso)) return "Coming Soon";
   if (!iso) return "Live";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;

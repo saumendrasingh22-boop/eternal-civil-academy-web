@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import {
   formatIstDateTime,
+  isScheduleSoon,
+  SCHEDULE_SOON_VALUE,
   type PdfStorageMode,
   type ScheduledSeriesTest,
   type TestManualOverride,
@@ -1470,15 +1472,51 @@ export default function AdminTestSeriesManager() {
                             </div>
                           </div>
                           <div>
-                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                              Scheduled Open Date &amp; Time (IST)
-                            </label>
-                            <input
-                              type="datetime-local"
-                              value={isoToIstInput(t.scheduledAtIso)}
-                              onChange={(e) => updateTest(t.id, { scheduledAtIso: istInputToIso(e.target.value) })}
-                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
-                            />
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <label className="block text-[11px] font-bold text-slate-700">
+                                Scheduled Open Date &amp; Time (IST)
+                              </label>
+                              <div className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5 text-[10px] font-extrabold">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isScheduleSoon(t.scheduledAtIso)) {
+                                      updateTest(t.id, { scheduledAtIso: new Date().toISOString() });
+                                    }
+                                  }}
+                                  className={`px-2 py-0.5 rounded-md transition ${
+                                    !isScheduleSoon(t.scheduledAtIso)
+                                      ? "bg-[#0B1B3D] text-white shadow-sm"
+                                      : "text-slate-600 hover:text-[#0B1B3D]"
+                                  }`}
+                                >
+                                  Specific Date
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => updateTest(t.id, { scheduledAtIso: SCHEDULE_SOON_VALUE })}
+                                  className={`px-2 py-0.5 rounded-md transition ${
+                                    isScheduleSoon(t.scheduledAtIso)
+                                      ? "bg-amber-500 text-white shadow-sm"
+                                      : "text-slate-600 hover:text-amber-700"
+                                  }`}
+                                >
+                                  Coming Soon (TBA)
+                                </button>
+                              </div>
+                            </div>
+                            {isScheduleSoon(t.scheduledAtIso) ? (
+                              <div className="w-full rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-extrabold text-amber-900">
+                                ⏳ Coming Soon (Date Not Declared Yet — Test Scheduled Soon)
+                              </div>
+                            ) : (
+                              <input
+                                type="datetime-local"
+                                value={isoToIstInput(t.scheduledAtIso)}
+                                onChange={(e) => updateTest(t.id, { scheduledAtIso: istInputToIso(e.target.value) })}
+                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
+                              />
+                            )}
                           </div>
                         </div>
 

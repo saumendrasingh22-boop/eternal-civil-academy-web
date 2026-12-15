@@ -22,6 +22,7 @@ import {
 import {
   formatIstDateOnly,
   formatIstDateTime,
+  isScheduleSoon,
   isTestTimeReached,
   type ScheduledSeriesTest,
   type TestSeriesProgram,
@@ -538,7 +539,12 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                         TEST {displayNum}
                       </span>
                       <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 font-extrabold px-2.5 py-0.5 rounded-md">
-                        <Calendar className="w-3 h-3" /> {formatIstDateOnly(t.scheduledAtIso)}
+                        <Calendar className="w-3 h-3" />{" "}
+                        {isScheduleSoon(t.scheduledAtIso)
+                          ? isHi
+                            ? "जल्द आ रहा है"
+                            : "Coming Soon"
+                          : formatIstDateOnly(t.scheduledAtIso)}
                       </span>
                       {isFreeDemo ? (
                         <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 font-extrabold px-2.5 py-0.5 rounded-md">
@@ -577,6 +583,10 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           ? isHi
                             ? `✓ लाइव • ${formatIstDateOnly(t.scheduledAtIso)}`
                             : `✓ Live • ${formatIstDateOnly(t.scheduledAtIso)}`
+                          : isScheduleSoon(t.scheduledAtIso)
+                          ? isHi
+                            ? "⏳ जल्द आ रहा है • तिथि शीघ्र घोषित होगी"
+                            : "⏳ Coming Soon • Date to be announced"
                           : isHi
                           ? `🔒 अनलॉक तिथि: ${formatIstDateTime(t.scheduledAtIso)}`
                           : `🔒 Unlocks on: ${formatIstDateTime(t.scheduledAtIso)}`}
@@ -589,7 +599,13 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                     {!timeOpen ? (
                       <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-300 text-slate-700 text-xs font-extrabold px-3.5 py-2.5 rounded-xl">
                         <Clock className="w-4 h-4 text-[#E60000]" />
-                        {isHi ? `लॉक्ड • ${formatIstDateTime(t.scheduledAtIso)}` : `Opens ${formatIstDateTime(t.scheduledAtIso)}`}
+                        {isScheduleSoon(t.scheduledAtIso)
+                          ? isHi
+                            ? "जल्द आ रहा है (तिथि शीघ्र)"
+                            : "Coming Soon (Date TBA)"
+                          : isHi
+                          ? `लॉक्ड • ${formatIstDateTime(t.scheduledAtIso)}`
+                          : `Opens ${formatIstDateTime(t.scheduledAtIso)}`}
                       </div>
                     ) : !canAccess ? (
                       activeProgram.customPaymentUrl ? (
