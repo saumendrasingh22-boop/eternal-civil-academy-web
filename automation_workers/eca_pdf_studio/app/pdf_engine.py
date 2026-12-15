@@ -172,15 +172,21 @@ def _get_asset_uris() -> dict[str, str]:
                 bw_buf.getvalue()
             ).decode("ascii")
 
-            wm = im_rgb.convert("L").convert("RGB")
-            wm.thumbnail((680, 240), Image.Resampling.LANCZOS)
-            white_bg = Image.new("RGB", wm.size, (255, 255, 255))
+            wm_gray = im_rgb.convert("L")
+            wm_gray.thumbnail((680, 240), Image.Resampling.LANCZOS)
             alpha_strength = min(
                 0.18, max(0.08, (WATERMARK_OPACITY_SETTING / 100.0) * 0.18)
             )
-            wm_faded = Image.blend(white_bg, wm, alpha_strength)
+            # True transparent RGBA watermark: white background -> alpha 0 (100% transparent),
+            # darker logo pixels -> semi-transparent dark ink so it overlays cleanly ON TOP of
+            # explanation boxes, tables, and all content without obscuring text.
+            alpha_band = wm_gray.point(
+                lambda p: int(round((255 - p) * alpha_strength))
+            )
+            wm_rgba = Image.new("RGBA", wm_gray.size, (0, 0, 0, 0))
+            wm_rgba.putalpha(alpha_band)
             wm_buf = io.BytesIO()
-            wm_faded.save(wm_buf, format="PNG", optimize=True)
+            wm_rgba.save(wm_buf, format="PNG", optimize=True)
             _ASSET_CACHE["watermark"] = "data:image/png;base64," + base64.b64encode(
                 wm_buf.getvalue()
             ).decode("ascii")
@@ -214,23 +220,10 @@ def _get_asset_uris() -> dict[str, str]:
 
 
 def _common_page_css() -> str:
-    uris = _get_asset_uris()
-    wm_uri = uris["watermark"]
-
-    wm_rule = (
-        f'background-image: url("{wm_uri}"); '
-        "background-repeat: no-repeat; "
-        "background-position: center center; "
-        "background-size: 118mm auto;"
-        if wm_uri
-        else ""
-    )
-
     return f"""
     @page {{
         size: A4;
         margin: 22.5mm 15mm 21mm 15mm;
-        {wm_rule}
         @top-center {{
             content: element(runningHeader);
             width: 100%;
@@ -443,10 +436,21 @@ def _merge_pdfs(
             num = start_num + idx
             pb = "page-break-before: always;" if idx > 0 else ""
             divs.append(f'<div style="{pb} string-set: pgno \'{num}\';">&nbsp;</div>')
+        wm_uri = _get_asset_uris().get("watermark", "")
+        wm_overlay_rule = (
+            f'background-image: url("{wm_uri}"); '
+            "background-repeat: no-repeat; "
+            "background-position: center center; "
+            "background-size: 118mm auto;"
+            if wm_uri
+            else ""
+        )
         ov_html = f"""<!DOCTYPE html><html><head><meta charset="utf-8"/><style>
         @page {{
             size: A4;
             margin: 22.5mm 15mm 21mm 15mm;
+            background-color: transparent;
+            {wm_overlay_rule}
             @bottom-right {{
                 content: string(pgno);
                 font-family: "Noto Sans", "Noto Sans Devanagari", sans-serif;
