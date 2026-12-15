@@ -717,7 +717,7 @@ def _render_options_html(options: dict[str, str]) -> str:
                     parsed_pairs.append((k, m[0].strip(), m[1], m[2].strip()))
         if len(parsed_pairs) == 4:
             max_l_vis = max(_visual_char_len(r[1]) for r in parsed_pairs)
-            l_pct = max(18, min(38, int(max_l_vis * 1.9 + 4)))
+            l_pct = max(9, min(38, int(max_l_vis * 1.35 + 2)))
             rows = []
             for k, left_t, dash_ch, right_t in parsed_pairs:
                 rows.append(
@@ -799,7 +799,7 @@ def _render_option_blocks(options: dict[str, str], allow_grid: bool = True) -> l
                     parsed_pairs.append((k, m[0].strip(), m[1], m[2].strip()))
         if len(parsed_pairs) == 4:
             max_l_vis = max(_visual_char_len(r[1]) for r in parsed_pairs)
-            l_pct = max(28, min(46, int(max_l_vis * 3.3 + 5)))
+            l_pct = max(12, min(46, int(max_l_vis * 2.35 + 2.5)))
             rows = []
             for k, left_t, dash_ch, right_t in parsed_pairs:
                 rows.append(
@@ -1970,20 +1970,20 @@ tr.q-row-last td.col-hi {{
 }}
 .pair-left {{
     flex-shrink: 0;
-    padding-right: 1.5mm;
+    padding-right: 0;
     box-sizing: border-box;
 }}
 .pair-dash {{
-    width: 10mm;
+    width: 8.5mm;
     flex-shrink: 0;
     text-align: center;
-    padding: 0 1.5mm;
+    padding: 0;
     white-space: nowrap;
     box-sizing: border-box;
 }}
 .pair-right {{
     flex: 1;
-    padding-left: 1.5mm;
+    padding-left: 0;
     box-sizing: border-box;
 }}
 .pair-nowrap {{
@@ -2287,16 +2287,16 @@ body {{
     padding-right: 1mm;
     box-sizing: border-box;
 }}
-.pair-left {{ flex-shrink: 0; padding-right: 1.5mm; box-sizing: border-box; }}
+.pair-left {{ flex-shrink: 0; padding-right: 0; box-sizing: border-box; }}
 .pair-dash {{
-    width: 10mm;
+    width: 8.5mm;
     flex-shrink: 0;
     text-align: center;
-    padding: 0 1.5mm;
+    padding: 0;
     white-space: nowrap;
     box-sizing: border-box;
 }}
-.pair-right {{ flex: 1; padding-left: 1.5mm; box-sizing: border-box; }}
+.pair-right {{ flex: 1; padding-left: 0; box-sizing: border-box; }}
 .pair-nowrap {{ white-space: nowrap; }}
 .pair-e {{ flex: 1; }}
 .opt-row {{
@@ -2692,20 +2692,20 @@ a.key-link {{
 }}
 .pair-left {{
     flex-shrink: 0;
-    padding-right: 1.5mm;
+    padding-right: 0;
     box-sizing: border-box;
 }}
 .pair-dash {{
-    width: 10mm;
+    width: 8.5mm;
     flex-shrink: 0;
     text-align: center;
-    padding: 0 1.5mm;
+    padding: 0;
     white-space: nowrap;
     box-sizing: border-box;
 }}
 .pair-right {{
     flex: 1;
-    padding-left: 1.5mm;
+    padding-left: 0;
     box-sizing: border-box;
 }}
 .pair-nowrap {{
