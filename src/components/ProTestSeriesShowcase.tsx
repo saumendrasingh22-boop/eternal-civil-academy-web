@@ -87,6 +87,29 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === "object") setAttemptStats(parsed);
         }
+        // When returning from Live CBT via Back/Pause (history.go), restore exact tab & scroll to exact test card
+        if (window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+          const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
+          if (rawRet) {
+            const ret = JSON.parse(rawRet);
+            window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
+            if (ret?.tab === "full" || ret?.tab === "sectional") {
+              setActiveSectionTab(ret.tab);
+            }
+            if (ret?.testId) {
+              setSharedTargetTestId(ret.testId);
+              const scrollNow = (attempt = 0) => {
+                const el = document.getElementById(`shared-test-${ret.testId}`);
+                if (el) {
+                  el.scrollIntoView({ behavior: "auto", block: "center" });
+                } else if (attempt < 12) {
+                  setTimeout(() => scrollNow(attempt + 1), 80);
+                }
+              };
+              setTimeout(() => scrollNow(0), 60);
+            }
+          }
+        }
       } catch {}
     };
     syncLocalProgress();

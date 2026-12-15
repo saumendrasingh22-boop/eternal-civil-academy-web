@@ -24,6 +24,8 @@ import {
   FileText,
   ChevronDown,
   Check,
+  MoreVertical,
+  Bookmark,
 } from "lucide-react";
 
 
@@ -53,12 +55,42 @@ export default function LiveCbtSimulatorPage() {
   const swipeTouchRef = React.useRef<{ x: number; y: number } | null>(null);
   const [languageMode, setLanguageMode] = useState<"bilingual" | "hi_only" | "en_only">("bilingual");
   const [isBpscSeries, setIsBpscSeries] = useState<boolean>(false);
+  const [questionTimes, setQuestionTimes] = useState<Record<number, number>>({});
+  const [savedQuestions, setSavedQuestions] = useState<Record<number, boolean>>({});
   const [loadError, setLoadError] = useState<string>("");
 
   const getCbtSlugKey = () => {
     if (typeof window === "undefined") return "default";
     const sp = new URLSearchParams(window.location.search);
     return (sp.get("smartQuiz") || sp.get("dailyTest") || sp.get("dailyCa") || sp.get("testId") || sp.get("slug") || sp.get("quiz") || "default").trim();
+  };
+
+  // Load bookmarked / saved questions for this test
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const slugKey = getCbtSlugKey();
+      const raw = window.localStorage.getItem("eca_saved_questions_v1");
+      const all = raw ? JSON.parse(raw) : {};
+      if (all?.[slugKey] && typeof all[slugKey] === "object") {
+        setSavedQuestions(all[slugKey]);
+      }
+    } catch {}
+  }, []);
+
+  const toggleSaveQuestion = (qId: number) => {
+    setSavedQuestions((prev) => {
+      const next = { ...prev, [qId]: !prev[qId] };
+      if (!next[qId]) delete next[qId];
+      try {
+        const slugKey = getCbtSlugKey();
+        const raw = window.localStorage.getItem("eca_saved_questions_v1");
+        const all = raw ? JSON.parse(raw) : {};
+        all[slugKey] = next;
+        window.localStorage.setItem("eca_saved_questions_v1", JSON.stringify(all));
+      } catch {}
+      return next;
+    });
   };
 
   // Close language dropdown on outside click
@@ -92,6 +124,7 @@ export default function LiveCbtSimulatorPage() {
         if (saved && typeof saved === "object" && typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
           if (saved.answers && typeof saved.answers === "object") setAnswers(saved.answers);
           if (saved.markedReview && typeof saved.markedReview === "object") setMarkedReview(saved.markedReview);
+          if (saved.questionTimes && typeof saved.questionTimes === "object") setQuestionTimes(saved.questionTimes);
           if (typeof saved.currentIdx === "number" && saved.currentIdx >= 0) {
             setCurrentIdx(Math.min(qList.length - 1, saved.currentIdx));
           }
@@ -327,9 +360,10 @@ export default function LiveCbtSimulatorPage() {
     }
   }, []);
 
-  // ECA_RELIABLE_TIMER_AND_AUTOSAVE: Ticks only AFTER hydration finishes; pauses on submit or confirm modal
+  // ECA_RELIABLE_TIMER_AND_AUTOSAVE: Ticks main HH:MM:SS timer + per-question timer
   useEffect(() => {
     if (!isHydrated || submitted || questions.length === 0 || confirmModal !== null) return;
+    const activeQId = questions[currentIdx]?.id;
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -339,9 +373,12 @@ export default function LiveCbtSimulatorPage() {
         }
         return prev - 1;
       });
+      if (activeQId !== undefined) {
+        setQuestionTimes((prev) => ({ ...prev, [activeQId]: (prev[activeQId] || 0) + 1 }));
+      }
     }, 1000);
     return () => clearInterval(timer);
-  }, [isHydrated, submitted, questions.length, confirmModal]);
+  }, [isHydrated, submitted, questions, currentIdx, confirmModal]);
 
   // Auto-save test progress ONLY AFTER isHydrated === true (never overwrites saved timeLeft or currentIdx!)
   useEffect(() => {
@@ -355,6 +392,7 @@ export default function LiveCbtSimulatorPage() {
           currentIdx,
           answers,
           markedReview,
+          questionTimes,
           timeLeft,
           totalQuestions: questions.length,
           pausedAt: new Date().toISOString(),
@@ -443,6 +481,7 @@ export default function LiveCbtSimulatorPage() {
           currentIdx,
           answers,
           markedReview,
+          questionTimes,
           timeLeft,
           totalQuestions: questions.length,
           pausedAt: new Date().toISOString(),
@@ -463,17 +502,16 @@ export default function LiveCbtSimulatorPage() {
     allowLeaveRef.current = true;
     (window as any).__ecaTestActive = false;
     setConfirmModal(null);
-    const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
-    if (spSeries) {
-      window.location.replace(`/test-series?series=${encodeURIComponent(spSeries)}`);
-      return;
-    }
     const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
     const stepsBack = hasGuard ? -2 : -1;
+    const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
+    const fallbackSeriesUrl = spSeries ? `/test-series?series=${encodeURIComponent(spSeries)}` : "/test-series";
+    // Pop live-cbt (and its Back-guard entry) cleanly off browser history so pressing Back
+    // goes step-by-step: Test -> Same Test Series -> All Test Series -> Home (never loops into another test!)
     if (window.history.length > (hasGuard ? 2 : 1)) {
       window.history.go(stepsBack);
     } else {
-      window.location.replace("/test-series");
+      window.location.replace(fallbackSeriesUrl);
     }
   };
 
@@ -504,8 +542,17 @@ export default function LiveCbtSimulatorPage() {
   };
 
   const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
+    const safe = Math.max(0, Math.floor(secs));
+    const h = Math.floor(safe / 3600);
+    const m = Math.floor((safe % 3600) / 60);
+    const s = safe % 60;
+    return `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  };
+
+  const formatMinSec = (secs: number) => {
+    const safe = Math.max(0, Math.floor(secs));
+    const m = Math.floor(safe / 60);
+    const s = safe % 60;
     return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
   };
 
@@ -700,6 +747,7 @@ export default function LiveCbtSimulatorPage() {
                   clearPausedState();
                   setAnswers({});
                   setMarkedReview({});
+                  setQuestionTimes({});
                   setCurrentIdx(0);
                   setTimeLeft(quizDurationSec || 600);
                   setSubmitted(false);
@@ -1062,65 +1110,103 @@ export default function LiveCbtSimulatorPage() {
     { code: "hi", label: "हिन्दी (Hindi)" },
   ];
 
+  const isCurrentAttempted = Boolean(answers[currentQ.id]);
+  const isCurrentSaved = Boolean(savedQuestions[currentQ.id]);
+  const currentQSec = questionTimes[currentQ.id] || 0;
+
   return (
-    <div className="fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
-      {/* 1. Compact App Top Bar (Strictly English UI): Title + Timer | Pause, Submit, Palette (Far-Right Corner) */}
-      <header className="bg-[#0B1B3D] text-white border-b-2 border-[#E60000] px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-sm">
-        <div className="min-w-0 flex items-center gap-2.5">
-          <div className="min-w-0">
-            <h1 className="text-xs sm:text-sm font-extrabold truncate leading-tight max-w-[155px] sm:max-w-[320px] md:max-w-[440px]">
-              {testTitle}
-            </h1>
-            <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold text-yellow-300 mt-0.5">
-              <Clock className="w-3.5 h-3.5 shrink-0" />
-              <span>{formatTime(timeLeft)}</span>
-            </div>
+    <div className="eca-cbt-shell fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+      {/* 1. Compact App Top Bar: Test Title + HH:MM:SS Timer | Pause, Submit, 3-Dots Palette (Far-Right Corner) */}
+      <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-xs">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 text-xs sm:text-sm font-mono font-extrabold text-white tracking-wider">
+            <Clock className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+            <span>{formatTime(timeLeft)}</span>
           </div>
+          <h1 className="text-[11px] sm:text-xs font-semibold text-slate-300 truncate leading-tight mt-0.5">
+            {testTitle}
+          </h1>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setConfirmModal("pause")}
-            className="bg-amber-500 hover:bg-amber-600 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
+            className="bg-white/10 hover:bg-white/20 border border-white/25 text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
           >
             Pause / Exit
           </button>
           <button
             type="button"
             onClick={() => setConfirmModal("submit")}
-            className="bg-[#E60000] hover:bg-red-700 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
+            className="bg-[#C81E1E] hover:bg-[#B01818] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
           >
             Submit
           </button>
-          {/* Question Palette Button strictly at Far-Right Corner */}
+          {/* Far-Right Corner Question Palette Button: Clean Three-Dots ONLY (no question count) */}
           <button
             type="button"
-            onClick={() => setShowPaletteDrawer(true)}
+            onClick={() => setShowPaletteDrawer((v) => !v)}
             aria-label="Open Question Palette"
-            className="bg-white/15 hover:bg-white/25 border border-white/30 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition inline-flex items-center gap-1.5"
+            title="Question Palette"
+            className="p-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white transition inline-flex items-center justify-center"
           >
-            <span>☰</span>
-            <span className="hidden sm:inline">Palette</span>
-            <span className="bg-white/20 px-1.5 py-0.5 rounded text-[10px] font-black">
-              {answeredCount}/{questions.length}
-            </span>
+            <MoreVertical className="w-4 h-4" />
           </button>
         </div>
       </header>
 
-      {/* 2. Subject Strip + Language Icon Dropdown + Homepage Dark/Light Mode Toggle */}
-      <div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] shrink-0">
-            Q.{currentIdx + 1} / {questions.length}
+      {/* 2. Question Meta Strip: [Q Circle (Green when attempted) | Per-Q Timer | Save Icon] -- [ECA Logo] -- [Language Icon | Dark/Light Toggle] */}
+      <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 shrink-0">
+        {/* Left: Question Number Circle + Per-Question Timer + Save Question Icon */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <span
+            title={isCurrentAttempted ? "Attempted" : "Not Attempted"}
+            className={`w-8 h-8 rounded-full flex items-center justify-center text-xs sm:text-sm font-extrabold border-2 transition ${
+              isCurrentAttempted
+                ? "bg-emerald-600 border-emerald-600 text-white shadow-xs"
+                : "bg-slate-100 border-slate-300 text-[#0B1B3D]"
+            }`}
+          >
+            {currentIdx + 1}
           </span>
-          <span className="bg-blue-50 border border-blue-200 text-[#0B1B3D] text-[11px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-md truncate">
-            {currentQ.subject}
-          </span>
+
+          <span className="h-4 w-px bg-slate-300/70" />
+
+          <div
+            title="Time spent on this question"
+            className="inline-flex items-center gap-1 text-xs font-mono font-bold text-slate-600"
+          >
+            <Clock className="w-3.5 h-3.5 opacity-80 shrink-0" />
+            <span>{formatMinSec(currentQSec)}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => toggleSaveQuestion(currentQ.id)}
+            aria-label={isCurrentSaved ? "Remove Saved Question" : "Save Question"}
+            title={isCurrentSaved ? "Saved Question" : "Save Question"}
+            className={`p-1.5 rounded-lg border transition ${
+              isCurrentSaved
+                ? "bg-amber-50 border-amber-400 text-amber-600"
+                : "border-transparent text-slate-500 hover:bg-slate-100 hover:text-[#0B1B3D]"
+            }`}
+          >
+            <Bookmark className={`w-4 h-4 ${isCurrentSaved ? "fill-amber-500 text-amber-500" : ""}`} />
+          </button>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Center: Eternal Civil Academy Logo (between Save Question icon and Language icon; no test/subject name here) */}
+        <div className="flex items-center justify-center min-w-0 px-1">
+          <img
+            src="/logo.jpg"
+            alt="Eternal Civil Academy"
+            className="h-7 sm:h-8 w-auto object-contain rounded-md border border-slate-200/80 bg-white px-1 py-0.5 shadow-2xs"
+          />
+        </div>
+
+        {/* Right: Language Icon Dropdown + Homepage Dark/Light Mode Toggle */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {languageMode === "bilingual" && (
             <div className="relative" ref={langMenuRef}>
               <button
@@ -1128,13 +1214,13 @@ export default function LiveCbtSimulatorPage() {
                 onClick={() => setShowLangMenu((v) => !v)}
                 aria-label="Change Question Language"
                 title="Change Question Language"
-                className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition"
+                className="inline-flex items-center gap-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2 py-1.5 rounded-lg text-xs font-extrabold transition"
               >
                 <Languages className="w-4 h-4" />
-                <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+                <ChevronDown className="w-3 h-3 opacity-75" />
               </button>
               {showLangMenu && (
-                <div className="absolute right-0 mt-1.5 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-[10002]">
+                <div className="eca-cbt-lang-menu absolute right-0 mt-1.5 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-[10002]">
                   {AVAILABLE_LANGUAGES.map((item) => {
                     const active = lang === item.code;
                     return (
@@ -1164,13 +1250,13 @@ export default function LiveCbtSimulatorPage() {
         </div>
       </div>
 
-      {/* 3. Main Scrollable Exam Question & Options Area (Supports Swipe Left = Save & Next, Swipe Right = Previous) */}
+      {/* 3. Main Scrollable Exam Question & Options Area (Swipe Left = Save & Next, Swipe Right = Previous; Re-click Option = Deselect) */}
       <main
         className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 touch-pan-y"
         onTouchStart={handleSwipeStart}
         onTouchEnd={handleSwipeEnd}
       >
-        <div className="max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs">
+        <div className="eca-cbt-card max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs">
           <div className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
             {renderExamStem(questionText)}
           </div>
@@ -1182,22 +1268,36 @@ export default function LiveCbtSimulatorPage() {
                 <button
                   key={opt}
                   type="button"
-                  onClick={() => setAnswers((prev) => ({ ...prev, [currentQ.id]: opt }))}
-                  className={`w-full text-left p-3.5 rounded-xl border-2 flex items-start gap-3 transition ${
+                  onClick={() =>
+                    setAnswers((prev) => {
+                      if (prev[currentQ.id] === opt) {
+                        // Clicking the already-selected option deselects it!
+                        const copy = { ...prev };
+                        delete copy[currentQ.id];
+                        return copy;
+                      }
+                      return { ...prev, [currentQ.id]: opt };
+                    })
+                  }
+                  className={`w-full text-left p-3.5 rounded-xl border-[1.5px] flex items-start gap-3 transition ${
                     selected
-                      ? "border-[#0B1B3D] bg-blue-50/75 font-bold"
-                      : "border-slate-200 hover:border-slate-300 bg-white"
+                      ? "eca-cbt-opt-selected border-[#14347A] bg-blue-50/80 font-bold"
+                      : "eca-cbt-opt border-slate-200 hover:border-slate-300 bg-white"
                   }`}
                 >
                   <span
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 ${
-                      selected ? "bg-[#0B1B3D] text-white" : "bg-slate-100 text-slate-700"
+                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 transition ${
+                      selected
+                        ? "eca-cbt-opt-badge-selected bg-[#14347A] text-white"
+                        : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
                     }`}
                   >
                     {opt}
                   </span>
-                  <span className="text-sm sm:text-base text-slate-900 leading-snug">
-                    {renderInlineBold(optionsMap[opt] || (opt === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : ""))}
+                  <span className="text-sm sm:text-base leading-snug">
+                    {renderInlineBold(
+                      optionsMap[opt] || (opt === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : "")
+                    )}
                   </span>
                 </button>
               );
@@ -1206,106 +1306,90 @@ export default function LiveCbtSimulatorPage() {
         </div>
       </main>
 
-      {/* 4. Polished, Slightly Larger Bottom Action Bar + Clean Breathing Strip Below */}
-      <footer className="bg-white border-t border-slate-200 shrink-0 shadow-[0_-3px_12px_rgba(0,0,0,0.06)]">
-        <div className="max-w-4xl mx-auto px-3 sm:px-6 py-3 sm:py-3.5 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                setMarkedReview((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))
-              }
-              className={`px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold border flex items-center gap-1.5 shadow-xs transition ${
-                markedReview[currentQ.id]
-                  ? "bg-purple-600 text-white border-purple-600"
-                  : "bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100"
-              }`}
-            >
-              <Flag className="w-4 h-4" />
-              <span>Mark Review</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setAnswers((prev) => {
-                  const copy = { ...prev };
-                  delete copy[currentQ.id];
-                  return copy;
-                })
-              }
-              className="px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 transition"
-            >
-              Clear
-            </button>
-          </div>
+      {/* 4. Single-Row Premium Bottom Bar: ONLY 3 Bold, Clean Outlined Buttons (Mark Review | Previous | Save & Next) — NO Clear Button */}
+      <footer className="eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
+        <div className="max-w-4xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 grid grid-cols-3 gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={() =>
+              setMarkedReview((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))
+            }
+            className={`w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] flex items-center justify-center gap-1.5 transition ${
+              markedReview[currentQ.id]
+                ? "eca-cbt-btn-active border-[#0B1B3D] bg-[#0B1B3D] text-white"
+                : "eca-cbt-btn border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50"
+            }`}
+          >
+            <Flag className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Mark Review</span>
+          </button>
 
-          <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            disabled={currentIdx === 0}
+            onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+            className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
+          >
+            Previous
+          </button>
+
+          {currentIdx < questions.length - 1 ? (
             <button
               type="button"
-              disabled={currentIdx === 0}
-              onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-              className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold border border-slate-300 text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
+              onClick={() => setCurrentIdx((i) => i + 1)}
+              className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] hover:bg-slate-50 transition"
             >
-              Previous
+              Save &amp; Next
             </button>
-            {currentIdx < questions.length - 1 ? (
-              <button
-                type="button"
-                onClick={() => setCurrentIdx((i) => i + 1)}
-                className="bg-[#0B1B3D] hover:bg-slate-800 text-white px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold shadow-sm transition"
-              >
-                Save &amp; Next →
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmModal("submit")}
-                className="bg-[#E60000] hover:bg-red-700 text-white px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 shadow-sm transition"
-              >
-                <CheckCircle className="w-4 h-4" />
-                <span>Finish &amp; Submit</span>
-              </button>
-            )}
-          </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmModal("submit")}
+              className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] hover:bg-slate-50 flex items-center justify-center gap-1 transition"
+            >
+              <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Finish &amp; Submit</span>
+            </button>
+          )}
         </div>
-        {/* Clean Subtle Bottom Breathing Strip so buttons never touch the bottom edge / phone bar */}
-        <div className="bg-slate-100 border-t border-slate-200 h-3.5 sm:h-4 pb-[env(safe-area-inset-bottom)]" />
+        {/* Subtle Bottom Breathing Strip above phone navigation bar */}
+        <div className="eca-cbt-footer-strip bg-slate-100 border-t border-slate-200 h-3 sm:h-3.5 pb-[env(safe-area-inset-bottom)]" />
       </footer>
 
-      {/* Far-Right Slide-Over Question Palette Drawer (Strictly English UI) */}
+      {/* Half-Screen Right-Side Question Palette Drawer (50% screen so active question stays visible on the left half!) */}
       {showPaletteDrawer && (
         <div
-          className="fixed inset-0 z-[10000] bg-black/45 backdrop-blur-[1px] flex justify-end"
+          className="fixed inset-0 z-[10000] bg-black/15 flex justify-end"
           onClick={() => setShowPaletteDrawer(false)}
         >
           <div
-            className="w-full max-w-sm bg-white h-full shadow-2xl flex flex-col"
+            className="eca-cbt-drawer w-1/2 min-w-[205px] max-w-[320px] bg-white h-full shadow-2xl flex flex-col border-l border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center justify-between">
-              <div>
-                <h2 className="font-extrabold text-sm">Question Palette</h2>
-                <div className="text-[11px] text-slate-300 font-semibold mt-0.5">
-                  Answered: {answeredCount} • Marked: {markedCount} • Left: {leftCount}
+            <div className="eca-cbt-header bg-[#0B1B3D] text-white px-3.5 py-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="font-extrabold text-xs sm:text-sm truncate">Question Palette</h2>
+                <div className="text-[10px] sm:text-[11px] text-slate-300 font-semibold mt-0.5">
+                  Ans: {answeredCount} • Rev: {markedCount} • Left: {leftCount}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPaletteDrawer(false)}
-                className="bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg"
+                className="bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg shrink-0"
               >
                 ✕
               </button>
             </div>
 
-            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-3 text-[11px] font-bold text-slate-700">
-              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-emerald-600 inline-block" /> Answered</span>
-              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-purple-600 inline-block" /> Review</span>
-              <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-slate-200 inline-block" /> Unvisited</span>
+            <div className="eca-cbt-strip px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2.5 text-[10px] font-bold text-slate-700">
+              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" /> Answered</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block" /> Review</span>
+              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block" /> Left</span>
             </div>
 
-            <div className="p-4 overflow-y-auto flex-1">
-              <div className="grid grid-cols-5 gap-2">
+            <div className="p-3 overflow-y-auto flex-1">
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                 {questions.map((q, idx) => {
                   const isAns = !!answers[q.id];
                   const isRev = !!markedReview[q.id];
@@ -1316,12 +1400,9 @@ export default function LiveCbtSimulatorPage() {
                     <button
                       key={q.id}
                       type="button"
-                      onClick={() => {
-                        setCurrentIdx(idx);
-                        setShowPaletteDrawer(false);
-                      }}
-                      className={`h-10 rounded-xl text-xs font-extrabold transition ${bg} ${
-                        idx === currentIdx ? "ring-2 ring-offset-2 ring-[#E60000]" : ""
+                      onClick={() => setCurrentIdx(idx)}
+                      className={`h-9 rounded-lg text-xs font-extrabold transition ${bg} ${
+                        idx === currentIdx ? "ring-2 ring-offset-1 ring-[#E60000]" : ""
                       }`}
                     >
                       {idx + 1}
@@ -1331,16 +1412,16 @@ export default function LiveCbtSimulatorPage() {
               </div>
             </div>
 
-            <div className="p-4 border-t border-slate-200 flex gap-2">
+            <div className="p-3 border-t border-slate-200 flex gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setShowPaletteDrawer(false);
                   setConfirmModal("pause");
                 }}
-                className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold py-2.5 rounded-xl"
+                className="eca-cbt-btn flex-1 border border-slate-400 bg-white text-[#0B1B3D] text-xs font-extrabold py-2 rounded-lg"
               >
-                Pause / Exit
+                Pause
               </button>
               <button
                 type="button"
@@ -1348,9 +1429,9 @@ export default function LiveCbtSimulatorPage() {
                   setShowPaletteDrawer(false);
                   setConfirmModal("submit");
                 }}
-                className="flex-1 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold py-2.5 rounded-xl"
+                className="flex-1 bg-[#C81E1E] hover:bg-[#B01818] text-white text-xs font-extrabold py-2 rounded-lg"
               >
-                Submit Test
+                Submit
               </button>
             </div>
           </div>
@@ -1364,7 +1445,7 @@ export default function LiveCbtSimulatorPage() {
           onClick={() => setConfirmModal(null)}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-center"
+            className="eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-center"
             onClick={(e) => e.stopPropagation()}
           >
             {confirmModal === "submit" ? (
@@ -1379,14 +1460,14 @@ export default function LiveCbtSimulatorPage() {
                   <button
                     type="button"
                     onClick={() => setConfirmModal(null)}
-                    className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
+                    className="eca-cbt-btn w-full border border-slate-300 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
                   >
                     No
                   </button>
                   <button
                     type="button"
                     onClick={handleSubmitFinal}
-                    className="w-full bg-[#E60000] hover:bg-red-700 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
+                    className="w-full bg-[#C81E1E] hover:bg-[#B01818] text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
                   >
                     Yes, Submit
                   </button>
@@ -1404,14 +1485,14 @@ export default function LiveCbtSimulatorPage() {
                   <button
                     type="button"
                     onClick={() => setConfirmModal(null)}
-                    className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
+                    className="eca-cbt-btn w-full border border-slate-300 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
                   >
                     No
                   </button>
                   <button
                     type="button"
                     onClick={handlePauseAndExit}
-                    className="w-full bg-amber-500 hover:bg-amber-600 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
+                    className="w-full bg-[#0B1B3D] hover:bg-slate-800 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
                   >
                     Yes, Pause
                   </button>

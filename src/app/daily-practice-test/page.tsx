@@ -17,6 +17,9 @@ import {
   XCircle,
   ChevronDown,
   Check,
+  MoreVertical,
+  Bookmark,
+  Flag,
 } from "lucide-react";
 
 interface DailyTestMeta {
@@ -95,6 +98,9 @@ export default function DailyPracticeTestPage() {
   const [showPaletteDrawer, setShowPaletteDrawer] = useState(false);
   const [confirmModal, setConfirmModal] = useState<null | "submit" | "pause">(null);
   const [showLangMenu, setShowLangMenu] = useState(false);
+  const [markedReview, setMarkedReview] = useState<Record<number, boolean>>({});
+  const [questionTimes, setQuestionTimes] = useState<Record<number, number>>({});
+  const [savedQuestions, setSavedQuestions] = useState<Record<number, boolean>>({});
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const swipeTouchRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -193,12 +199,16 @@ export default function DailyPracticeTestPage() {
   }, [selectedMeta]);
 
   useEffect(() => {
-    if (!testData || submitted || !isExamActive) return;
+    if (!testData || submitted || !isExamActive || confirmModal !== null) return;
+    const qId = testData.questions[currentIdx]?.id;
     const timer = setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+      if (qId !== undefined) {
+        setQuestionTimes((prev) => ({ ...prev, [qId]: (prev[qId] || 0) + 1 }));
+      }
     }, 1000);
     return () => clearInterval(timer);
-  }, [testData, submitted, isExamActive]);
+  }, [testData, submitted, isExamActive, confirmModal, currentIdx]);
 
   useEffect(() => {
     if (!isExamActive || submitted) return;
@@ -322,8 +332,10 @@ export default function DailyPracticeTestPage() {
     return tests.filter((t) => t.date === dateFilter);
   }, [tests, dateFilter]);
 
-  const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+  const hrs = String(Math.floor(secondsLeft / 3600)).padStart(2, "0");
+  const mins = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
+  const fmtQTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   const activeQ = testData?.questions?.[currentIdx];
 
   return (
@@ -470,77 +482,104 @@ export default function DailyPracticeTestPage() {
                 </div>
               </div>
             ) : (
-              <div className="fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
-                {/* 1. Compact App Top Bar (Strictly English UI) */}
-                <header className="bg-[#0B1B3D] text-white border-b-2 border-[#E60000] px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-sm">
-                  <div className="min-w-0">
-                    <h2 className="text-xs sm:text-sm font-extrabold truncate leading-tight max-w-[155px] sm:max-w-[320px] md:max-w-[440px]">
+              <div className="eca-cbt-shell fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+                {/* 1. Compact App Top Bar: HH:MM:SS Timer + Title | Pause, Submit, 3-Dots Palette */}
+                <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-xs">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 text-xs sm:text-sm font-mono font-extrabold text-white tracking-wider">
+                      <Clock className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                      <span>{hrs}:{mins}:{secs}</span>
+                    </div>
+                    <h2 className="text-[11px] sm:text-xs font-semibold text-slate-300 truncate leading-tight mt-0.5">
                       {selectedMeta.title} ({formatDateLabel(selectedMeta.date)})
                     </h2>
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold text-yellow-300 mt-0.5">
-                      <Clock className="w-3.5 h-3.5 shrink-0" />
-                      <span>{mins}:{secs}</span>
-                    </div>
                   </div>
 
                   <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => setConfirmModal("pause")}
-                      className="bg-amber-500 hover:bg-amber-600 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
+                      className="bg-white/10 hover:bg-white/20 border border-white/25 text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
                     >
                       Pause / Exit
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmModal("submit")}
-                      className="bg-[#E60000] hover:bg-red-700 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
+                      className="bg-[#C81E1E] hover:bg-[#B01818] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
                     >
                       Submit
                     </button>
-                    {/* Far-Right Corner Palette Button */}
                     <button
                       type="button"
-                      onClick={() => setShowPaletteDrawer(true)}
+                      onClick={() => setShowPaletteDrawer((v) => !v)}
                       aria-label="Open Question Palette"
-                      className="bg-white/15 hover:bg-white/25 border border-white/30 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition inline-flex items-center gap-1.5"
+                      title="Question Palette"
+                      className="p-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white transition inline-flex items-center justify-center"
                     >
-                      <span>☰</span>
-                      <span className="hidden sm:inline">Palette</span>
-                      <span className="bg-white/20 px-1.5 py-0.5 rounded text-[10px] font-black">
-                        {Object.keys(answers).length}/{testData.questions.length}
-                      </span>
+                      <MoreVertical className="w-4 h-4" />
                     </button>
                   </div>
                 </header>
 
-                {/* 2. Subject Strip + Language Icon Dropdown + Homepage Dark/Light Mode Toggle */}
-                <div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2 flex items-center justify-between gap-2 shrink-0">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] shrink-0">
-                      Q.{currentIdx + 1} / {testData.questions.length}
+                {/* 2. Question Meta Strip: [Circle | Per-Q Timer | Save] -- [ECA Logo] -- [Lang Icon | Dark/Light] */}
+                <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                    <span
+                      className={`w-8 h-8 rounded-full flex items-center justify-center text-xs sm:text-sm font-extrabold border-2 transition ${
+                        activeQ && answers[activeQ.id]
+                          ? "bg-emerald-600 border-emerald-600 text-white shadow-xs"
+                          : "bg-slate-100 border-slate-300 text-[#0B1B3D]"
+                      }`}
+                    >
+                      {currentIdx + 1}
                     </span>
+                    <span className="h-4 w-px bg-slate-300/70" />
+                    <div className="inline-flex items-center gap-1 text-xs font-mono font-bold text-slate-600">
+                      <Clock className="w-3.5 h-3.5 opacity-80 shrink-0" />
+                      <span>{fmtQTime(activeQ ? questionTimes[activeQ.id] || 0 : 0)}</span>
+                    </div>
                     {activeQ && (
-                      <span className="bg-blue-50 border border-blue-200 text-[#0B1B3D] text-[11px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-md truncate">
-                        {activeQ.subject}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSavedQuestions((prev) => ({ ...prev, [activeQ.id]: !prev[activeQ.id] }))
+                        }
+                        aria-label="Save Question"
+                        title="Save Question"
+                        className={`p-1.5 rounded-lg border transition ${
+                          savedQuestions[activeQ.id]
+                            ? "bg-amber-50 border-amber-400 text-amber-600"
+                            : "border-transparent text-slate-500 hover:bg-slate-100 hover:text-[#0B1B3D]"
+                        }`}
+                      >
+                        <Bookmark className={`w-4 h-4 ${savedQuestions[activeQ.id] ? "fill-amber-500 text-amber-500" : ""}`} />
+                      </button>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center justify-center min-w-0 px-1">
+                    <img
+                      src="/logo.jpg"
+                      alt="Eternal Civil Academy"
+                      className="h-7 sm:h-8 w-auto object-contain rounded-md border border-slate-200/80 bg-white px-1 py-0.5 shadow-2xs"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                     <div className="relative" ref={langMenuRef}>
                       <button
                         type="button"
                         onClick={() => setShowLangMenu((v) => !v)}
                         aria-label="Change Question Language"
                         title="Change Question Language"
-                        className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2.5 py-1.5 rounded-lg text-xs font-extrabold transition"
+                        className="inline-flex items-center gap-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2 py-1.5 rounded-lg text-xs font-extrabold transition"
                       >
                         <Languages className="w-4 h-4" />
-                        <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+                        <ChevronDown className="w-3 h-3 opacity-75" />
                       </button>
                       {showLangMenu && (
-                        <div className="absolute right-0 mt-1.5 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-[10002]">
+                        <div className="eca-cbt-lang-menu absolute right-0 mt-1.5 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-[10002]">
                           {(
                             [
                               { code: "en", label: "English" },
@@ -572,7 +611,7 @@ export default function DailyPracticeTestPage() {
                   </div>
                 </div>
 
-                {/* 3. Scrollable Question & Options Area (Supports Swipe Left = Save & Next, Swipe Right = Previous) */}
+                {/* 3. Scrollable Question & Options Area (Swipe + Re-click Option to Deselect) */}
                 <main
                   className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 touch-pan-y"
                   onTouchStart={(e) => {
@@ -594,7 +633,7 @@ export default function DailyPracticeTestPage() {
                   }}
                 >
                   {activeQ && (
-                    <div className="max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-5">
+                    <div className="eca-cbt-card max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-5">
                       <div className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
                         {renderExamStem(lang === "hi" ? activeQ.questionHi : activeQ.questionEn)}
                       </div>
@@ -606,16 +645,27 @@ export default function DailyPracticeTestPage() {
                             <button
                               key={opt}
                               type="button"
-                              onClick={() => setAnswers((prev) => ({ ...prev, [activeQ.id]: opt }))}
-                              className={`w-full text-left p-3.5 rounded-xl border-2 text-sm sm:text-base font-semibold transition flex items-start gap-3 ${
+                              onClick={() =>
+                                setAnswers((prev) => {
+                                  if (prev[activeQ.id] === opt) {
+                                    const cp = { ...prev };
+                                    delete cp[activeQ.id];
+                                    return cp;
+                                  }
+                                  return { ...prev, [activeQ.id]: opt };
+                                })
+                              }
+                              className={`w-full text-left p-3.5 rounded-xl border-[1.5px] text-sm sm:text-base transition flex items-start gap-3 ${
                                 picked
-                                  ? "border-[#0B1B3D] bg-blue-50/75 text-[#0B1B3D] font-bold"
-                                  : "border-slate-200 hover:border-slate-300 text-slate-900 bg-white"
+                                  ? "eca-cbt-opt-selected border-[#14347A] bg-blue-50/80 font-bold"
+                                  : "eca-cbt-opt border-slate-200 hover:border-slate-300 bg-white"
                               }`}
                             >
                               <span
-                                className={`w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 ${
-                                  picked ? "bg-[#0B1B3D] text-white" : "bg-slate-100 text-slate-700"
+                                className={`w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 transition ${
+                                  picked
+                                    ? "eca-cbt-opt-badge-selected bg-[#14347A] text-white"
+                                    : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
                                 }`}
                               >
                                 {opt}
@@ -629,98 +679,99 @@ export default function DailyPracticeTestPage() {
                   )}
                 </main>
 
-                {/* 4. Larger, Polished Bottom Navigation Bar + Clean Breathing Strip Below */}
-                <footer className="bg-white border-t border-slate-200 shrink-0 shadow-[0_-3px_12px_rgba(0,0,0,0.06)]">
-                  <div className="max-w-4xl mx-auto px-3 sm:px-6 py-3 sm:py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                {/* 4. Single-Row Premium Bottom Bar: ONLY 3 Bold Outlined Buttons (NO Clear Button) */}
+                <footer className="eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
+                  <div className="max-w-4xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 grid grid-cols-3 gap-2 sm:gap-3">
                     <button
                       type="button"
-                      disabled={!activeQ || !answers[activeQ.id]}
                       onClick={() =>
                         activeQ &&
-                        setAnswers((prev) => {
-                          const cp = { ...prev };
-                          delete cp[activeQ.id];
-                          return cp;
-                        })
+                        setMarkedReview((prev) => ({ ...prev, [activeQ.id]: !prev[activeQ.id] }))
                       }
-                      className="px-4 py-2.5 sm:py-3 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 disabled:opacity-40 transition"
+                      className={`w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] flex items-center justify-center gap-1.5 transition ${
+                        activeQ && markedReview[activeQ.id]
+                          ? "eca-cbt-btn-active border-[#0B1B3D] bg-[#0B1B3D] text-white"
+                          : "eca-cbt-btn border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50"
+                      }`}
                     >
-                      Clear
+                      <Flag className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Mark Review</span>
                     </button>
 
-                    <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={currentIdx === 0}
+                      onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                      className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl border-[1.5px] border-slate-400 bg-white text-xs sm:text-sm font-extrabold text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
+                    >
+                      Previous
+                    </button>
+
+                    {currentIdx < testData.questions.length - 1 ? (
                       <button
                         type="button"
-                        disabled={currentIdx === 0}
-                        onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-                        className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl border border-slate-300 text-xs sm:text-sm font-extrabold text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
+                        onClick={() => setCurrentIdx((i) => Math.min(testData.questions.length - 1, i + 1))}
+                        className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] text-xs sm:text-sm font-extrabold hover:bg-slate-50 transition"
                       >
-                        Previous
+                        Save &amp; Next
                       </button>
-                      {currentIdx < testData.questions.length - 1 ? (
-                        <button
-                          type="button"
-                          onClick={() => setCurrentIdx((i) => Math.min(testData.questions.length - 1, i + 1))}
-                          className="px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-[#0B1B3D] text-white text-xs sm:text-sm font-extrabold hover:bg-slate-800 shadow-sm transition"
-                        >
-                          Save &amp; Next →
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmModal("submit")}
-                          className="px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl bg-[#E60000] text-white text-xs sm:text-sm font-extrabold hover:bg-red-700 shadow-sm transition"
-                        >
-                          Finish &amp; Submit
-                        </button>
-                      )}
-                    </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmModal("submit")}
+                        className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] text-xs sm:text-sm font-extrabold hover:bg-slate-50 transition"
+                      >
+                        Finish &amp; Submit
+                      </button>
+                    )}
                   </div>
-                  <div className="bg-slate-100 border-t border-slate-200 h-3.5 sm:h-4 pb-[env(safe-area-inset-bottom)]" />
+                  <div className="eca-cbt-footer-strip bg-slate-100 border-t border-slate-200 h-3 sm:h-3.5 pb-[env(safe-area-inset-bottom)]" />
                 </footer>
 
-                {/* Far-Right Slide-Over Question Palette Drawer (Strictly English UI) */}
+                {/* Half-Screen Right-Side Question Palette Drawer (50% width) */}
                 {showPaletteDrawer && (
                   <div
-                    className="fixed inset-0 z-[10000] bg-black/45 backdrop-blur-[1px] flex justify-end"
+                    className="fixed inset-0 z-[10000] bg-black/15 flex justify-end"
                     onClick={() => setShowPaletteDrawer(false)}
                   >
                     <div
-                      className="w-full max-w-sm bg-white h-full shadow-2xl flex flex-col"
+                      className="eca-cbt-drawer w-1/2 min-w-[205px] max-w-[320px] bg-white h-full shadow-2xl flex flex-col border-l border-slate-200"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center justify-between">
-                        <div>
-                          <h3 className="font-extrabold text-sm">Question Palette</h3>
-                          <div className="text-[11px] text-slate-300 font-semibold mt-0.5">
-                            Answered: {Object.keys(answers).length} &bull; Left: {testData.questions.length - Object.keys(answers).length}
+                      <div className="eca-cbt-header bg-[#0B1B3D] text-white px-3.5 py-3 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="font-extrabold text-xs sm:text-sm truncate">Question Palette</h3>
+                          <div className="text-[10px] sm:text-[11px] text-slate-300 font-semibold mt-0.5">
+                            Ans: {Object.keys(answers).length} &bull; Left: {testData.questions.length - Object.keys(answers).length}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => setShowPaletteDrawer(false)}
-                          className="bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg"
+                          className="bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg shrink-0"
                         >
                           ✕
                         </button>
                       </div>
 
-                      <div className="p-4 overflow-y-auto flex-1">
-                        <div className="grid grid-cols-5 gap-2">
+                      <div className="p-3 overflow-y-auto flex-1">
+                        <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                           {testData.questions.map((q, idx) => {
                             const answered = Boolean(answers[q.id]);
+                            const rev = Boolean(markedReview[q.id]);
                             const active = idx === currentIdx;
                             return (
                               <button
                                 key={q.id}
                                 type="button"
-                                onClick={() => {
-                                  setCurrentIdx(idx);
-                                  setShowPaletteDrawer(false);
-                                }}
-                                className={`h-10 rounded-xl text-xs font-extrabold transition ${
-                                  answered ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                                } ${active ? "ring-2 ring-offset-2 ring-[#E60000]" : ""}`}
+                                onClick={() => setCurrentIdx(idx)}
+                                className={`h-9 rounded-lg text-xs font-extrabold transition ${
+                                  rev
+                                    ? "bg-purple-600 text-white"
+                                    : answered
+                                      ? "bg-emerald-600 text-white"
+                                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                                } ${active ? "ring-2 ring-offset-1 ring-[#E60000]" : ""}`}
                               >
                                 {idx + 1}
                               </button>
@@ -729,16 +780,16 @@ export default function DailyPracticeTestPage() {
                         </div>
                       </div>
 
-                      <div className="p-4 border-t border-slate-200 flex gap-2">
+                      <div className="p-3 border-t border-slate-200 flex gap-2">
                         <button
                           type="button"
                           onClick={() => {
                             setShowPaletteDrawer(false);
                             setConfirmModal("pause");
                           }}
-                          className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold py-2.5 rounded-xl"
+                          className="eca-cbt-btn flex-1 border border-slate-400 bg-white text-[#0B1B3D] text-xs font-extrabold py-2 rounded-lg"
                         >
-                          Pause / Exit
+                          Pause
                         </button>
                         <button
                           type="button"
@@ -746,23 +797,23 @@ export default function DailyPracticeTestPage() {
                             setShowPaletteDrawer(false);
                             setConfirmModal("submit");
                           }}
-                          className="flex-1 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold py-2.5 rounded-xl"
+                          className="flex-1 bg-[#C81E1E] hover:bg-[#B01818] text-white text-xs font-extrabold py-2 rounded-lg"
                         >
-                          Submit Test
+                          Submit
                         </button>
                       </div>
                     </div>
                   </div>
                 )}
 
-                {/* Simple 2-Button Yes/No Confirmation Modal (Strictly English UI) */}
+                {/* Simple 2-Button Yes/No Confirmation Modal */}
                 {confirmModal && (
                   <div
                     className="fixed inset-0 z-[10001] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
                     onClick={() => setConfirmModal(null)}
                   >
                     <div
-                      className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-center"
+                      className="eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-center"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {confirmModal === "submit" ? (
@@ -777,14 +828,14 @@ export default function DailyPracticeTestPage() {
                             <button
                               type="button"
                               onClick={() => setConfirmModal(null)}
-                              className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
+                              className="eca-cbt-btn w-full border border-slate-300 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
                             >
                               No
                             </button>
                             <button
                               type="button"
                               onClick={handleSubmit}
-                              className="w-full bg-[#E60000] hover:bg-red-700 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
+                              className="w-full bg-[#C81E1E] hover:bg-[#B01818] text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
                             >
                               Yes, Submit
                             </button>
@@ -802,14 +853,14 @@ export default function DailyPracticeTestPage() {
                             <button
                               type="button"
                               onClick={() => setConfirmModal(null)}
-                              className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
+                              className="eca-cbt-btn w-full border border-slate-300 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
                             >
                               No
                             </button>
                             <button
                               type="button"
                               onClick={handlePauseExam}
-                              className="w-full bg-amber-500 hover:bg-amber-600 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
+                              className="w-full bg-[#0B1B3D] hover:bg-slate-800 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
                             >
                               Yes, Pause
                             </button>

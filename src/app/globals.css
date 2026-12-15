@@ -459,3 +459,74 @@ html.eca-dark .hover\:bg-red-100:hover {
 html.eca-dark .border-red-200 {
   border-color: rgba(248, 113, 113, 0.42) !important;
 }
+
+
+/* ECA_CBT_EXAM_THEME_V1: Calm, eye-comforting subtle navy-slate Dark Mode + crisp selected options */
+html.eca-dark .eca-cbt-shell {
+  background-color: #0F172A !important;
+  color: #E2E8F0 !important;
+}
+html.eca-dark .eca-cbt-header {
+  background-color: #0B1324 !important;
+  border-bottom-color: #334155 !important;
+}
+html.eca-dark .eca-cbt-strip {
+  background-color: #141F35 !important;
+  border-bottom-color: #243450 !important;
+}
+html.eca-dark .eca-cbt-card {
+  background-color: #162238 !important;
+  border-color: #283854 !important;
+}
+html.eca-dark .eca-cbt-opt {
+  background-color: #1B2840 !important;
+  border-color: #314463 !important;
+  color: #E2E8F0 !important;
+}
+html.eca-dark .eca-cbt-opt:hover {
+  border-color: #4B658E !important;
+  background-color: #20304C !important;
+}
+html.eca-dark .eca-cbt-opt-selected {
+  background-color: #1E3A5F !important;
+  border-color: #60A5FA !important;
+  color: #FFFFFF !important;
+}
+html.eca-dark .eca-cbt-opt-badge {
+  background-color: #263854 !important;
+  color: #E2E8F0 !important;
+}
+html.eca-dark .eca-cbt-opt-badge-selected {
+  background-color: #2563EB !important;
+  color: #FFFFFF !important;
+}
+html.eca-dark .eca-cbt-footer {
+  background-color: #131E33 !important;
+  border-top-color: #243450 !important;
+}
+html.eca-dark .eca-cbt-footer-strip {
+  background-color: #0C1425 !important;
+  border-top-color: #1E2D47 !important;
+}
+html.eca-dark .eca-cbt-btn {
+  background-color: #19263E !important;
+  border-color: rgba(255, 255, 255, 0.52) !important;
+  color: #F8FAFC !important;
+}
+html.eca-dark .eca-cbt-btn:hover {
+  background-color: #223352 !important;
+  border-color: rgba(255, 255, 255, 0.85) !important;
+}
+html.eca-dark .eca-cbt-btn-active {
+  background-color: #1E3A5F !important;
+  border-color: #93C5FD !important;
+  color: #FFFFFF !important;
+}
+html.eca-dark .eca-cbt-drawer {
+  background-color: #131E33 !important;
+  border-left: 1px solid #283854 !important;
+}
+html.eca-dark .eca-cbt-lang-menu {
+  background-color: #162238 !important;
+  border-color: #334155 !important;
+}
