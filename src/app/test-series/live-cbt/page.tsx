@@ -23,130 +23,7 @@ import {
 } from "lucide-react";
 
 
-function formatExamLineText(text: string): string {
-  let s = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
-  if (/={5,}|-{5,}/.test(s)) {
-    const m = s.match(/(?:^|\s)Q\s*\.?\s*1\s*[\.\):\-]\s*([\s\S]+)$/);
-    if (m && m[1].trim().length > 15) s = m[1].trim();
-    else s = s.replace(/^[=\-_]{4,}[\s\S]*?[=\-_]{4,}\s*/, "").replace(/^Q\s*\.?\s*\d+\s*[\.\):\-]\s*/, "").trim();
-  }
-  s = s.replace(/([:।\.?!])\s+(?=(?:[1-6]\.|[1-6]\)|\([ivxIVX]+\))\s+)/g, "$1\n");
-  s = s.replace(/([:।\.?!\w\u0900-\u097F])\s+(?=\([a-d]\)\s+)/g, "$1\n");
-  s = s.replace(/\s+(?=(?:Assertion\s*\(A\)|Reason\s*\(R\)|कथन\s*\(A\)|कारण\s*\(R\)|Codes\s*:|कूट\s*:))/g, "\n");
-  s = s.replace(/([।\.?!])\s+(?=(?:उपर्युक्त|उपरोक्त|ऊपर दिए गए|नीचे दिए गए|सही उत्तर|सही कूट|Which of the|Select the correct|How many of the|Choose the correct))/g, "$1\n");
-  return s.replace(/\n{3,}/g, "\n\n").trim();
-}
-
-function formatExamStem(text: string): string {
-  const lines = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
-  return lines
-    .map((ln) => (ln.trim().startsWith("|") && ln.trim().endsWith("|") ? ln.trim() : formatExamLineText(ln)))
-    .join("\n")
-    .trim();
-}
-
-function renderExamStem(text: string): React.ReactNode {
-  const raw = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
-  if (!raw) return null;
-  const lines = raw.split("\n");
-
-  const blocks: Array<{ type: "text"; lines: string[] } | { type: "table"; rows: string[][] }> = [];
-  let textBuf: string[] = [];
-  let tableBuf: string[][] = [];
-
-  const flushText = () => {
-    const joined = textBuf.join("\n").trim();
-    if (joined) blocks.push({ type: "text", lines: [formatExamLineText(joined)] });
-    textBuf = [];
-  };
-
-  const flushTable = () => {
-    if (tableBuf.length > 0) {
-      blocks.push({ type: "table", rows: tableBuf });
-      tableBuf = [];
-    }
-  };
-
-  for (const rawLn of lines) {
-    const trimmed = rawLn.trim();
-    if (trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.length >= 3) {
-      if (/^\|[\s:\-|]+\|$/.test(trimmed)) continue;
-      flushText();
-      const cells = trimmed
-        .slice(1, -1)
-        .split("|")
-        .map((c) => c.trim());
-      if (cells.length >= 2) {
-        tableBuf.push(cells);
-      }
-    } else {
-      flushTable();
-      textBuf.push(rawLn);
-    }
-  }
-  flushTable();
-  flushText();
-
-  if (!blocks.some((b) => b.type === "table")) {
-    return <span className="block whitespace-pre-line">{renderExamStem(raw)}</span>;
-  }
-
-  return (
-    <span className="block space-y-2.5">
-      {blocks.map((blk, bIdx) => {
-        if (blk.type === "text") {
-          return (
-            <span key={bIdx} className="block whitespace-pre-line">
-              {blk.lines.join("\n")}
-            </span>
-          );
-        }
-        const [headerRow, ...bodyRows] = blk.rows;
-        const looksLikeHeader =
-          bodyRows.length > 0 &&
-          headerRow.some((cell) => /list|सूची|column|स्तंभ|match|मिलान|feature|विशेषता|state|राज्य/i.test(cell));
-        const rowsToRender = looksLikeHeader ? bodyRows : blk.rows;
-        return (
-          <span key={bIdx} className="block overflow-x-auto my-2">
-            <table className="w-full border-collapse rounded-lg overflow-hidden border border-slate-300 text-[13px] sm:text-sm font-medium text-left">
-              {looksLikeHeader && (
-                <thead>
-                  <tr className="bg-slate-100 text-[#0B1B3D]">
-                    {headerRow.map((hCell, cIdx) => (
-                      <th key={cIdx} className="border border-slate-300 px-3 py-2 font-extrabold">
-                        {hCell}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-              )}
-              <tbody>
-                {rowsToRender.map((row, rIdx) => (
-                  <tr key={rIdx} className={rIdx % 2 === 0 ? "bg-white" : "bg-slate-50/70"}>
-                    {row.map((cell, cIdx) => (
-                      <td key={cIdx} className="border border-slate-300 px-3 py-2 align-top text-slate-800">
-                        {cell}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </span>
-        );
-      })}
-    </span>
-  );
-}
-
-
-function formatExamExplanation(text: string): string {
-  let s = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
-  if (!s) return "";
-  s = s.replace(/\s*[•▪]\s*/g, "\n• ").trim();
-  s = s.replace(/([।\.?!\]])\s+(?=(?:\[मुख्य तथ्य|\[Key Fact|Statement\s+[1-5]|कथन\s+[1-5]|Option\s+[A-D]|विकल्प\s+[A-D]|निष्कर्ष:|Note:|नोट:))/g, "$1\n");
-  return s.replace(/\n{3,}/g, "\n\n").trim();
-}
+import { renderExamStem, renderExamExplanation, renderInlineBold } from "@/lib/examTextFormat";
 
 export default function LiveCbtSimulatorPage() {
   const [testTitle, setTestTitle] = useState("Loading Test...");
@@ -167,8 +44,10 @@ export default function LiveCbtSimulatorPage() {
   const [showExitModal, setShowExitModal] = useState<boolean>(false);
   const [showPaletteDrawer, setShowPaletteDrawer] = useState<boolean>(false);
   const [resumedBanner, setResumedBanner] = useState<string>("");
+  const [languageMode, setLanguageMode] = useState<"bilingual" | "hi_only" | "en_only">("bilingual");
+  const [loadError, setLoadError] = useState<string>("");
 
-  // ECA_DITTO_PDF_LOADER: Check /api/test-series-programs FIRST so Paid Test Series ALWAYS gets 100% Ditto PDFs!
+  // ECA_DITTO_PDF_LOADER: Load Paid Test Series metadata + ALWAYS load real Smart Quiz questions!
   useEffect(() => {
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
@@ -178,8 +57,12 @@ export default function LiveCbtSimulatorPage() {
       let question = "";
       let solEn = "";
       let solHi = "";
-      let foundProgMatch = false; // ECA_DYNAMIC_MARKS_LOADED
-      // 1. Priority: Paid Test Series Programs (100% Ditto Bot PDFs)
+      let foundProgMatch = false;
+      let resolvedTitle = "";
+      let resolvedLangMode: "bilingual" | "hi_only" | "en_only" = "bilingual";
+      let resolvedDurSec = 0;
+
+      // 1. Priority: Paid Test Series Programs (Ditto PDFs, Marks, Timer, Language Mode)
       try {
         const pr = await fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" });
         const pd = await pr.json();
@@ -190,19 +73,24 @@ export default function LiveCbtSimulatorPage() {
             question = match.questionPdfEnUrl || match.questionPdfHiUrl || "";
             solEn = match.solutionPdfEnUrl || "";
             solHi = match.solutionPdfHiUrl || "";
+            resolvedTitle = match.titleEn || match.titleHi || prog.titleEn || "";
             if (match.durationMinutes) {
-              const durSec = Number(match.durationMinutes) * 60;
-              setQuizDurationSec(durSec);
-              // ECA_SYNC_DURATION_TO_TIMER: Set full test timer unless a paused timer is already saved
+              resolvedDurSec = Number(match.durationMinutes) * 60;
+              setQuizDurationSec(resolvedDurSec);
               try {
                 const rawP = window.localStorage.getItem("eca_cbt_paused_v1");
                 const pMap = rawP ? JSON.parse(rawP) : {};
-                if (!pMap?.[slug]?.timeLeft) setTimeLeft(durSec);
-              } catch { setTimeLeft(durSec); }
+                if (!pMap?.[slug]?.timeLeft) setTimeLeft(resolvedDurSec);
+              } catch {
+                setTimeLeft(resolvedDurSec);
+              }
             }
             foundProgMatch = true;
-            if (match.languageMode === "hi_only") setLang("hi");
-            else if (match.languageMode === "en_only") setLang("en");
+            if (match.languageMode === "hi_only" || match.languageMode === "en_only") {
+              resolvedLangMode = match.languageMode;
+              setLanguageMode(match.languageMode);
+              setLang(match.languageMode === "hi_only" ? "hi" : "en");
+            }
             setMarkingScheme({
               maxMarks: match.maxMarks ? Number(match.maxMarks) : undefined,
               negativeFraction: match.negativeFraction || (match.negativeMarks === 0 ? "none" : undefined),
@@ -212,30 +100,63 @@ export default function LiveCbtSimulatorPage() {
           }
         }
       } catch {}
-      // 2. Fallback: Smart Quizzes API (preferring TestSeriesPDFs / top-level questionPdfEnUrl over generic pdfUrls)
-      if (!question || !solEn || !solHi) {
-        try {
-          const r = await fetch("/api/smart-quizzes?slug=" + encodeURIComponent(slug) + "&_t=" + Date.now(), { cache: "no-store" });
-          const d = await r.json();
-          const q = d?.quiz || (Array.isArray(d?.quizzes) ? d.quizzes.find((x: any) => x?.slug === slug) : null);
-          if (q) {
-            question = question || q.questionPdfEnUrl || q.questionPdfHiUrl || q.pdfUrls?.questionEn || "";
-            solEn = solEn || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
-            solHi = solHi || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
-            if (q.languageMode === "hi_only") setLang("hi");
-            else if (q.languageMode === "en_only") setLang("en");
-            if (q.durationMinutes) setQuizDurationSec(Number(q.durationMinutes) * 60);
-            if (!foundProgMatch) {
-              setMarkingScheme({
-                maxMarks: q.maxMarks ? Number(q.maxMarks) : (q.positiveMarks && q.questions?.length ? Number(q.positiveMarks) * q.questions.length : undefined),
-                negativeFraction: q.negativeFraction,
-                positiveMarks: q.positiveMarks ? Number(q.positiveMarks) : undefined,
-                negativeMarks: q.negativeMarks !== undefined ? Number(q.negativeMarks) : undefined,
-              });
+
+      // 2. ALWAYS fetch Smart Quiz questions from /api/smart-quizzes?slug=...
+      try {
+        const r = await fetch("/api/smart-quizzes?slug=" + encodeURIComponent(slug) + "&_t=" + Date.now(), { cache: "no-store" });
+        const d = await r.json();
+        const q = d?.quiz || (Array.isArray(d?.quizzes) ? d.quizzes.find((x: any) => x?.slug === slug) : null);
+        if (q) {
+          question = question || q.questionPdfEnUrl || q.questionPdfHiUrl || q.pdfUrls?.questionEn || "";
+          solEn = solEn || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
+          solHi = solHi || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
+
+          if (!resolvedTitle) {
+            resolvedTitle = q.titleEn || q.titleHi || "Mock Test";
+          }
+          if (resolvedLangMode === "bilingual" && (q.languageMode === "hi_only" || q.languageMode === "en_only")) {
+            resolvedLangMode = q.languageMode;
+            setLanguageMode(q.languageMode);
+            setLang(q.languageMode === "hi_only" ? "hi" : "en");
+          }
+          if (!resolvedDurSec && q.durationMinutes) {
+            const durSec = Number(q.durationMinutes) * 60;
+            setQuizDurationSec(durSec);
+            try {
+              const rawP = window.localStorage.getItem("eca_cbt_paused_v1");
+              const pMap = rawP ? JSON.parse(rawP) : {};
+              if (!pMap?.[slug]?.timeLeft) setTimeLeft(durSec);
+            } catch {
+              setTimeLeft(durSec);
             }
           }
-        } catch {}
+          if (!foundProgMatch) {
+            setMarkingScheme({
+              maxMarks: q.maxMarks
+                ? Number(q.maxMarks)
+                : q.positiveMarks && q.questions?.length
+                ? Number(q.positiveMarks) * q.questions.length
+                : undefined,
+              negativeFraction: q.negativeFraction,
+              positiveMarks: q.positiveMarks ? Number(q.positiveMarks) : undefined,
+              negativeMarks: q.negativeMarks !== undefined ? Number(q.negativeMarks) : undefined,
+            });
+          }
+
+          if (Array.isArray(q.questions) && q.questions.length > 0) {
+            setTestTitle(resolvedTitle || "Mock Test");
+            setQuestions(q.questions);
+            setLoadError("");
+          } else {
+            setLoadError("इस टेस्ट के प्रश्न अभी अपलोड नहीं हुए हैं। कृपया थोड़ी देर बाद पुनः प्रयास करें।");
+          }
+        } else {
+          setLoadError("यह टेस्ट अभी उपलब्ध नहीं है। कृपया टेस्ट सीरीज़ पेज पर वापस जाएं।");
+        }
+      } catch {
+        setLoadError("टेस्ट लोड करने में नेटवर्क समस्या आई। कृपया पेज रिफ्रेश करें।");
       }
+
       if (question || solEn || solHi) {
         setDittoPdfLinks({ question, solEn, solHi });
       }
@@ -616,13 +537,15 @@ export default function LiveCbtSimulatorPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => setLang(lang === "en" ? "hi" : "en")}
-                className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs font-extrabold px-3.5 py-2 rounded-xl"
-              >
-                <Languages className="w-4 h-4" />
-                <span>{lang === "en" ? "Switch to Hindi" : "Switch to English"}</span>
-              </button>
+              {languageMode === "bilingual" && (
+                <button
+                  onClick={() => setLang(lang === "en" ? "hi" : "en")}
+                  className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs font-extrabold px-3.5 py-2 rounded-xl"
+                >
+                  <Languages className="w-4 h-4" />
+                  <span>{lang === "en" ? "Switch to Hindi" : "Switch to English"}</span>
+                </button>
+              )}
               <button
                 onClick={() => {
                   setAnswers({});
@@ -755,7 +678,7 @@ export default function LiveCbtSimulatorPage() {
                       className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 border-2 border-[#0B1B3D] text-[#0B1B3D] text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-xs transition"
                     >
                       <Download className="w-4 h-4" />
-                      <span>Question Paper PDF (Bilingual)</span>
+                      <span>{languageMode === "hi_only" ? "Question Paper PDF (हिन्दी)" : languageMode === "en_only" ? "Question Paper PDF (English)" : "Question Paper PDF (Bilingual)"}</span>
                     </a>
                   )}
                   {dittoPdfLinks.solHi && (
@@ -916,7 +839,14 @@ export default function LiveCbtSimulatorPage() {
                     <p className="text-xs text-emerald-700 font-bold mt-1">
                       Correct Answer: {q.correct}. {opts[q.correct]}
                     </p>
-                    <p className="text-xs text-slate-600 mt-1.5">{exp}</p>
+                    {exp && (
+                      <div className="mt-2 p-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-700">
+                        <div className="font-extrabold text-[#0B1B3D] mb-1">
+                          {lang === "hi" ? "व्याख्या:" : "Explanation:"}
+                        </div>
+                        {renderExamExplanation(exp)}
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -933,15 +863,30 @@ export default function LiveCbtSimulatorPage() {
     return (
       <div className="max-w-2xl mx-auto px-4 py-20 text-center">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-10 space-y-4">
-          <div className="w-10 h-10 mx-auto rounded-full border-4 border-[#0B1B3D]/20 border-t-[#E60000] animate-spin" />
-          <div className="text-base font-extrabold text-[#0B1B3D]">
-            {lang === "hi" ? "टेस्ट लोड हो रहा है..." : "Loading Your Test..."}
-          </div>
-          <p className="text-xs text-slate-500">
-            {lang === "hi"
-              ? "कृपया कुछ सेकंड प्रतीक्षा करें, आपके प्रश्न तैयार हो रहे हैं।"
-              : "Please wait a moment while your questions and timer load."}
-          </p>
+          {loadError ? (
+            <>
+              <AlertTriangle className="w-10 h-10 mx-auto text-[#E60000]" />
+              <div className="text-base font-extrabold text-[#0B1B3D]">{loadError}</div>
+              <a
+                href="/test-series"
+                className="inline-flex items-center gap-1.5 bg-[#0B1B3D] text-white text-xs font-extrabold px-5 py-2.5 rounded-xl"
+              >
+                ← Back to Test Series
+              </a>
+            </>
+          ) : (
+            <>
+              <div className="w-10 h-10 mx-auto rounded-full border-4 border-[#0B1B3D]/20 border-t-[#E60000] animate-spin" />
+              <div className="text-base font-extrabold text-[#0B1B3D]">
+                {lang === "hi" ? "टेस्ट लोड हो रहा है..." : "Loading Your Test..."}
+              </div>
+              <p className="text-xs text-slate-500">
+                {lang === "hi"
+                  ? "कृपया कुछ सेकंड प्रतीक्षा करें, आपके प्रश्न तैयार हो रहे हैं।"
+                  : "Please wait a moment while your questions and timer load."}
+              </p>
+            </>
+          )}
         </div>
       </div>
     );
@@ -958,25 +903,27 @@ export default function LiveCbtSimulatorPage() {
           <h1 className="text-sm sm:text-lg font-extrabold">{testTitle}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Explicit Bilingual English / Hindi Selector during Attempt */}
-          <div className="inline-flex items-center bg-white/10 p-1 rounded-xl border border-white/20 text-xs font-extrabold">
-            <button
-              onClick={() => setLang("en")}
-              className={`px-2.5 py-1 rounded-lg transition ${
-                lang === "en" ? "bg-white text-[#0B1B3D]" : "text-white"
-              }`}
-            >
-              English
-            </button>
-            <button
-              onClick={() => setLang("hi")}
-              className={`px-2.5 py-1 rounded-lg transition ${
-                lang === "hi" ? "bg-[#E60000] text-white" : "text-white"
-              }`}
-            >
-              हिन्दी
-            </button>
-          </div>
+          {/* Explicit Bilingual English / Hindi Selector during Attempt (hidden on single-lang tests) */}
+          {languageMode === "bilingual" && (
+            <div className="inline-flex items-center bg-white/10 p-1 rounded-xl border border-white/20 text-xs font-extrabold">
+              <button
+                onClick={() => setLang("en")}
+                className={`px-2.5 py-1 rounded-lg transition ${
+                  lang === "en" ? "bg-white text-[#0B1B3D]" : "text-white"
+                }`}
+              >
+                English
+              </button>
+              <button
+                onClick={() => setLang("hi")}
+                className={`px-2.5 py-1 rounded-lg transition ${
+                  lang === "hi" ? "bg-[#E60000] text-white" : "text-white"
+                }`}
+              >
+                हिन्दी
+              </button>
+            </div>
+          )}
 
           <div className="bg-white/10 px-3 py-1.5 rounded-xl font-mono text-sm font-bold text-yellow-300 flex items-center gap-1.5">
             <Clock className="w-4 h-4" /> {formatTime(timeLeft)}
@@ -1041,7 +988,7 @@ export default function LiveCbtSimulatorPage() {
                     >
                       {opt}
                     </span>
-                    <span className="text-sm sm:text-base">{optionsMap[opt]}</span>
+                    <span className="text-sm sm:text-base">{renderInlineBold(optionsMap[opt])}</span>
                   </button>
                 );
               })}

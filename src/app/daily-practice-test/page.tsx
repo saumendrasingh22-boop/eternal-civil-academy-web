@@ -1,4 +1,6 @@
 "use client";
+
+import { renderExamStem, renderExamExplanation } from "@/lib/examTextFormat";
 import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
 
 import { useEffect, useMemo, useState } from "react";
@@ -431,9 +433,9 @@ export default function DailyPracticeTestPage() {
                       </button>
                     )}
                   </div>
-                  <p className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed whitespace-pre-line">
-                    {lang === "hi" ? activeQ.questionHi : activeQ.questionEn}
-                  </p>
+                  <div className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed">
+                    {renderExamStem(lang === "hi" ? activeQ.questionHi : activeQ.questionEn)}
+                  </div>
                   <div className="space-y-2.5">
                     {(["A", "B", "C", "D"] as const).map((opt) => {
                       const picked = answers[activeQ.id] === opt;
@@ -626,9 +628,9 @@ export default function DailyPracticeTestPage() {
                               <span className="text-[11px] font-bold text-slate-500">Skipped</span>
                             )}
                           </div>
-                          <p className="text-xs sm:text-sm font-bold text-slate-900 whitespace-pre-line">
-                            {lang === "hi" ? q.questionHi : q.questionEn}
-                          </p>
+                          <div className="text-xs sm:text-sm font-bold text-slate-900">
+                            {renderExamStem(lang === "hi" ? q.questionHi : q.questionEn)}
+                          </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
                             {(["A", "B", "C", "D"] as const).map((o) => {
                               const right = q.correct === o;
@@ -651,10 +653,10 @@ export default function DailyPracticeTestPage() {
                             })}
                           </div>
                           <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 text-xs text-slate-800 leading-relaxed">
-                            <span className="font-extrabold text-[#0B1B3D]">
-                              {lang === "hi" ? "व्याख्या: " : "Explanation: "}
+                            <span className="font-extrabold text-[#0B1B3D] block mb-1">
+                              {lang === "hi" ? "व्याख्या:" : "Explanation:"}
                             </span>
-                            {lang === "hi" ? q.explanationHi : q.explanationEn}
+                            {renderExamExplanation(lang === "hi" ? q.explanationHi : q.explanationEn)}
                           </div>
                         </div>
                       );

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { exportMistakesPdfReport } from "@/lib/mistakesPdfExport";
+import { renderExamStem, renderExamExplanation } from "@/lib/examTextFormat";
 import { Send, Download, ArrowLeft, AlertCircle, Languages, CheckCircle2 } from "lucide-react";
 
 interface MistakeRecord {
@@ -126,9 +127,9 @@ export default function TelegramQuizMistakesPage() {
                   </span>
                 </div>
 
-                <p className="text-sm sm:text-base font-bold text-slate-900">
-                  {lang === "hi" ? m.questionHi : m.questionEn}
-                </p>
+                <div className="text-sm sm:text-base font-bold text-slate-900">
+                  {renderExamStem(lang === "hi" ? m.questionHi : m.questionEn)}
+                </div>
 
                 <div className="mt-2.5 space-y-1 text-xs">
                   <p className="text-[#E60000] font-bold">Your Answer: {m.yourChoice}</p>
@@ -136,7 +137,8 @@ export default function TelegramQuizMistakesPage() {
                 </div>
 
                 <div className="mt-3 p-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-700">
-                  <strong>Explanation:</strong> {lang === "hi" ? m.explanationHi : m.explanationEn}
+                  <strong className="block text-[#0B1B3D] mb-1">{lang === "hi" ? "व्याख्या:" : "Explanation:"}</strong>
+                  {renderExamExplanation(lang === "hi" ? m.explanationHi : m.explanationEn)}
                 </div>
               </div>
             ))
