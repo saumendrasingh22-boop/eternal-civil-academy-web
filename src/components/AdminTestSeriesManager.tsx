@@ -122,13 +122,38 @@ function nextAutoTestCode(prevTests: ScheduledSeriesTest[], fallbackNum: number)
 
 function emptyTest(nextNum: number, prevTests: ScheduledSeriesTest[] = []): ScheduledSeriesTest {
   const autoCode = nextAutoTestCode(prevTests, nextNum);
+  const lastTest = prevTests.length > 0 ? prevTests[prevTests.length - 1] : undefined;
+
+  // Carry forward the exact bookletSeries from the previous test (never auto-increment)
+  let inheritedSeries = "A";
+  for (let i = prevTests.length - 1; i >= 0; i--) {
+    const ser = (prevTests[i]?.bookletSeries || "").trim();
+    if (ser) {
+      inheritedSeries = ser;
+      break;
+    }
+  }
+
+  // Advance scheduled date by exact +7 days (same weekday & IST time next week) from previous test
+  let nextScheduledIso = new Date().toISOString();
+  if (lastTest?.scheduledAtIso) {
+    if (isScheduleSoon(lastTest.scheduledAtIso)) {
+      nextScheduledIso = SCHEDULE_SOON_VALUE;
+    } else {
+      const prevMs = Date.parse(lastTest.scheduledAtIso);
+      if (!Number.isNaN(prevMs)) {
+        nextScheduledIso = new Date(prevMs + 7 * 24 * 60 * 60 * 1000).toISOString();
+      }
+    }
+  }
+
   return {
     id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     testNumber: nextNum,
     titleEn: SUBJECT_PRESETS[0],
     titleHi: SUBJECT_PRESETS[0],
     syllabus: "FULL LENGTH TEST",
-    scheduledAtIso: new Date().toISOString(),
+    scheduledAtIso: nextScheduledIso,
     isDemoFree: nextNum === 1,
     manualOverride: "auto",
     storageMode: "github",
@@ -138,7 +163,7 @@ function emptyTest(nextNum: number, prevTests: ScheduledSeriesTest[] = []): Sche
     negativeMarks: 0.33,
     negativeFraction: "1/3",
     testCode: autoCode,
-    bookletSeries: "A",
+    bookletSeries: inheritedSeries,
     linkedSmartQuizSlug: "",
     pdfBuildStatus: "idle",
   };
@@ -188,6 +213,7 @@ export default function AdminTestSeriesManager() {
   const [bulkOnlyMismatched, setBulkOnlyMismatched] = useState(true);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [expandedTestId, setExpandedTestId] = useState<string>("");
+  const [openTestTypeId, setOpenTestTypeId] = useState<string>("");
   const [showAllSeries, setShowAllSeries] = useState(false);
   const [showAllTests, setShowAllTests] = useState(false);
   const [pendingUpload, setPendingUpload] = useState<{
@@ -1470,16 +1496,58 @@ export default function AdminTestSeriesManager() {
                             <label className="block text-[11px] font-extrabold text-slate-700 mb-1 uppercase">
                               TEST TYPE
                             </label>
-                            <input
-                              type="text"
-                              list="eca-test-type-presets"
-                              value={t.syllabus}
-                              onChange={(e) => updateTest(t.id, { syllabus: e.target.value })}
-                              placeholder="FULL LENGTH TEST / SECTIONAL TEST"
-                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
-                            />
+                            <div className="relative">
+                              <input
+                                type="text"
+                                value={t.syllabus}
+                                onFocus={() => setOpenTestTypeId(t.id)}
+                                onClick={() => setOpenTestTypeId(t.id)}
+                                onBlur={() => setOpenTestTypeId((prev) => (prev === t.id ? "" : prev))}
+                                onChange={(e) => updateTest(t.id, { syllabus: e.target.value })}
+                                placeholder="FULL LENGTH TEST / SECTIONAL TEST"
+                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 pr-7 text-xs font-bold text-[#0B1B3D]"
+                              />
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                aria-label="Toggle test type options"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setOpenTestTypeId((prev) => (prev === t.id ? "" : t.id));
+                                }}
+                                className="absolute right-1.5 top-1/2 -translate-y-1/2 px-1 text-[10px] font-black text-slate-500 hover:text-[#0B1B3D]"
+                              >
+                                ▼
+                              </button>
+                              {openTestTypeId === t.id && (
+                                <div className="absolute left-0 right-0 top-full mt-1 z-30 rounded-lg border border-slate-300 bg-white shadow-lg overflow-hidden">
+                                  {(["FULL LENGTH TEST", "SECTIONAL TEST"] as const).map((opt) => {
+                                    const active = (t.syllabus || "").trim().toUpperCase() === opt;
+                                    return (
+                                      <button
+                                        key={opt}
+                                        type="button"
+                                        onMouseDown={(e) => {
+                                          e.preventDefault();
+                                          updateTest(t.id, { syllabus: opt });
+                                          setOpenTestTypeId("");
+                                        }}
+                                        className={`w-full text-left px-3 py-2 text-xs font-extrabold transition flex items-center justify-between ${
+                                          active
+                                            ? "bg-[#0B1B3D] text-white"
+                                            : "text-[#0B1B3D] hover:bg-amber-50"
+                                        }`}
+                                      >
+                                        <span>{opt}</span>
+                                        {active && <span className="text-[10px] font-bold opacity-85">✓</span>}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
                             <div className="text-[10px] text-slate-500 mt-1">
-                              Auto-sets Full Length Test (GS-1 / CSAT) or Sectional Test — editable anytime.
+                              Click box to pick Full Length / Sectional Test immediately — or type custom anytime.
                             </div>
                           </div>
                           <div>
@@ -1677,6 +1745,22 @@ export default function AdminTestSeriesManager() {
                                 onChange={(e) => updateTest(t.id, { durationMinutes: Number(e.target.value) || 120 })}
                                 className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-bold"
                               />
+                              <div className="flex flex-wrap items-center gap-1 mt-1">
+                                {[60, 90, 120].map((preset) => (
+                                  <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() => updateTest(t.id, { durationMinutes: preset })}
+                                    className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold border transition ${
+                                      (t.durationMinutes ?? 120) === preset
+                                        ? "bg-indigo-700 text-white border-indigo-700"
+                                        : "bg-white text-indigo-900 border-indigo-200 hover:bg-indigo-100"
+                                    }`}
+                                  >
+                                    {preset}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                             <div>
                               <label className="block text-[10px] font-bold text-indigo-950 mb-0.5">

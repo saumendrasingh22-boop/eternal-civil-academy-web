@@ -522,13 +522,27 @@ def _format_question_body(text: str) -> str:
     """
     if not text:
         return ""
-    lines = text.strip().split("\n")
+    lines = _unwrap_accidental_linebreaks(text.strip().split("\n"))
     out: list[str] = []
     i = 0
     while i < len(lines):
         ln = lines[i].strip()
         if not ln:
             i += 1
+            continue
+
+        # Stacked सूची-I / सूची-II (or List-I / List-II) -> crisp 2-column match table
+        stacked = _try_consume_stacked_match_lists(lines, i)
+        if stacked is not None:
+            m_rows, next_i = stacked
+            rows_html = []
+            for r_idx, (c_left, c_right) in enumerate(m_rows):
+                cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
+                rows_html.append(
+                    f'<div class="match-row"><div class="{cls}">{html.escape(c_left)}</div><div class="{cls}">{html.escape(c_right)}</div></div>'
+                )
+            out.append(f'<div class="match-table">{"".join(rows_html)}</div>')
+            i = next_i
             continue
 
         # Match List table
@@ -591,17 +605,87 @@ _CLOSING_Q_START_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Match-list headers (e.g. सूची-I, सूची-II, सूची - I (शब्द), List-I, List-II (Author))
+_LIST_HDR_RE = re.compile(
+    r"^(?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2)(?:\s*\([^)]*\))?\s*[:\-–—]?\s*$",
+    re.IGNORECASE,
+)
+_LIST_HDR_PREFIX_RE = re.compile(
+    r"^((?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2)(?:\s*\([^)]*\))?\s*[:\-–—]?)\s+(?=\(?[ivxIVX]{1,4}[.)]|\d+[.)]|\(?[A-D][.)])",
+    re.IGNORECASE,
+)
+_INLINE_LIST2_SPLIT_RE = re.compile(
+    r"\s+(?=(?:सूची|List)\s*[-–—:]?\s*(?:II|2)(?:\s*\([^)]*\))?(?:\s*[:\-–—]?\s*$|\s+(?:\(?[ivxIVX]{1,4}[.)]|\d+[.)]|\(?[A-D][.)])))",
+    re.IGNORECASE,
+)
+_ROMAN_ITEM_RE = re.compile(r"^(\([ivxIVX]{1,4}\)|[ivxIVX]{1,4}[.)])\s+(.+)$")
+_ALPHA_LIST_ITEM_RE = re.compile(r"^(\([A-D]\)|[A-D][.)])\s+(.+)$")
+_INLINE_ROMAN_SPLIT_RE = re.compile(r"\s+(?=\((?:ii|iii|iv|v|vi|II|III|IV|V|VI)\)\s+)")
 
-def _unwrap_accidental_linebreaks(lines: list[str]) -> list[str]:
-    """Merges accidental mid-sentence hard newlines inside a plain stem/statement while preserving intentional statements, tables, A/R, Code, and closing lines."""
-    merged: list[str] = []
+
+def _is_match_list_item(ln: str) -> bool:
+    return bool(_STMT_LINE_RE.match(ln) or _ROMAN_ITEM_RE.match(ln) or _ALPHA_LIST_ITEM_RE.match(ln))
+
+
+def _expand_inline_match_lists(lines: list[str]) -> list[str]:
+    """Splits inline-merged सूची-II / List-II headers and inline (i)...(ii)...(iii)...(iv) items onto clean lines without touching normal prose stems."""
+    out: list[str] = []
+    in_list_section = False
     for raw in lines:
         ln = raw.strip()
         if not ln:
             continue
+        # Only split inline सूची-II / List-II when it is NOT the opening stem sentence
+        if out and _INLINE_LIST2_SPLIT_RE.search(ln):
+            parts = _INLINE_LIST2_SPLIT_RE.split(ln)
+        else:
+            parts = [ln]
+        for part in parts:
+            part = part.strip()
+            if not part:
+                continue
+            # Split "सूची-II (i) अपव्ययी ..." into ["सूची-II", "(i) अपव्ययी ..."]
+            m_pref = _LIST_HDR_PREFIX_RE.match(part)
+            if m_pref:
+                hdr = m_pref.group(1).strip()
+                rest = part[m_pref.end():].strip()
+                out.append(hdr)
+                in_list_section = True
+                part = rest
+            elif _LIST_HDR_RE.match(part):
+                out.append(part)
+                in_list_section = True
+                continue
+            # Inside a सूची-I / सूची-II section, split inline "(i) ... (ii) ... (iii) ... (iv) ..."
+            if in_list_section and _ROMAN_ITEM_RE.match(part) and _INLINE_ROMAN_SPLIT_RE.search(part):
+                for sub in _INLINE_ROMAN_SPLIT_RE.split(part):
+                    sub = sub.strip()
+                    if sub:
+                        out.append(sub)
+            else:
+                out.append(part)
+    return out
+
+
+def _unwrap_accidental_linebreaks(lines: list[str]) -> list[str]:
+    """Merges accidental mid-sentence hard newlines inside a plain stem/statement while preserving intentional statements, tables, match-lists, A/R, Code, and closing lines."""
+    lines = _expand_inline_match_lists(lines)
+    merged: list[str] = []
+    in_list_section = False
+    for raw in lines:
+        ln = raw.strip()
+        if not ln:
+            continue
+        if _LIST_HDR_RE.match(ln):
+            in_list_section = True
+        elif _CLOSING_Q_START_RE.match(ln) or _CODE_LINE_RE.match(ln):
+            in_list_section = False
         is_special = (
             (ln.startswith("|") and "|" in ln[1:])
+            or bool(_LIST_HDR_RE.match(ln))
             or bool(_STMT_LINE_RE.match(ln))
+            or bool(_ROMAN_ITEM_RE.match(ln))
+            or (in_list_section and bool(_ALPHA_LIST_ITEM_RE.match(ln)))
             or bool(_AR_LABEL_RE.match(ln))
             or bool(_CODE_LINE_RE.match(ln))
             or bool(_CLOSING_Q_START_RE.match(ln))
@@ -610,12 +694,42 @@ def _unwrap_accidental_linebreaks(lines: list[str]) -> list[str]:
             prev = merged[-1]
             prev_is_table = prev.startswith("|") and "|" in prev[1:]
             prev_is_code = bool(_CODE_LINE_RE.match(prev))
+            prev_is_list_hdr = bool(_LIST_HDR_RE.match(prev))
             prev_ends_sentence = prev.endswith(("?", ":", "।", "."))
-            if not prev_is_table and not prev_is_code and not prev_ends_sentence:
+            if not prev_is_table and not prev_is_code and not prev_is_list_hdr and not prev_ends_sentence:
                 merged[-1] = prev + " " + ln
                 continue
         merged.append(ln)
     return merged
+
+
+def _try_consume_stacked_match_lists(lines: list[str], start_idx: int) -> tuple[list[tuple[str, str]], int] | None:
+    """Detects stacked सूची-I + items followed by सूची-II + items and returns [(left, right), ...] rows + new index."""
+    if start_idx >= len(lines) or not _LIST_HDR_RE.match(lines[start_idx]):
+        return None
+    hdr1 = lines[start_idx].rstrip(":-–— ").strip()
+    j = start_idx + 1
+    items1: list[str] = []
+    while j < len(lines) and _is_match_list_item(lines[j]):
+        items1.append(lines[j])
+        j += 1
+    if len(items1) < 2 or j >= len(lines) or not _LIST_HDR_RE.match(lines[j]):
+        return None
+    hdr2 = lines[j].rstrip(":-–— ").strip()
+    j += 1
+    items2: list[str] = []
+    while j < len(lines) and _is_match_list_item(lines[j]):
+        items2.append(lines[j])
+        j += 1
+    if len(items2) < 2:
+        return None
+    n_rows = max(len(items1), len(items2))
+    rows: list[tuple[str, str]] = [(hdr1, hdr2)]
+    for k in range(n_rows):
+        l_val = items1[k] if k < len(items1) else ""
+        r_val = items2[k] if k < len(items2) else ""
+        rows.append((l_val, r_val))
+    return rows, j
 
 
 def _format_question_body_blocks(text: str) -> list[str]:
@@ -629,6 +743,17 @@ def _format_question_body_blocks(text: str) -> list[str]:
         ln = lines[i].strip()
         if not ln:
             i += 1
+            continue
+
+        # Stacked सूची-I / सूची-II (or List-I / List-II) -> crisp 2-column exam-paper match table!
+        stacked = _try_consume_stacked_match_lists(lines, i)
+        if stacked is not None:
+            m_rows, next_i = stacked
+            for r_idx, (c_left, c_right) in enumerate(m_rows):
+                cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
+                row_divs = f'<div class="{cls}">{html.escape(c_left)}</div><div class="{cls}">{html.escape(c_right)}</div>'
+                blocks.append(f'<div class="match-table-row"><div class="match-row">{row_divs}</div></div>')
+            i = next_i
             continue
 
         # Match List table -> emit EACH row as its own atomic micro-block
@@ -646,11 +771,26 @@ def _format_question_body_blocks(text: str) -> list[str]:
                 blocks.append(f'<div class="match-table-row"><div class="match-row">{row_divs}</div></div>')
             continue
 
+        # Standalone List header (fallback if only 1 list is present)
+        if _LIST_HDR_RE.match(ln):
+            blocks.append(f'<div class="q-code-lbl"><b>{html.escape(ln)}</b></div>')
+            i += 1
+            continue
+
         # Numbered statements (1., 2., 3.) -> each statement is its own full-width block
         sm = _STMT_LINE_RE.match(ln)
         if sm and i > 0:
             blocks.append(
                 f'<div class="q-stmt"><span class="stmt-num">{html.escape(sm.group(1))}</span> {html.escape(sm.group(2))}</div>'
+            )
+            i += 1
+            continue
+
+        # Roman numeral list items ((i), (ii), ...) fallback
+        rm = _ROMAN_ITEM_RE.match(ln)
+        if rm and i > 0:
+            blocks.append(
+                f'<div class="q-stmt"><span class="stmt-num">{html.escape(rm.group(1))}</span> {html.escape(rm.group(2))}</div>'
             )
             i += 1
             continue
