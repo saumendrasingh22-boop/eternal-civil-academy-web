@@ -13,6 +13,7 @@ import re
 import secrets
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote
@@ -92,19 +93,28 @@ def upload_pdf_to_github(release_obj: dict, pdf_path: Path, asset_name: str) -> 
     upload_base = str(release_obj.get("upload_url", "")).split("{")[0]
     with open(pdf_path, "rb") as f:
         data = f.read()
-    up = requests.post(
-        f"{upload_base}?name={asset_name}",
-        headers={
-            "Authorization": f"Bearer {GITHUB_TOKEN}",
-            "Accept": "application/vnd.github+json",
-            "Content-Type": "application/pdf",
-            "User-Agent": "ECA-Ditto-Builder/1.0",
-        },
-        data=data,
-        timeout=120,
-    )
-    up.raise_for_status()
-    return str(up.json().get("browser_download_url", ""))
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            up = requests.post(
+                f"{upload_base}?name={asset_name}",
+                headers={
+                    "Authorization": f"Bearer {GITHUB_TOKEN}",
+                    "Accept": "application/vnd.github+json",
+                    "Content-Type": "application/pdf",
+                    "User-Agent": "ECA-Ditto-Builder/1.0",
+                },
+                data=data,
+                timeout=120,
+            )
+            up.raise_for_status()
+            return str(up.json().get("browser_download_url", ""))
+        except Exception as exc:
+            last_err = exc
+            print(f"Upload retry {attempt}/3 for {asset_name}: {exc}", file=sys.stderr)
+            if attempt < 3:
+                time.sleep(3 * attempt)
+    raise last_err
 
 
 def delete_old_github_assets(release_obj: dict, old_urls: list[str], keep_names: set[str]) -> None:
@@ -142,7 +152,8 @@ def delete_old_github_assets(release_obj: dict, old_urls: list[str], keep_names:
 def build_cbt_quiz_payload(job: dict, merged: list) -> dict:
     meta = job.get("meta") or {}
     code_raw = str(meta.get("code") or job.get("testId") or "ECA-TEST").strip()
-    safe_slug = re.sub(r"[^a-z0-9]+", "-", f"ts-{code_raw}-{job.get('testId', '')}".lower()).strip("-")[:64]
+    existing_slug = str(job.get("linkedSmartQuizSlug") or "").strip()
+    safe_slug = existing_slug or re.sub(r"[^a-z0-9]+", "-", f"ts-{code_raw}-{job.get('testId', '')}".lower()).strip("-")[:64]
 
     questions_json = []
     for idx, q in enumerate(merged, start=1):
@@ -207,10 +218,40 @@ def build_cbt_quiz_payload(job: dict, merged: list) -> dict:
     }
 
 
+def fetch_quiz_questions(slug: str) -> list[dict]:
+    url = f"{WEBSITE_URL}/api/test-series-txt-build"
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            r = requests.get(url, params={"quizSlug": slug}, headers=_api_headers(), timeout=45)
+            r.raise_for_status()
+            qs = r.json().get("questions") or []
+            if isinstance(qs, list):
+                return qs
+        except Exception as exc:
+            last_err = exc
+            print(f"Fetch quiz questions retry {attempt}/3 for {slug}: {exc}", file=sys.stderr)
+            if attempt < 3:
+                time.sleep(2 * attempt)
+    if last_err:
+        raise last_err
+    return []
+
+
 def report_job_result(payload: dict) -> None:
     url = f"{WEBSITE_URL}/api/test-series-txt-build"
-    r = requests.post(url, headers=_api_headers(), json=payload, timeout=60)
-    r.raise_for_status()
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            r = requests.post(url, headers=_api_headers(), json=payload, timeout=60)
+            r.raise_for_status()
+            return
+        except Exception as exc:
+            last_err = exc
+            print(f"Report job retry {attempt}/3: {exc}", file=sys.stderr)
+            if attempt < 3:
+                time.sleep(3 * attempt)
+    raise last_err
 
 
 def process_job(job: dict, release_obj: dict) -> None:
@@ -226,6 +267,10 @@ def process_job(job: dict, release_obj: dict) -> None:
         from app.pdf_engine import build_test_question_paper_pdf, build_test_solution_pdf
 
         cbt_questions = job.get("cbtQuestions")
+        linked_slug = str(job.get("linkedSmartQuizSlug") or "").strip()
+        if (not isinstance(cbt_questions, list) or len(cbt_questions) == 0) and linked_slug and not en_txt.strip() and not hi_txt.strip():
+            print(f"[{job_id}] Loading questions on-demand for slug: {linked_slug}")
+            cbt_questions = fetch_quiz_questions(linked_slug)
         has_five = bool(job.get("hasFiveOptions"))
         if isinstance(cbt_questions, list) and len(cbt_questions) > 0 and not en_txt.strip() and not hi_txt.strip():
             merged = []

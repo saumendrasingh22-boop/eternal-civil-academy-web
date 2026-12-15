@@ -539,15 +539,16 @@ export default function AdminTestSeriesManager() {
     }
   };
 
-  const handleBulkMarksAndRebuild = async () => {
+  const handleBulkMarksAndRebuild = async (forceRebuildAll = false) => {
     if (!editing.id) {
       setStatusMsg("Please save the Test Series first.");
       return;
     }
     const targetMarks = Math.max(1, Number(bulkMarks) || 150);
     const targetQuestions = Math.max(1, Number(bulkQuestions) || 150);
+    const effectiveOnlyMismatched = forceRebuildAll ? false : bulkOnlyMismatched;
     const matchingTests = editing.tests.filter((t) => {
-      if (!bulkOnlyMismatched) return true;
+      if (!effectiveOnlyMismatched) return true;
       const curMarks = Number(t.maxMarks) || 150;
       const curQs = Number(t.totalQuestions) || 150;
       const curFrac =
@@ -581,7 +582,7 @@ export default function AdminTestSeriesManager() {
           targetMaxMarks: targetMarks,
           targetTotalQuestions: targetQuestions,
           negativeFraction: bulkNegFrac,
-          onlyMismatched: bulkOnlyMismatched,
+          onlyMismatched: effectiveOnlyMismatched,
         }),
       });
       const data = await res.json();
@@ -1250,15 +1251,27 @@ export default function AdminTestSeriesManager() {
                   />
                   Only fix mismatched tests (skip already correct)
                 </label>
-                <button
-                  type="button"
-                  disabled={bulkBusy}
-                  onClick={handleBulkMarksAndRebuild}
-                  className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-xs transition"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${bulkBusy ? "animate-spin" : ""}`} />
-                  {bulkBusy ? "Applying..." : "Apply Marks & Rebuild PDFs"}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() => handleBulkMarksAndRebuild(false)}
+                    className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-xs transition"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${bulkBusy ? "animate-spin" : ""}`} />
+                    {bulkBusy ? "Applying..." : "Apply Marks & Rebuild PDFs"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bulkBusy || !editing.tests.length}
+                    onClick={() => handleBulkMarksAndRebuild(true)}
+                    title="Force rebuild 100% of all tests in this series sequentially"
+                    className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 disabled:opacity-50 text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-xs transition"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${bulkBusy ? "animate-spin" : ""}`} />
+                    {bulkBusy ? "Queuing All..." : `Force Rebuild ALL PDFs (${editing.tests.length})`}
+                  </button>
+                </div>
               </div>
             </div>
           )}

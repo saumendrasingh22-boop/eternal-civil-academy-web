@@ -17,6 +17,7 @@ interface TxtBuildJob {
   englishTxt: string;
   hindiTxt: string;
   cbtQuestions?: any[];
+  linkedSmartQuizSlug?: string;
   hasFiveOptions?: boolean;
   oldPdfUrls?: string[];
   meta: {
@@ -154,6 +155,15 @@ export async function GET(req: NextRequest) {
   try {
     if (!isBotSecret(req)) {
       return NextResponse.json({ error: "Unauthorized worker request" }, { status: 401 });
+    }
+    const quizSlug = (req.nextUrl.searchParams.get("quizSlug") || "").trim();
+    if (quizSlug) {
+      const existingQuizzes = await loadState<any[]>(SMART_QUIZZES_KEY, []);
+      const found = existingQuizzes.find((q) => String(q?.slug || "").trim() === quizSlug);
+      return NextResponse.json({
+        slug: quizSlug,
+        questions: Array.isArray(found?.questions) ? found.questions : [],
+      });
     }
     const jobId = (req.nextUrl.searchParams.get("jobId") || "").trim();
     const jobs = await loadState<TxtBuildJob[]>(JOBS_KEY, []);
@@ -318,7 +328,7 @@ export async function POST(req: NextRequest) {
         isDemoFree: Boolean(body?.isDemoFree ?? targetTest?.isDemoFree),
         englishTxt: "",
         hindiTxt: "",
-        cbtQuestions: foundQuiz.questions,
+        linkedSmartQuizSlug: slug,
         hasFiveOptions: detectFiveOptions(foundQuiz.questions),
         oldPdfUrls,
         meta: {
@@ -465,7 +475,7 @@ export async function POST(req: NextRequest) {
             isDemoFree: Boolean(t.isDemoFree),
             englishTxt: "",
             hindiTxt: "",
-            cbtQuestions: foundQuiz.questions,
+            linkedSmartQuizSlug: slug,
             hasFiveOptions: detectFiveOptions(foundQuiz.questions),
             oldPdfUrls,
             meta: {
@@ -541,7 +551,7 @@ export async function POST(req: NextRequest) {
       if (newQueuedJobs.length > 0) {
         const queuedTestIds = new Set(newQueuedJobs.map((j) => `${j.programId}::${j.testId}`));
         const keptOldJobs = existingJobs.filter((j) => !queuedTestIds.has(`${j.programId}::${j.testId}`));
-        const nextJobs = [...newQueuedJobs, ...keptOldJobs].slice(0, 60);
+        const nextJobs = [...newQueuedJobs, ...keptOldJobs].slice(0, 120);
         const jErr = await saveState(JOBS_KEY, nextJobs);
         if (jErr) return NextResponse.json({ error: jErr }, { status: 500 });
 
