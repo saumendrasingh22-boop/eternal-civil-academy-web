@@ -293,7 +293,20 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
             if (lastId) {
               const cardEl = document.getElementById(`series-card-${lastId}`);
               if (cardEl) {
-                cardEl.scrollIntoView({ behavior: "auto", block: "center" });
+                const navH =
+                  parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--eca-nav-h")) || 96;
+                const stickyBar = document.querySelector(".eca-ts-sticky-bar") as HTMLElement | null;
+                const stickyH = stickyBar ? stickyBar.getBoundingClientRect().height : 54;
+                const topSafe = navH + stickyH + 10;
+                const bottomSafe = window.innerWidth < 1024 ? 72 : 16;
+                const availH = Math.max(120, window.innerHeight - topSafe - bottomSafe);
+                const rect = cardEl.getBoundingClientRect();
+                const cardTopAbs = window.scrollY + rect.top;
+                const targetY =
+                  rect.height <= availH
+                    ? cardTopAbs - topSafe - (availH - rect.height) / 2
+                    : cardTopAbs - topSafe;
+                window.scrollTo({ top: Math.max(0, Math.round(targetY)), behavior: "auto" });
                 return;
               }
             }
@@ -302,6 +315,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           requestAnimationFrame(() => {
             scrollBackToCard();
             setTimeout(scrollBackToCard, 80);
+            setTimeout(scrollBackToCard, 180);
           });
         } else {
           const qLower = qSeries.toLowerCase();

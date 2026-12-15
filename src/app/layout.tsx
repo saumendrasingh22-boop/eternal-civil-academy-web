@@ -34,6 +34,14 @@ export const metadata: Metadata = {
     "State Special Current Affairs",
   ],
   manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    title: "ETERNAL CIVIL ACADEMY",
+    statusBarStyle: "black-translucent",
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
+  },
   alternates: { canonical: siteUrl,
     types: { "application/rss+xml": `${siteUrl}/rss.xml` },
   },
@@ -86,6 +94,7 @@ export const viewport: Viewport = {
   themeColor: "#0B1B3D",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

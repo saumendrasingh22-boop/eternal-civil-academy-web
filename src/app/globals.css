@@ -709,3 +709,8 @@ html.eca-dark .eca-cbt-resume-card {
   background-color: #131D31 !important;
   border-color: #263552 !important;
 }
+
+/* Native App Feel: disable mobile overscroll bounce / pull-to-refresh */
+html, body {
+  overscroll-behavior-y: none;
+}
