@@ -107,8 +107,13 @@ export default function RootLayout({
   };
 
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(localStorage.getItem("eca_theme_mode_v1")==="dark"){var r=document.documentElement;r.classList.add("eca-dark");r.style.backgroundColor="#070E1F";r.style.colorScheme="dark";}}catch(e){}})();`,
+          }}
+        />
         <link rel="preload" as="image" href="/hero/aspirant-circle.webp" />
         <link rel="preload" as="image" href="/logo.jpg" />
       </head>
