@@ -533,12 +533,12 @@ export default function DailyPracticeTestPage() {
                       onClick={() => setConfirmModal("pause")}
                       title="Pause Test"
                       aria-label="Pause Test"
-                      className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-mono font-bold text-amber-300 hover:text-amber-200 tracking-wider mt-0.5 py-0.5 pr-1.5 -ml-0.5 rounded-md hover:bg-white/10 transition"
+                      className="inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-black text-white hover:text-slate-100 tracking-wide tabular-nums mt-0.5 py-0.5 pr-1.5 -ml-0.5 rounded-md hover:bg-white/10 transition"
                     >
-                      <span className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-amber-300/80 bg-white/10 shrink-0">
-                        <Pause className="w-2.5 h-2.5 fill-current text-amber-300" />
+                      <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border-2 border-white bg-white/15 shrink-0">
+                        <Pause className="w-2.5 h-2.5 fill-white text-white" strokeWidth={3} />
                       </span>
-                      <span>{hrs}:{mins}:{secs}</span>
+                      <span className="font-black text-white">{hrs}:{mins}:{secs}</span>
                     </button>
                   </div>
 

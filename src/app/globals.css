@@ -691,3 +691,21 @@ html.eca-dark .eca-sol-btn-locked {
   color: #64748b !important;
   border-color: #334155 !important;
 }
+
+/* Pre-Start Instructions & Resume Confirmation Card Dark Mode */
+html.eca-dark .eca-cbt-prestart-bg {
+  background-color: #0B1220 !important;
+  color: #E2E8F0 !important;
+}
+html.eca-dark .eca-cbt-prestart-select {
+  background-color: #131E33 !important;
+  color: #F8FAFC !important;
+  border-color: #475569 !important;
+}
+html.eca-dark .eca-cbt-resume-backdrop {
+  background-color: rgba(4, 8, 18, 0.88) !important;
+}
+html.eca-dark .eca-cbt-resume-card {
+  background-color: #131D31 !important;
+  border-color: #263552 !important;
+}

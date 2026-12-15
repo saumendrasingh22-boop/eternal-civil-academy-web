@@ -32,6 +32,9 @@ import {
   X,
   BarChart3,
   Pause,
+  ChevronLeft,
+  MinusCircle,
+  Star,
 } from "lucide-react";
 
 
@@ -104,6 +107,9 @@ export default function LiveCbtSimulatorPage() {
   const [openExplanationMap, setOpenExplanationMap] = useState<Record<number, boolean>>({});
   const [showScorecardModal, setShowScorecardModal] = useState<boolean>(false);
   const isSolutionsEntryRef = React.useRef<boolean>(false);
+  const [preStartMode, setPreStartMode] = useState<"instructions" | "resume" | "started">("instructions");
+  const [selectedStartLang, setSelectedStartLang] = useState<"" | "en" | "hi">("");
+  const [langWarnMsg, setLangWarnMsg] = useState<string>("");
 
   const getCbtSlugKey = () => {
     if (typeof window === "undefined") return "default";
@@ -179,6 +185,7 @@ export default function LiveCbtSimulatorPage() {
         } catch {}
         if (hasCompletedAttempt) {
           isSolutionsEntryRef.current = true;
+          setPreStartMode("started");
           setSolutionIdx(0);
           setOpenExplanationMap({});
           setSubmitted(true);
@@ -198,11 +205,14 @@ export default function LiveCbtSimulatorPage() {
             setCurrentIdx(Math.min(qList.length - 1, saved.currentIdx));
           }
           setTimeLeft(saved.timeLeft);
+          setPreStartMode("resume");
         } else {
           setTimeLeft(safeFullDur);
+          setPreStartMode("instructions");
         }
       } catch {
         setTimeLeft(safeFullDur);
+        setPreStartMode("instructions");
       }
       setIsHydrated(true);
     };
@@ -418,11 +428,14 @@ export default function LiveCbtSimulatorPage() {
             setCurrentIdx(Math.min(matched.questions.length - 1, saved.currentIdx));
           }
           setTimeLeft(saved.timeLeft);
+          setPreStartMode("resume");
         } else {
           setTimeLeft(durSec);
+          setPreStartMode("instructions");
         }
       } catch {
         setTimeLeft(durSec);
+        setPreStartMode("instructions");
       }
       resumedOnceRef.current = true;
       setIsHydrated(true);
@@ -431,7 +444,7 @@ export default function LiveCbtSimulatorPage() {
 
   // ECA_RELIABLE_TIMER_AND_AUTOSAVE: Ticks main HH:MM:SS timer + per-question timer
   useEffect(() => {
-    if (!isHydrated || submitted || questions.length === 0 || confirmModal !== null) return;
+    if (!isHydrated || submitted || preStartMode !== "started" || questions.length === 0 || confirmModal !== null) return;
     const activeQId = questions[currentIdx]?.id;
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
@@ -447,11 +460,11 @@ export default function LiveCbtSimulatorPage() {
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [isHydrated, submitted, questions, currentIdx, confirmModal]);
+  }, [isHydrated, submitted, preStartMode, questions, currentIdx, confirmModal]);
 
-  // Auto-save test progress ONLY AFTER isHydrated === true (never overwrites saved timeLeft or currentIdx!)
+  // Auto-save test progress ONLY AFTER isHydrated === true and test actually started
   useEffect(() => {
-    if (!isHydrated || submitted || questions.length === 0 || timeLeft <= 0 || typeof window === "undefined") return;
+    if (!isHydrated || submitted || preStartMode !== "started" || questions.length === 0 || timeLeft <= 0 || typeof window === "undefined") return;
     const saveNow = () => {
       try {
         const slugKey = getCbtSlugKey();
@@ -477,7 +490,7 @@ export default function LiveCbtSimulatorPage() {
       window.removeEventListener("pagehide", saveNow);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHydrated, submitted, questions.length, currentIdx, answers, markedReview, Math.floor(timeLeft / 5)]);
+  }, [isHydrated, submitted, preStartMode, questions.length, currentIdx, answers, markedReview, Math.floor(timeLeft / 5)]);
 
   // Lock background page scroll during full-screen distraction-free CBT exam mode
   useEffect(() => {
@@ -493,7 +506,7 @@ export default function LiveCbtSimulatorPage() {
 
   // Intercept browser Back button, phone Back gesture, and keyboard Backspace -> open simple Pause Yes/No modal
   useEffect(() => {
-    if (submitted || questions.length === 0 || typeof window === "undefined") return;
+    if (submitted || preStartMode !== "started" || questions.length === 0 || typeof window === "undefined") return;
 
     (window as any).__ecaTestActive = true;
     if (!window.history.state?.ecaCbtGuard) {
@@ -524,7 +537,7 @@ export default function LiveCbtSimulatorPage() {
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [submitted, questions.length]);
+  }, [submitted, preStartMode, questions.length]);
 
   const clearPausedState = () => {
     try {
@@ -538,6 +551,36 @@ export default function LiveCbtSimulatorPage() {
         window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
       }
     } catch {}
+  };
+
+  const handleReturnToSeriesWithoutSaving = () => {
+    try {
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
+        const sp = new URLSearchParams(window.location.search);
+        const spTestId = (sp.get("testId") || "").trim();
+        const spSeries = (sp.get("series") || "").trim();
+        const slugKey = getCbtSlugKey();
+        if (spTestId && spSeries && !window.sessionStorage.getItem("eca_return_test_v1")) {
+          window.sessionStorage.setItem(
+            "eca_return_test_v1",
+            JSON.stringify({ series: spSeries, testId: spTestId, slug: slugKey })
+          );
+        }
+      }
+    } catch {}
+    allowLeaveRef.current = true;
+    (window as any).__ecaTestActive = false;
+    try {
+      document.body.style.overflow = "";
+    } catch {}
+    const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
+    const fallbackSeriesUrl = spSeries ? `/test-series?series=${encodeURIComponent(spSeries)}` : "/test-series";
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      window.location.replace(fallbackSeriesUrl);
+    }
   };
 
   const handlePauseAndExit = () => {
@@ -889,6 +932,9 @@ export default function LiveCbtSimulatorPage() {
                 setSolutionIdx(0);
                 setOpenExplanationMap({});
                 setTimeLeft(quizDurationSec || 600);
+                setSelectedStartLang("");
+                setLangWarnMsg("");
+                setPreStartMode("instructions");
                 setSubmitted(false);
                 setReviewFilter("all");
               }}
@@ -1350,6 +1396,236 @@ export default function LiveCbtSimulatorPage() {
   const isCurrentSaved = Boolean(savedQuestions[currentQ.id]);
   const currentQSec = questionTimes[currentQ.id] || 0;
 
+  // Dynamic real exam metrics for Instructions & Resume screens
+  const instrTotalQ = questions.length;
+  const instrDurationMins = Math.max(1, Math.round((quizDurationSec || instrTotalQ * 60) / 60));
+  const instrMaxMarks =
+    markingScheme.maxMarks && markingScheme.maxMarks > 0 ? markingScheme.maxMarks : instrTotalQ;
+  const instrMarksPerQ =
+    markingScheme.positiveMarks && markingScheme.positiveMarks > 0
+      ? markingScheme.positiveMarks
+      : instrTotalQ > 0
+      ? Number((instrMaxMarks / instrTotalQ).toFixed(2))
+      : 1;
+  const instrNegFrac = (markingScheme.negativeFraction || "").toLowerCase();
+  const instrHasNoNeg = instrNegFrac === "none" || markingScheme.negativeMarks === 0;
+  const instrNegText = instrHasNoNeg
+    ? "There is no negative marking for wrongly selected options in this test."
+    : instrNegFrac === "1/4"
+    ? `There is 1/4 (${Number((instrMarksPerQ / 4).toFixed(2))}) negative marking for every wrongly selected option in this test.`
+    : instrNegFrac === "1/2"
+    ? `There is 1/2 (${Number((instrMarksPerQ / 2).toFixed(2))}) negative marking for every wrongly selected option in this test.`
+    : markingScheme.negativeMarks && markingScheme.negativeMarks > 0
+    ? `There is ${markingScheme.negativeMarks} negative marking for every wrongly selected option in this test.`
+    : `There is 1/3 (${Number((instrMarksPerQ / 3).toFixed(2))}) negative marking for every wrongly selected option in this test.`;
+
+  const effectiveStartLang: "" | "en" | "hi" =
+    languageMode === "hi_only"
+      ? "hi"
+      : languageMode === "en_only"
+      ? "en"
+      : selectedStartLang;
+
+  // PRE-START SCREEN 1: New Test Instructions + Default Language Picker
+  if (preStartMode === "instructions") {
+    return (
+      <div className="eca-cbt-prestart-bg fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+        {/* Top Bar */}
+        <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/60 px-3 sm:px-5 py-3 flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={handleReturnToSeriesWithoutSaving}
+            aria-label="Back to Test Series"
+            className="eca-back-rect-btn inline-flex items-center justify-center w-9 h-8 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white shrink-0"
+          >
+            <ChevronLeft className="w-5 h-5" strokeWidth={2.5} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-sm sm:text-base font-extrabold text-white truncate">
+              {testTitle || "Test Instructions"}
+            </h1>
+          </div>
+          <DarkModeToggle />
+        </header>
+
+        {/* Scrollable Real Instructions */}
+        <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-6">
+          <div className="max-w-2xl mx-auto space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 text-xs sm:text-sm font-bold text-slate-700">
+              <span>Duration: {instrDurationMins} Mins.</span>
+              <span>Maximum Marks: {Number(instrMaxMarks).toFixed(1)}</span>
+            </div>
+
+            <ul className="space-y-3.5 text-[14px] sm:text-[15px] text-slate-700 leading-relaxed list-disc pl-5">
+              <li>
+                The test contains <strong className="text-slate-900">{instrTotalQ} total questions</strong>.
+              </li>
+              <li>
+                Each question has <strong className="text-slate-900">{isBpscSeries ? "5 options" : "4 options"}</strong> out of which only one is correct.
+              </li>
+              <li>
+                You have to finish the test in <strong className="text-slate-900">{instrDurationMins} minutes</strong>.
+              </li>
+              <li>
+                You will be awarded <strong className="text-slate-900">{instrMarksPerQ} {instrMarksPerQ === 1 ? "mark" : "marks"}</strong> for each correct answer.
+              </li>
+              <li>{instrNegText}</li>
+              {languageMode === "bilingual" && (
+                <li>
+                  You can switch between <strong className="text-slate-900">English</strong> and <strong className="text-slate-900">हिन्दी</strong> anytime during the test.
+                </li>
+              )}
+              <li>
+                Make sure that you complete the test before you submit. You can pause and resume the test anytime from the top timer bar.
+              </li>
+              <li>
+                I have read all the instructions carefully and understood them. I agree to follow fair examination conduct on Eternal Civil Academy.
+              </li>
+            </ul>
+          </div>
+        </main>
+
+        {/* Sticky Bottom Language Dropdown + Agree and Continue Button */}
+        <footer className="eca-cbt-footer bg-white border-t border-slate-200 px-4 sm:px-6 pt-3.5 pb-4 sm:pb-5 shrink-0 shadow-[0_-4px_14px_rgba(0,0,0,0.06)]">
+          <div className="max-w-2xl mx-auto space-y-3">
+            {languageMode === "bilingual" ? (
+              <div className="relative">
+                <select
+                  value={selectedStartLang}
+                  onChange={(e) => {
+                    const v = e.target.value as "" | "en" | "hi";
+                    setSelectedStartLang(v);
+                    if (v) setLangWarnMsg("");
+                  }}
+                  aria-label="Choose your Default Language"
+                  className={`eca-cbt-prestart-select w-full appearance-none rounded-xl border-[1.5px] px-4 py-3 pr-10 text-sm font-bold bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 transition ${
+                    langWarnMsg ? "border-[#E60000] ring-2 ring-[#E60000]/30" : "border-slate-300"
+                  }`}
+                >
+                  <option value="">Choose your Default Language</option>
+                  <option value="en">English</option>
+                  <option value="hi">हिन्दी (Hindi)</option>
+                </select>
+                <ChevronDown className="w-4 h-4 text-slate-500 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+              </div>
+            ) : (
+              <div className="text-xs font-bold text-slate-600 px-1">
+                Default Language: <span className="text-slate-900">{languageMode === "hi_only" ? "हिन्दी (Hindi)" : "English"}</span>
+              </div>
+            )}
+
+            {langWarnMsg && (
+              <p className="text-xs font-extrabold text-[#E60000] px-1">{langWarnMsg}</p>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (!effectiveStartLang) {
+                  setLangWarnMsg("Please select your Default Language (English or हिन्दी) to start.");
+                  return;
+                }
+                setLang(effectiveStartLang);
+                setPreStartMode("started");
+              }}
+              className="w-full py-3.5 rounded-xl bg-[#4A89F3] hover:bg-[#3B78E7] text-white text-sm sm:text-base font-extrabold shadow-md transition"
+            >
+              Agree and Continue
+            </button>
+          </div>
+        </footer>
+      </div>
+    );
+  }
+
+  // PRE-START SCREEN 2: Resume Paused Test Confirmation Card
+  if (preStartMode === "resume") {
+    const resumeAttempted = Object.keys(answers).length;
+    const resumeMarked = Object.values(markedReview).filter(Boolean).length;
+    const resumeUnattempted = Math.max(0, questions.length - resumeAttempted);
+
+    return (
+      <div className="eca-cbt-resume-backdrop fixed inset-0 z-[9999] bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4 h-[100dvh] w-full">
+        <div className="eca-cbt-resume-card max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+          <div className="px-5 py-4 divide-y divide-slate-200/80">
+            <div className="flex items-center justify-between py-3">
+              <span className="inline-flex items-center gap-3 text-sm sm:text-[15px] font-semibold text-slate-600">
+                <Clock className="w-4 h-4 text-slate-400" />
+                Time Left
+              </span>
+              <span className="text-sm sm:text-[15px] font-extrabold text-[#4A89F3] tabular-nums">
+                {formatTime(timeLeft)}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between py-3">
+              <span className="inline-flex items-center gap-3 text-sm sm:text-[15px] font-semibold text-slate-600">
+                <CheckCircle className="w-4 h-4 text-slate-400" />
+                Attempted
+              </span>
+              <span className="text-sm sm:text-[15px] font-extrabold text-slate-900 tabular-nums">
+                {resumeAttempted}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between py-3">
+              <span className="inline-flex items-center gap-3 text-sm sm:text-[15px] font-semibold text-slate-600">
+                <MinusCircle className="w-4 h-4 text-slate-400" />
+                Unattempted
+              </span>
+              <span className="text-sm sm:text-[15px] font-extrabold text-slate-900 tabular-nums">
+                {resumeUnattempted}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between py-3">
+              <span className="inline-flex items-center gap-3 text-sm sm:text-[15px] font-semibold text-slate-600">
+                <Star className="w-4 h-4 text-slate-400" />
+                Marked
+              </span>
+              <span className="text-sm sm:text-[15px] font-extrabold text-slate-900 tabular-nums">
+                {resumeMarked}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between py-3">
+              <span className="inline-flex items-center gap-3 text-sm sm:text-[15px] font-semibold text-slate-600">
+                <span className="w-3.5 h-3.5 rounded-full bg-orange-500 inline-block shrink-0" />
+                No option selected
+              </span>
+              <span className="text-sm sm:text-[15px] font-extrabold text-slate-900 tabular-nums">
+                {resumeUnattempted}
+              </span>
+            </div>
+          </div>
+
+          <div className="px-5 pt-2 pb-5 space-y-4">
+            <h2 className="text-center text-base sm:text-lg font-extrabold text-slate-900">
+              Do you want to Resume the test?
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setPreStartMode("started")}
+                className="w-full py-3 rounded-xl bg-[#4A89F3] hover:bg-[#3B78E7] text-white text-sm font-extrabold shadow transition"
+              >
+                Resume Test
+              </button>
+              <button
+                type="button"
+                onClick={handleReturnToSeriesWithoutSaving}
+                className="w-full py-3 rounded-xl bg-slate-400/80 hover:bg-slate-500 text-white text-sm font-extrabold transition"
+              >
+                Back
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="eca-cbt-shell fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
       {/* 1. Compact App Top Bar: Test Title + HH:MM:SS Timer | Pause, Submit, 3-Dots Palette (Far-Right Corner) */}
@@ -1363,12 +1639,12 @@ export default function LiveCbtSimulatorPage() {
             onClick={() => setConfirmModal("pause")}
             title="Pause Test"
             aria-label="Pause Test"
-            className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-mono font-bold text-amber-300 hover:text-amber-200 tracking-wider mt-0.5 py-0.5 pr-1.5 -ml-0.5 rounded-md hover:bg-white/10 transition"
+            className="inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-black text-white hover:text-slate-100 tracking-wide tabular-nums mt-0.5 py-0.5 pr-1.5 -ml-0.5 rounded-md hover:bg-white/10 transition"
           >
-            <span className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-amber-300/80 bg-white/10 shrink-0">
-              <Pause className="w-2.5 h-2.5 fill-current text-amber-300" />
+            <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border-2 border-white bg-white/15 shrink-0">
+              <Pause className="w-2.5 h-2.5 fill-white text-white" strokeWidth={3} />
             </span>
-            <span>{formatTime(timeLeft)}</span>
+            <span className="font-black text-white">{formatTime(timeLeft)}</span>
           </button>
         </div>
 
