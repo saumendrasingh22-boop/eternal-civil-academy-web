@@ -1074,12 +1074,13 @@ export default function LiveCbtSimulatorPage() {
             <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center space-y-4">
               <AlertTriangle className="w-10 h-10 mx-auto text-[#E60000]" />
               <div className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">{loadError}</div>
-              <a
-                href="/test-series"
+              <button
+                type="button"
+                onClick={handlePauseAndExit}
                 className="inline-flex items-center gap-1.5 bg-[#0B1B3D] text-white text-xs font-extrabold px-5 py-2.5 rounded-xl"
               >
                 ← Back to Test Series
-              </a>
+              </button>
             </div>
           ) : (
             <div className="max-w-3xl w-full bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4 animate-pulse">

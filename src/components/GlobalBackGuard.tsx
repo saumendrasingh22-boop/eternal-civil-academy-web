@@ -69,15 +69,15 @@ export default function GlobalBackGuard() {
     renderedPathRef.current = pathname || "/";
   }, [pathname]);
 
-  // 1. Preserve exact scroll position when stepping 1 step back
+  // 1. Keep manual scrollRestoration on Test Series routes so browser never clamps scrollY onto Footer during Back
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       if ("scrollRestoration" in window.history) {
-        window.history.scrollRestoration = "auto";
+        window.history.scrollRestoration = pathname?.startsWith("/test-series") ? "manual" : "auto";
       }
     } catch {}
-  }, []);
+  }, [pathname]);
 
   // 2. External Deep-Link Multi-Level Back Chain:
   //    Test -> Test Series -> All Test Series -> Home ("/") -> Exit Website

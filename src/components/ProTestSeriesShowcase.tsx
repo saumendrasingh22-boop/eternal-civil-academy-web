@@ -122,14 +122,12 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const [sharedTargetTestId, setSharedTargetTestId] = useState<string | null>(null);
   const [pendingReturnTest, setPendingReturnTest] = useState<{ testId: string; tab?: "sectional" | "full" } | null>(null);
 
+  const lastOpenedSeriesIdRef = useRef<string | null>(null);
+
   // Stop browser native scrollRestoration from clamping scrollY onto the bottom footer while programs load
   useEffect(() => {
     if (typeof window === "undefined" || !("scrollRestoration" in window.history)) return;
-    const prev = window.history.scrollRestoration;
     window.history.scrollRestoration = "manual";
-    return () => {
-      window.history.scrollRestoration = prev;
-    };
   }, []);
 
   // Scroll directly to the exact test card ONLY AFTER programs finish loading and the card is mounted in DOM
@@ -219,6 +217,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   }
                 } catch {}
 
+                lastOpenedSeriesIdRef.current = found.id;
+                try { window.sessionStorage.setItem("eca_last_series_card_v1", found.id); } catch {}
                 setSelectedId(found.id);
 
                 // If returning from Live CBT, ensure pendingReturnTest is armed for post-render scroll
@@ -276,7 +276,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                     } else if (!unlocked && !freeDemo) {
                       // Not enrolled -> land right at the front of the Test Series with Enrollment Payment Prompt!
                       setEnrollmentGateTest(target);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
+                      window.scrollTo({ top: 0, behavior: "auto" });
                     } else {
                       if (isFull) setActiveSectionTab("full");
                       setSharedTargetTestId(target.id);
@@ -302,11 +302,25 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         const qSeries = (sp.get("series") || "").trim();
         if (!qSeries) {
           setSelectedId(null);
+          setPendingReturnTest(null);
           setEnrollmentGateTest(null);
           setSharedTargetTestId(null);
           setActiveSectionTab("sectional");
-          window.scrollTo({ top: 0, behavior: "auto" });
-          setTimeout(() => window.scrollTo({ top: 0, behavior: "auto" }), 60);
+          const lastId = lastOpenedSeriesIdRef.current || window.sessionStorage.getItem("eca_last_series_card_v1") || "";
+          const scrollBackToCard = () => {
+            if (lastId) {
+              const cardEl = document.getElementById(`series-card-${lastId}`);
+              if (cardEl) {
+                cardEl.scrollIntoView({ behavior: "auto", block: "center" });
+                return;
+              }
+            }
+            window.scrollTo({ top: 0, behavior: "auto" });
+          };
+          requestAnimationFrame(() => {
+            scrollBackToCard();
+            setTimeout(scrollBackToCard, 80);
+          });
         } else {
           const qLower = qSeries.toLowerCase();
           const matched = programsRef.current.find(
@@ -328,7 +342,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           url.searchParams.delete("series");
           url.searchParams.delete("test");
           window.history.replaceState({ ecaSeriesRoot: true }, "", url.toString());
-          window.scrollTo({ top: 0, behavior: "smooth" });
+          window.scrollTo({ top: 0, behavior: "auto" });
         } catch {}
       }
     };
@@ -344,14 +358,18 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   }, []);
 
   const openProgram = (prog: TestSeriesProgram) => {
+    lastOpenedSeriesIdRef.current = prog.id;
+    setPendingReturnTest(null);
     setSelectedId(prog.id);
     setActiveSectionTab("sectional");
     try {
       if (typeof window !== "undefined") {
+        window.sessionStorage.setItem("eca_last_series_card_v1", prog.id);
+        window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
         const url = new URL(window.location.href);
         url.searchParams.set("series", prog.slug || prog.id);
         window.history.pushState({ ecaSeriesId: prog.id }, "", url.toString());
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo({ top: 0, behavior: "auto" });
       }
     } catch {}
   };
@@ -961,6 +979,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           return (
             <div
               key={prog.id}
+              id={`series-card-${prog.id}`}
               className="bg-white rounded-2xl border border-slate-200 hover:border-[#0B1B3D]/40 shadow-sm overflow-hidden flex flex-col justify-between transition"
             >
               {prog.bannerUrl && (
@@ -1151,9 +1170,9 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               <button
                 type="button"
                 onClick={() => {
-                  const id = schedulePreviewProg.id;
+                  const progToOpen = schedulePreviewProg;
                   setShowScheduleModalId(null);
-                  setSelectedId(id);
+                  openProgram(progToOpen);
                 }}
                 className="bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2 rounded-xl"
               >
