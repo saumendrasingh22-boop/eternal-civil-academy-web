@@ -156,12 +156,16 @@ export async function GET(req: NextRequest) {
       ? all
       : all.filter((p) => p.isPublished !== false).map((p) => sanitizeForPublic(p, nowMs));
 
+    const cacheHeaders = includeDrafts
+      ? { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
+      : { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" };
+
     if (slug) {
       const found = visible.find((p) => p.slug === slug || p.id === slug) || null;
-      return NextResponse.json({ program: found, serverNowIso: new Date(nowMs).toISOString() });
+      return NextResponse.json({ program: found, serverNowIso: new Date(nowMs).toISOString() }, { headers: cacheHeaders });
     }
 
-    return NextResponse.json({ programs: visible, serverNowIso: new Date(nowMs).toISOString() });
+    return NextResponse.json({ programs: visible, serverNowIso: new Date(nowMs).toISOString() }, { headers: cacheHeaders });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || "Failed to load test series" }, { status: 500 });
   }

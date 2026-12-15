@@ -197,6 +197,8 @@ function resolveBannerDisplayUrl(rawUrl?: string, programId?: string): string {
 export default function AdminTestSeriesManager() {
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [healthReport, setHealthReport] = useState<null | { checkedAt: string; totalTests: number; issues: { series: string; test: string; problems: string[] }[] }>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [editing, setEditing] = useState<TestSeriesProgram>(emptyProgram());
   const [highlightsText, setHighlightsText] = useState(emptyProgram().highlights.join("\n"));
@@ -706,6 +708,54 @@ export default function AdminTestSeriesManager() {
     setViewMode("list");
   };
 
+  const runHealthCheck = async () => {
+    setHealthLoading(true);
+    try {
+      const res = await fetch("/api/smart-quizzes?_t=" + Date.now(), { cache: "no-store" });
+      const data = res.ok ? await res.json() : {};
+      const quizSlugs = new Set<string>(
+        (Array.isArray(data?.quizzes) ? data.quizzes : [])
+          .filter((q: any) => q?.slug && Number(q?.questionCount || q?.questions?.length || 0) > 0)
+          .map((q: any) => String(q.slug).toLowerCase())
+      );
+      let totalTests = 0;
+      const issues: { series: string; test: string; problems: string[] }[] = [];
+      for (const prog of programs) {
+        const tests = Array.isArray(prog.tests) ? prog.tests : [];
+        for (const t of tests) {
+          totalTests += 1;
+          const probs: string[] = [];
+          const slug = String(t.linkedSmartQuizSlug || "").trim();
+          if (!slug) {
+            probs.push("Missing CBT Quiz Slug");
+          } else if (!quizSlugs.has(slug.toLowerCase())) {
+            probs.push(`CBT JSON Missing (${slug})`);
+          }
+          const hasQ = Boolean(t.hasQuestionPdfEn || t.questionPdfEnUrl || t.hasQuestionPdfHi || t.questionPdfHiUrl);
+          const hasS = Boolean(t.hasSolutionPdfEn || t.solutionPdfEnUrl || t.hasSolutionPdfHi || t.solutionPdfHiUrl);
+          if (!hasQ) probs.push("Question PDF Missing");
+          if (!hasS) probs.push("Solution PDF Missing");
+          if (probs.length > 0) {
+            issues.push({
+              series: prog.titleEn || prog.id,
+              test: `#${t.testNumber || "?"} ${t.titleEn || t.id}`,
+              problems: probs,
+            });
+          }
+        }
+      }
+      setHealthReport({
+        checkedAt: new Date().toLocaleTimeString(),
+        totalTests,
+        issues,
+      });
+    } catch {
+      setStatusMsg("Health check failed. Please try again.");
+    } finally {
+      setHealthLoading(false);
+    }
+  };
+
   const openNewSeriesForm = () => {
     const fresh = emptyProgram();
     setEditing(fresh);
@@ -748,6 +798,14 @@ export default function AdminTestSeriesManager() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={runHealthCheck}
+                disabled={healthLoading}
+                className="inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs sm:text-sm font-extrabold px-3.5 py-2.5 rounded-xl transition disabled:opacity-60"
+              >
+                {healthLoading ? "Checking..." : "🩺 Health Check"}
+              </button>
+              <button
+                type="button"
                 onClick={() => setViewMode("coupons")}
                 className="inline-flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs sm:text-sm font-extrabold px-3.5 py-2.5 rounded-xl transition"
               >
@@ -766,6 +824,45 @@ export default function AdminTestSeriesManager() {
           {statusMsg && (
             <div className="bg-blue-50 border border-blue-200 text-[#0B1B3D] text-xs font-bold px-4 py-2.5 rounded-xl">
               {statusMsg}
+            </div>
+          )}
+
+          {healthReport && (
+            <div className={`rounded-xl border p-4 space-y-2.5 text-xs ${healthReport.issues.length === 0 ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-amber-50 border-amber-300 text-slate-800"}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-extrabold">
+                  {healthReport.issues.length === 0
+                    ? `All ${healthReport.totalTests} tests are 100% healthy (JSON + PDFs present)!`
+                    : `Health Check (${healthReport.checkedAt}): ${healthReport.issues.length} of ${healthReport.totalTests} tests have missing JSON or PDFs`}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHealthReport(null)}
+                  className="text-[11px] font-extrabold underline text-slate-600 hover:text-slate-900"
+                >
+                  Close
+                </button>
+              </div>
+              {healthReport.issues.length > 0 && (
+                <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+                  {healthReport.issues.map((it, i) => (
+                    <div key={i} className="bg-white/90 border border-amber-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-extrabold text-[#0B1B3D]">{it.series}</span>
+                        <span className="text-slate-500"> • </span>
+                        <span className="font-bold text-slate-700">{it.test}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {it.problems.map((pr, j) => (
+                          <span key={j} className="bg-red-100 text-[#E60000] font-extrabold px-2 py-0.5 rounded text-[10px]">
+                            {pr}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -1052,7 +1149,7 @@ export default function AdminTestSeriesManager() {
               />
               {editing.bannerUrl && (
                 <div className="relative w-full max-w-sm aspect-video rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-                  <img src={resolveBannerDisplayUrl(editing.bannerUrl, editing.id)} alt="Banner Preview" className="w-full h-full object-cover" />
+                  <img loading="lazy" decoding="async" src={resolveBannerDisplayUrl(editing.bannerUrl, editing.id)} alt="Banner Preview" className="w-full h-full object-cover" />
                   <button
                     type="button"
                     onClick={() => setEditing((prev) => ({ ...prev, bannerUrl: "" }))}

@@ -281,13 +281,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const score = Number(Number(body?.score || 0).toFixed(2));
-    const maxMarks = Math.max(1, Number(Number(body?.maxMarks || 100).toFixed(2)));
-    const correct = Math.max(0, Math.round(Number(body?.correct || 0)));
-    const wrong = Math.max(0, Math.round(Number(body?.wrong || 0)));
-    const skipped = Math.max(0, Math.round(Number(body?.skipped || 0)));
+    const maxMarks = Math.min(1000, Math.max(1, Number(Number(body?.maxMarks || 100).toFixed(2))));
+    const rawScore = Number(body?.score || 0);
+    if (!Number.isFinite(rawScore) || rawScore > maxMarks + 0.01 || rawScore < -maxMarks) {
+      return NextResponse.json({ ok: false, error: "Invalid score bounds" }, { status: 400 });
+    }
+    const score = Number(rawScore.toFixed(2));
+    const correct = Math.min(500, Math.max(0, Math.round(Number(body?.correct || 0))));
+    const wrong = Math.min(500, Math.max(0, Math.round(Number(body?.wrong || 0))));
+    const skipped = Math.min(500, Math.max(0, Math.round(Number(body?.skipped || 0))));
     const accuracy = Math.min(100, Math.max(0, Math.round(Number(body?.accuracy || 0))));
-    const timeTakenSec = Math.max(1, Math.round(Number(body?.timeTakenSec || 1)));
+    const timeTakenSec = Math.min(36000, Math.max(1, Math.round(Number(body?.timeTakenSec || 1))));
 
     const list = await loadTestEntries(slug);
     const existingIdx = list.findIndex((e) => e.studentKey === studentKey);

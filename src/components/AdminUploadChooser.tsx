@@ -175,7 +175,7 @@ export default function AdminUploadChooser() {
                       {vault.githubFiles.map((f, idx) => (
                         <button key={f.value + "-" + idx} type="button" onClick={() => selectFileValue(f.value)} className="text-left p-2.5 rounded-xl border border-slate-200 hover:border-[#E60000] flex items-center gap-3">
                           {f.isImage ? (
-                            <img src={f.previewUrl} alt={f.name} className="w-12 h-14 object-cover rounded-lg border border-slate-200 shrink-0" />
+                            <img loading="lazy" decoding="async" src={f.previewUrl} alt={f.name} className="w-12 h-14 object-cover rounded-lg border border-slate-200 shrink-0" />
                           ) : (
                             <div className="w-12 h-14 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
                               <FileText className="w-6 h-6 text-[#0B1B3D]" />
@@ -221,7 +221,7 @@ export default function AdminUploadChooser() {
                         {vault.supabasePublicFiles.map((f) => (
                           <button key={f.name} type="button" onClick={() => selectFileValue(f.value)} className="text-left p-2.5 rounded-xl border border-slate-200 hover:border-[#E60000] flex items-center gap-3">
                             {f.isImage ? (
-                              <img src={f.previewUrl} alt={f.name} className="w-12 h-14 object-cover rounded-lg border border-slate-200 shrink-0" />
+                              <img loading="lazy" decoding="async" src={f.previewUrl} alt={f.name} className="w-12 h-14 object-cover rounded-lg border border-slate-200 shrink-0" />
                             ) : (
                               <ImageIcon className="w-6 h-6 text-[#0B1B3D] shrink-0" />
                             )}

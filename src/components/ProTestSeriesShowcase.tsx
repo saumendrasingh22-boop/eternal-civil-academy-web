@@ -31,6 +31,7 @@ import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import RazorpayPayButton from "@/components/RazorpayPayButton";
 import SeriesOverallLeaderboard from "@/components/SeriesOverallLeaderboard";
 import DeepShareButton from "@/components/DeepShareButton";
+import { readInstantCache, writeInstantCache, prewarmSmartQuiz } from "@/lib/instantCache";
 
 function resolveBannerDisplayUrl(rawUrl?: string, programId?: string): string {
   const u = String(rawUrl || "").trim();
@@ -176,101 +177,115 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const isHi = lang === "hi";
 
   useEffect(() => {
+    let urlApplied = false;
+    const applyInitialUrl = (list: TestSeriesProgram[]) => {
+      if (urlApplied || !Array.isArray(list) || list.length === 0) return;
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const qSeries = (sp.get("series") || "").trim();
+        const qTest = (sp.get("test") || "").trim();
+        if (!qSeries) {
+          urlApplied = true;
+          return;
+        }
+        const qLower = qSeries.toLowerCase();
+        const found = list.find(
+          (p: TestSeriesProgram) =>
+            (p.slug || "").toLowerCase() === qLower || (p.id || "").toLowerCase() === qLower
+        );
+        if (!found) return;
+        urlApplied = true;
+        const cleanSeriesSlug = found.slug || found.id;
+        const cleanSeriesUrl = `/test-series?series=${encodeURIComponent(cleanSeriesSlug)}`;
+
+        try {
+          if (window.history.state?.ecaChainBuilt) {
+            window.history.replaceState(
+              { ...window.history.state, ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
+              "",
+              cleanSeriesUrl
+            );
+          } else if (!window.history.state?.ecaSeriesId) {
+            window.history.replaceState({ ecaSeriesRoot: true, ecaChainTarget: "/test-series" }, "", "/test-series");
+            window.history.pushState({ ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug }, "", cleanSeriesUrl);
+          } else if (qTest) {
+            window.history.replaceState(
+              { ...window.history.state, ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
+              "",
+              cleanSeriesUrl
+            );
+          }
+        } catch {}
+
+        lastOpenedSeriesIdRef.current = found.id;
+        try { window.sessionStorage.setItem("eca_last_series_card_v1", found.id); } catch {}
+        setSelectedId(found.id);
+
+        try {
+          if (window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+            const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
+            if (rawRet) {
+              const ret = JSON.parse(rawRet);
+              if (ret?.tab === "full" || ret?.tab === "sectional") {
+                setActiveSectionTab(ret.tab);
+              }
+              if (ret?.testId) {
+                setPendingReturnTest({ testId: ret.testId, tab: ret.tab });
+                setSharedTargetTestId(ret.testId);
+              }
+            }
+          }
+        } catch {}
+
+        if (qTest) {
+          const qtLower = qTest.toLowerCase();
+          const target = (found.tests || []).find(
+            (t: ScheduledSeriesTest) =>
+              (t.id || "").toLowerCase() === qtLower ||
+              (t.linkedSmartQuizSlug || "").toLowerCase() === qtLower ||
+              String(t.testNumber) === qTest
+          );
+          if (target) {
+            const ttl = `${target.titleEn || ""} ${target.titleHi || ""} ${target.syllabus || ""}`.toLowerCase();
+            const isFull =
+              ttl.includes("full") ||
+              ttl.includes("flt") ||
+              ttl.includes("mock") ||
+              ttl.includes("general studies paper-1") ||
+              ttl.includes("general studies paper-2") ||
+              ttl.includes("csat") ||
+              ttl.includes("सामान्य अध्ययन पेपर-1") ||
+              ttl.includes("सामान्य अध्ययन पेपर-2") ||
+              ttl.includes("पेपर-2") ||
+              ttl.includes("सीसैट");
+
+            const targetTab: "sectional" | "full" = isFull ? "full" : "sectional";
+            setActiveSectionTab(targetTab);
+            setSharedTargetTestId(target.id);
+            setPendingReturnTest({ testId: target.id, tab: targetTab });
+          }
+        }
+      } catch {}
+    };
+
+    // 0ms Instant Paint from Stale-While-Revalidate cache
+    const cachedPrograms = readInstantCache<TestSeriesProgram[]>("eca_ts_programs_cache_v1");
+    if (Array.isArray(cachedPrograms) && cachedPrograms.length > 0) {
+      programsRef.current = cachedPrograms;
+      setPrograms(cachedPrograms);
+      setLoading(false);
+      applyInitialUrl(cachedPrograms);
+    }
+
+    // Silent background refresh for 100% fresh data
     fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.programs)) {
           programsRef.current = d.programs;
           setPrograms(d.programs);
-          try {
-            const sp = new URLSearchParams(window.location.search);
-            const qSeries = (sp.get("series") || "").trim();
-            const qTest = (sp.get("test") || "").trim();
-            if (qSeries) {
-              const qLower = qSeries.toLowerCase();
-              const found = d.programs.find(
-                (p: TestSeriesProgram) =>
-                  (p.slug || "").toLowerCase() === qLower || (p.id || "").toLowerCase() === qLower
-              );
-              if (found) {
-                const cleanSeriesSlug = found.slug || found.id;
-                const cleanSeriesUrl = `/test-series?series=${encodeURIComponent(cleanSeriesSlug)}`;
-
-                // Keep clean step-by-step history (Home -> /test-series -> /test-series?series=<slug>)
-                // Strip &test=... from the series history entry so pressing Back from Live CBT NEVER loops!
-                try {
-                  if (window.history.state?.ecaChainBuilt) {
-                    window.history.replaceState(
-                      { ...window.history.state, ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
-                      "",
-                      cleanSeriesUrl
-                    );
-                  } else if (!window.history.state?.ecaSeriesId) {
-                    window.history.replaceState({ ecaSeriesRoot: true, ecaChainTarget: "/test-series" }, "", "/test-series");
-                    window.history.pushState({ ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug }, "", cleanSeriesUrl);
-                  } else if (qTest) {
-                    window.history.replaceState(
-                      { ...window.history.state, ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
-                      "",
-                      cleanSeriesUrl
-                    );
-                  }
-                } catch {}
-
-                lastOpenedSeriesIdRef.current = found.id;
-                try { window.sessionStorage.setItem("eca_last_series_card_v1", found.id); } catch {}
-                setSelectedId(found.id);
-
-                // If returning from Live CBT, ensure pendingReturnTest is armed for post-render scroll
-                try {
-                  if (window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
-                    const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
-                    if (rawRet) {
-                      const ret = JSON.parse(rawRet);
-                      if (ret?.tab === "full" || ret?.tab === "sectional") {
-                        setActiveSectionTab(ret.tab);
-                      }
-                      if (ret?.testId) {
-                        setPendingReturnTest({ testId: ret.testId, tab: ret.tab });
-                        setSharedTargetTestId(ret.testId);
-                      }
-                    }
-                  }
-                } catch {}
-
-                if (qTest) {
-                  const qtLower = qTest.toLowerCase();
-                  const target = (found.tests || []).find(
-                    (t: ScheduledSeriesTest) =>
-                      (t.id || "").toLowerCase() === qtLower ||
-                      (t.linkedSmartQuizSlug || "").toLowerCase() === qtLower ||
-                      String(t.testNumber) === qTest
-                  );
-                  if (target) {
-                    const ttl = `${target.titleEn || ""} ${target.titleHi || ""} ${target.syllabus || ""}`.toLowerCase();
-                    const isFull =
-                      ttl.includes("full") ||
-                      ttl.includes("flt") ||
-                      ttl.includes("mock") ||
-                      ttl.includes("general studies paper-1") ||
-                      ttl.includes("general studies paper-2") ||
-                      ttl.includes("csat") ||
-                      ttl.includes("सामान्य अध्ययन पेपर-1") ||
-                      ttl.includes("सामान्य अध्ययन पेपर-2") ||
-                      ttl.includes("पेपर-2") ||
-                      ttl.includes("सीसैट");
-
-                    // Always land cleanly on the exact shared Test card inside the Test Series
-                    // (never auto-launch or bounce into Live CBT / Resume modal for sender or recipient!)
-                    const targetTab: "sectional" | "full" = isFull ? "full" : "sectional";
-                    setActiveSectionTab(targetTab);
-                    setSharedTargetTestId(target.id);
-                    setPendingReturnTest({ testId: target.id, tab: targetTab });
-                  }
-                }
-              }
-            }
-          } catch {}
+          writeInstantCache("eca_ts_programs_cache_v1", d.programs);
+          applyInitialUrl(d.programs);
         }
       })
       .catch(() => {})
@@ -672,7 +687,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 <div
                   key={t.id}
                   id={`shared-test-${t.id}`}
-                  className={`relative bg-white rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col gap-3.5 transition ${
+                  className={`eca-card-perf relative bg-white rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col gap-3.5 transition ${
                     isSharedTarget
                       ? "border-[#FF9933] ring-2 ring-[#FF9933]/70 bg-amber-50/50"
                       : isFreeDemo && timeOpen
@@ -819,6 +834,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           <div className="flex flex-wrap items-center gap-2">
                             <Link
                               href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}`}
+                              onPointerDown={() => prewarmSmartQuiz(slugKey)}
+                              onTouchStart={() => prewarmSmartQuiz(slugKey)}
                               onClick={saveCbtNavMeta}
                               className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition ${
                                 isPaused
@@ -845,6 +862,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                             {isAttempted ? (
                               <Link
                                 href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}&mode=solutions`}
+                                onPointerDown={() => prewarmSmartQuiz(slugKey)}
+                                onTouchStart={() => prewarmSmartQuiz(slugKey)}
                                 onClick={saveCbtNavMeta}
                                 className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
                               >

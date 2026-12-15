@@ -1,12 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, ExternalLink, Landmark, Star } from "lucide-react";
-import { FLAGSHIP_SCHEMES_10 } from "@/lib/flagshipSchemesData";
+import type { FlagshipScheme } from "@/lib/flagshipSchemesData";
+import { readInstantCache, writeInstantCache } from "@/lib/instantCache";
 
 export default function FlagshipSchemesGrid({ lang }: { lang: "en" | "hi" }) {
+  const [schemes, setSchemes] = useState<FlagshipScheme[]>([]);
+  const [loading, setLoading] = useState(true);
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
   const isHi = lang === "hi";
+
+  useEffect(() => {
+    let active = true;
+    const cached = readInstantCache<FlagshipScheme[]>("eca_flagship_schemes_v1", 7 * 24 * 60 * 60 * 1000);
+    if (Array.isArray(cached) && cached.length > 0) {
+      setSchemes(cached);
+      setLoading(false);
+    }
+    fetch("/api/schemes-data?type=flagship")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !Array.isArray(d?.items)) return;
+        setSchemes(d.items);
+        writeInstantCache("eca_flagship_schemes_v1", d.items);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div className="space-y-4 mb-8">
@@ -21,8 +47,9 @@ export default function FlagshipSchemesGrid({ lang }: { lang: "en" | "hi" }) {
         </div>
       </div>
 
+      {loading && schemes.length === 0 ? (<div className="p-6 bg-white rounded-2xl border border-slate-200 text-xs font-bold text-slate-500 animate-pulse">Loading Government Schemes...</div>) : null}
       <div className="grid grid-cols-1 gap-4">
-        {FLAGSHIP_SCHEMES_10.map((s, idx) => {
+        {schemes.map((s, idx) => {
           const isOpen = Boolean(openIds[s.id]);
           const provisions = isHi ? s.keyProvisionsHi : s.keyProvisionsEn;
           const facts = isHi ? s.prelimsFactsHi : s.prelimsFactsEn;

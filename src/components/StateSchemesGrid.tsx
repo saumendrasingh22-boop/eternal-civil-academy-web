@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, ExternalLink, Landmark, Star } from "lucide-react";
-import { STATE_SCHEMES_DATA } from "@/lib/stateSchemesData";
+import type { StateScheme } from "@/lib/stateSchemesData";
+import { readInstantCache, writeInstantCache } from "@/lib/instantCache";
 
 export default function StateSchemesGrid({
   lang,
@@ -11,9 +12,31 @@ export default function StateSchemesGrid({
   lang: "en" | "hi";
   selectedState: string;
 }) {
+  const [filtered, setFiltered] = useState<StateScheme[]>([]);
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
   const isHi = lang === "hi";
-  const filtered = STATE_SCHEMES_DATA.filter((s) => s.state === selectedState);
+
+  useEffect(() => {
+    let active = true;
+    const cacheKey = `eca_state_schemes_v1_${selectedState}`;
+    const cached = readInstantCache<StateScheme[]>(cacheKey, 7 * 24 * 60 * 60 * 1000);
+    if (Array.isArray(cached) && cached.length > 0) {
+      setFiltered(cached);
+    } else {
+      setFiltered([]);
+    }
+    fetch(`/api/schemes-data?type=state&state=${encodeURIComponent(selectedState)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !Array.isArray(d?.items)) return;
+        setFiltered(d.items);
+        writeInstantCache(cacheKey, d.items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [selectedState]);
 
   if (filtered.length === 0) return null;
 

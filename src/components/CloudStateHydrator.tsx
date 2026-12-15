@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { writeInstantCache } from "@/lib/instantCache";
 
 const KEY_MAP: { apiKey: string; storageKey: string; eventName: string }[] = [
   { apiKey: "nocode_cms", storageKey: "eca_nocode_cms_state_v2", eventName: "eca-nocode-cms-updated" },
@@ -53,9 +54,14 @@ export default function CloudStateHydrator() {
       }
     }, 1200);
 
-    // 3. Defer global CMS sync until after initial Hero & Quizzes paint (prevents 2G API congestion)
+    // 3. Defer global CMS sync (throttled to once per 30s per session to avoid redundant API load)
     const cancelCms = runIdle(() => {
       if (!active) return;
+      try {
+        const lastSync = Number(window.sessionStorage.getItem("eca_cms_sync_ts_v1") || "0");
+        if (lastSync > 0 && Date.now() - lastSync < 30000) return;
+        window.sessionStorage.setItem("eca_cms_sync_ts_v1", String(Date.now()));
+      } catch {}
       fetch("/api/cms-state?key=all", { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
@@ -73,10 +79,29 @@ export default function CloudStateHydrator() {
         .catch(() => {});
     }, 900);
 
+    // 4. Silently pre-warm Test Series catalog on idle so first tap on Test Series opens at 0ms
+    const cancelTsPrewarm = runIdle(() => {
+      if (!active) return;
+      try {
+        const lastTs = Number(window.sessionStorage.getItem("eca_ts_prewarm_ts_v1") || "0");
+        if (lastTs > 0 && Date.now() - lastTs < 60000) return;
+        window.sessionStorage.setItem("eca_ts_prewarm_ts_v1", String(Date.now()));
+      } catch {}
+      fetch("/api/test-series-programs", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active && Array.isArray(d?.programs) && d.programs.length > 0) {
+            writeInstantCache("eca_ts_programs_cache_v1", d.programs);
+          }
+        })
+        .catch(() => {});
+    }, 1500);
+
     return () => {
       active = false;
       cancelSw();
       cancelCms();
+      cancelTsPrewarm();
       try {
         const conn = (navigator as any)?.connection;
         if (conn?.removeEventListener) conn.removeEventListener("change", applyNetMode);

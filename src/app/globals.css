@@ -714,3 +714,16 @@ html.eca-dark .eca-cbt-resume-card {
 html, body {
   overscroll-behavior-y: none;
 }
+
+/* 120Hz Mobile Scroll Optimization (off-screen card virtualization + zero sticky interference) */
+.eca-card-perf {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 230px;
+}
+@keyframes ecaPageSmoothIn {
+  from { opacity: 0.94; }
+  to { opacity: 1; }
+}
+main.min-h-screen {
+  animation: ecaPageSmoothIn 110ms ease-out;
+}

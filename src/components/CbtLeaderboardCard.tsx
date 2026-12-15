@@ -89,10 +89,11 @@ export default function CbtLeaderboardCard({
     setLoading(true);
     setErrorMsg("");
     try {
-      const res = await fetch("/api/test-series-leaderboard", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const postOnce = () =>
+        fetch("/api/test-series-leaderboard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
           slug,
           studentKey: sKey,
           studentName: sName.trim(),
@@ -105,6 +106,13 @@ export default function CbtLeaderboardCard({
           timeTakenSec,
         }),
       });
+      let res: Response;
+      try {
+        res = await postOnce();
+      } catch {
+        await new Promise((r) => setTimeout(r, 1500));
+        res = await postOnce();
+      }
       const d = await res.json();
       if (d?.ok) {
         setRank(d.rank);

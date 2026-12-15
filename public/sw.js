@@ -1,7 +1,8 @@
-const STATIC_CACHE = "eca-static-v32";
-const PAGE_CACHE = "eca-pages-v32";
+const STATIC_CACHE = "eca-static-v33";
+const PAGE_CACHE = "eca-pages-v33";
 const PRECACHE_URLS = [
   "/logo.jpg",
+  "/logo-cbt.png",
   "/hero/aspirant-circle.webp",
   "/manifest.json",
   "/favicon.ico",

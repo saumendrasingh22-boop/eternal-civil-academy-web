@@ -1,13 +1,35 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Home, GraduationCap, Newspaper, FileCheck2, BookOpen } from "lucide-react";
 
 export default function MobileBottomNav() {
   const pathname = usePathname();
+  const router = useRouter();
   const [pressedHref, setPressedHref] = useState<string | null>(null);
+
+  useEffect(() => {
+    const routes = ["/", "/current-affairs", "/test-series", "/material", "/batches"];
+    const run = () => {
+      for (const r of routes) {
+        try {
+          router.prefetch(r);
+        } catch {}
+      }
+    };
+    if (typeof (window as any).requestIdleCallback === "function") {
+      const id = (window as any).requestIdleCallback(run, { timeout: 1200 });
+      return () => {
+        try {
+          (window as any).cancelIdleCallback(id);
+        } catch {}
+      };
+    }
+    const tid = window.setTimeout(run, 650);
+    return () => window.clearTimeout(tid);
+  }, [router]);
 
   const items = [
     { href: "/", label: "Home", icon: Home },

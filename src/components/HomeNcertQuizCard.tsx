@@ -1,5 +1,6 @@
 "use client";
 import DeepShareButton from "@/components/DeepShareButton";
+import { readInstantCache, writeInstantCache } from "@/lib/instantCache";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -265,11 +266,28 @@ export default function HomeNcertQuizCard() {
 
   useEffect(() => {
     let active = true;
+    const cachedArr = readInstantCache<DailyTestMeta[]>("eca_home_ncert_quizzes_cache_v1");
+    if (Array.isArray(cachedArr) && cachedArr.length > 0) {
+      const cachedSorted = [...cachedArr].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+      setTests(cachedSorted);
+      const cachedSc: Record<string, { score: number; total: number }> = {};
+      cachedSorted.forEach((t) => {
+        try {
+          const raw = localStorage.getItem(STORAGE_PREFIX + t.date);
+          if (raw) {
+            const p: SavedAttempt = JSON.parse(raw);
+            if (p.submitted) cachedSc[t.date] = { score: p.score, total: p.total };
+          }
+        } catch {}
+      });
+      setSavedScores(cachedSc);
+    }
     fetch("/api/cms-state?key=daily_practice_tests&_t=" + Date.now(), { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!active) return;
         const arr: DailyTestMeta[] = Array.isArray(d?.value) ? d.value : [];
+        if (arr.length > 0) writeInstantCache("eca_home_ncert_quizzes_cache_v1", arr);
         const sorted = [...arr].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
         setTests(sorted);
         const sc: Record<string, { score: number; total: number }> = {};
