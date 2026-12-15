@@ -501,6 +501,9 @@ export default function LiveCbtSimulatorPage() {
     } catch {}
     allowLeaveRef.current = true;
     (window as any).__ecaTestActive = false;
+    try {
+      document.body.style.overflow = "";
+    } catch {}
     setConfirmModal(null);
     const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
     const stepsBack = hasGuard ? -2 : -1;

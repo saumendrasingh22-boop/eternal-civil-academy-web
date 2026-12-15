@@ -87,26 +87,17 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === "object") setAttemptStats(parsed);
         }
-        // When returning from Live CBT via Back/Pause (history.go), restore exact tab & scroll to exact test card
+        // Queue exact return target without clearing the flag until the DOM card actually scrolls into view!
         if (window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
           const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
           if (rawRet) {
             const ret = JSON.parse(rawRet);
-            window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
             if (ret?.tab === "full" || ret?.tab === "sectional") {
               setActiveSectionTab(ret.tab);
             }
             if (ret?.testId) {
+              setPendingReturnTest({ testId: ret.testId, tab: ret.tab });
               setSharedTargetTestId(ret.testId);
-              const scrollNow = (attempt = 0) => {
-                const el = document.getElementById(`shared-test-${ret.testId}`);
-                if (el) {
-                  el.scrollIntoView({ behavior: "auto", block: "center" });
-                } else if (attempt < 12) {
-                  setTimeout(() => scrollNow(attempt + 1), 80);
-                }
-              };
-              setTimeout(() => scrollNow(0), 60);
             }
           }
         }
@@ -129,6 +120,57 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const [activeSectionTab, setActiveSectionTab] = useState<"sectional" | "full">("sectional");
   const [showScheduleModalId, setShowScheduleModalId] = useState<string | null>(null);
   const [sharedTargetTestId, setSharedTargetTestId] = useState<string | null>(null);
+  const [pendingReturnTest, setPendingReturnTest] = useState<{ testId: string; tab?: "sectional" | "full" } | null>(null);
+
+  // Stop browser native scrollRestoration from clamping scrollY onto the bottom footer while programs load
+  useEffect(() => {
+    if (typeof window === "undefined" || !("scrollRestoration" in window.history)) return;
+    const prev = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    return () => {
+      window.history.scrollRestoration = prev;
+    };
+  }, []);
+
+  // Scroll directly to the exact test card ONLY AFTER programs finish loading and the card is mounted in DOM
+  useEffect(() => {
+    if (loading || !selectedId || !pendingReturnTest?.testId) return;
+    const targetId = pendingReturnTest.testId;
+    if (pendingReturnTest.tab && pendingReturnTest.tab !== activeSectionTab) {
+      setActiveSectionTab(pendingReturnTest.tab);
+      return;
+    }
+    let cancelled = false;
+    const doScroll = () => {
+      if (cancelled) return false;
+      const el = document.getElementById(`shared-test-${targetId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "auto", block: "center" });
+        return true;
+      }
+      return false;
+    };
+    const raf = requestAnimationFrame(() => {
+      const ok = doScroll();
+      if (ok) {
+        // Re-confirm after brief layout settle so nothing can push viewport down to footer
+        setTimeout(doScroll, 120);
+        setTimeout(() => {
+          doScroll();
+          if (!cancelled) {
+            try {
+              window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
+            } catch {}
+            setPendingReturnTest(null);
+          }
+        }, 320);
+      }
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
+  }, [loading, selectedId, activeSectionTab, pendingReturnTest]);
   const [enrollmentGateTest, setEnrollmentGateTest] = useState<ScheduledSeriesTest | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [refreshTick, setRefreshTick] = useState(0);
@@ -179,27 +221,19 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
 
                 setSelectedId(found.id);
 
-                // Restore exact tab + scroll directly to the test card when returning from Pause/Exit
+                // If returning from Live CBT, ensure pendingReturnTest is armed for post-render scroll
                 try {
-                  const isReturning = window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1";
-                  const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
-                  if (isReturning && rawRet) {
-                    const ret = JSON.parse(rawRet);
-                    window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
-                    if (ret?.tab === "full" || ret?.tab === "sectional") {
-                      setActiveSectionTab(ret.tab);
-                    }
-                    if (ret?.testId) {
-                      setSharedTargetTestId(ret.testId);
-                      const scrollToCard = (attempt = 0) => {
-                        const el = document.getElementById(`shared-test-${ret.testId}`);
-                        if (el) {
-                          el.scrollIntoView({ behavior: "auto", block: "center" });
-                        } else if (attempt < 10) {
-                          setTimeout(() => scrollToCard(attempt + 1), 80);
-                        }
-                      };
-                      setTimeout(() => scrollToCard(0), 60);
+                  if (window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+                    const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
+                    if (rawRet) {
+                      const ret = JSON.parse(rawRet);
+                      if (ret?.tab === "full" || ret?.tab === "sectional") {
+                        setActiveSectionTab(ret.tab);
+                      }
+                      if (ret?.testId) {
+                        setPendingReturnTest({ testId: ret.testId, tab: ret.tab });
+                        setSharedTargetTestId(ret.testId);
+                      }
                     }
                   }
                 } catch {}
@@ -271,6 +305,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           setEnrollmentGateTest(null);
           setSharedTargetTestId(null);
           setActiveSectionTab("sectional");
+          window.scrollTo({ top: 0, behavior: "auto" });
+          setTimeout(() => window.scrollTo({ top: 0, behavior: "auto" }), 60);
         } else {
           const qLower = qSeries.toLowerCase();
           const matched = programsRef.current.find(
