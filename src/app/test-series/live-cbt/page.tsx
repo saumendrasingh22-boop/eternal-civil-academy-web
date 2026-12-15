@@ -201,6 +201,8 @@ export default function LiveCbtSimulatorPage() {
               } catch { setTimeLeft(durSec); }
             }
             foundProgMatch = true;
+            if (match.languageMode === "hi_only") setLang("hi");
+            else if (match.languageMode === "en_only") setLang("en");
             setMarkingScheme({
               maxMarks: match.maxMarks ? Number(match.maxMarks) : undefined,
               negativeFraction: match.negativeFraction || (match.negativeMarks === 0 ? "none" : undefined),
@@ -220,6 +222,8 @@ export default function LiveCbtSimulatorPage() {
             question = question || q.questionPdfEnUrl || q.questionPdfHiUrl || q.pdfUrls?.questionEn || "";
             solEn = solEn || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
             solHi = solHi || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
+            if (q.languageMode === "hi_only") setLang("hi");
+            else if (q.languageMode === "en_only") setLang("en");
             if (q.durationMinutes) setQuizDurationSec(Number(q.durationMinutes) * 60);
             if (!foundProgMatch) {
               setMarkingScheme({

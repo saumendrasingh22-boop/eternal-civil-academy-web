@@ -265,7 +265,7 @@ def process_job(job: dict, release_obj: dict) -> None:
 
     try:
         from app.parsers import parse_single_lang_test_txt, merge_hindi_english_tests, QuestionItem
-        from app.pdf_engine import build_test_question_paper_pdf, build_test_solution_pdf
+        from app.pdf_engine import build_test_question_paper_pdf, build_single_lang_question_paper_pdf, build_test_solution_pdf
 
         cbt_questions = job.get("cbtQuestions")
         linked_slug = str(job.get("linkedSmartQuizSlug") or "").strip()
@@ -333,31 +333,63 @@ def process_job(job: dict, release_obj: dict) -> None:
         safe_code = re.sub(r"[^A-Za-z0-9_-]+", "_", meta["code"]).strip("_") or "ECA_TEST"
         rand_hex = secrets.token_hex(4)
 
+        lang_mode = str(meta_in.get("languageMode") or "").strip().lower()
+        if lang_mode not in ("bilingual", "hi_only", "en_only"):
+            lang_mode = "bilingual"
+        # Safety net: if only 1 .txt file was uploaded even in default bilingual mode, auto-use single-language mode
+        if lang_mode == "bilingual" and not (isinstance(cbt_questions, list) and len(cbt_questions) > 0):
+            if hi_txt.strip() and not en_txt.strip():
+                lang_mode = "hi_only"
+            elif en_txt.strip() and not hi_txt.strip():
+                lang_mode = "en_only"
+
         with tempfile.TemporaryDirectory(prefix="eca_ditto_") as tmpdir:
             tdir = Path(tmpdir)
             qp_path = tdir / f"{safe_code}_Question_Paper_{rand_hex}.pdf"
             sol_hi_path = tdir / f"{safe_code}_Solution_Hindi_{rand_hex}.pdf"
             sol_en_path = tdir / f"{safe_code}_Solution_English_{rand_hex}.pdf"
 
-            print(f"[{job_id}] Building 100% Ditto Question Paper PDF ({len(merged)} Qs, Marks={meta['marks']})...")
-            build_test_question_paper_pdf(merged, meta, qp_path)
+            qp_url = ""
+            sol_hi_url = ""
+            sol_en_url = ""
 
-            print(f"[{job_id}] Building Hindi Solution PDF...")
-            build_test_solution_pdf(merged, "hi", meta, sol_hi_path)
-
-            print(f"[{job_id}] Building English Solution PDF...")
-            build_test_solution_pdf(merged, "en", meta, sol_en_path)
-
-            print(f"[{job_id}] Uploading 3 PDFs to GitHub Releases ({RELEASE_TAG})...")
-            qp_url = upload_pdf_to_github(release_obj, qp_path, qp_path.name)
-            sol_hi_url = upload_pdf_to_github(release_obj, sol_hi_path, sol_hi_path.name)
-            sol_en_url = upload_pdf_to_github(release_obj, sol_en_path, sol_en_path.name)
+            if lang_mode == "hi_only":
+                print(f"[{job_id}] Building Hindi-Only 2-Column Question Paper PDF ({len(merged)} Qs, Marks={meta['marks']})...")
+                build_single_lang_question_paper_pdf(merged, "hi", meta, qp_path)
+                print(f"[{job_id}] Building Hindi Solution PDF...")
+                build_test_solution_pdf(merged, "hi", meta, sol_hi_path)
+                print(f"[{job_id}] Uploading 2 Hindi PDFs to GitHub Releases ({RELEASE_TAG})...")
+                qp_url = upload_pdf_to_github(release_obj, qp_path, qp_path.name)
+                sol_hi_url = upload_pdf_to_github(release_obj, sol_hi_path, sol_hi_path.name)
+            elif lang_mode == "en_only":
+                print(f"[{job_id}] Building English-Only 2-Column Question Paper PDF ({len(merged)} Qs, Marks={meta['marks']})...")
+                build_single_lang_question_paper_pdf(merged, "en", meta, qp_path)
+                print(f"[{job_id}] Building English Solution PDF...")
+                build_test_solution_pdf(merged, "en", meta, sol_en_path)
+                print(f"[{job_id}] Uploading 2 English PDFs to GitHub Releases ({RELEASE_TAG})...")
+                qp_url = upload_pdf_to_github(release_obj, qp_path, qp_path.name)
+                sol_en_url = upload_pdf_to_github(release_obj, sol_en_path, sol_en_path.name)
+            else:
+                print(f"[{job_id}] Building 100% Ditto Question Paper PDF ({len(merged)} Qs, Marks={meta['marks']})...")
+                build_test_question_paper_pdf(merged, meta, qp_path)
+                print(f"[{job_id}] Building Hindi Solution PDF...")
+                build_test_solution_pdf(merged, "hi", meta, sol_hi_path)
+                print(f"[{job_id}] Building English Solution PDF...")
+                build_test_solution_pdf(merged, "en", meta, sol_en_path)
+                print(f"[{job_id}] Uploading 3 PDFs to GitHub Releases ({RELEASE_TAG})...")
+                qp_url = upload_pdf_to_github(release_obj, qp_path, qp_path.name)
+                sol_hi_url = upload_pdf_to_github(release_obj, sol_hi_path, sol_hi_path.name)
+                sol_en_url = upload_pdf_to_github(release_obj, sol_en_path, sol_en_path.name)
 
             cbt_quiz = build_cbt_quiz_payload(job, merged)
+            cbt_quiz["languageMode"] = lang_mode
+            cbt_quiz["sourceLang"] = "en" if lang_mode == "en_only" else "hi"
             cbt_quiz["questionPdfEnUrl"] = qp_url
             cbt_quiz["questionPdfHiUrl"] = qp_url
-            cbt_quiz["solutionPdfEnUrl"] = sol_en_url
-            cbt_quiz["solutionPdfHiUrl"] = sol_hi_url
+            if sol_en_url:
+                cbt_quiz["solutionPdfEnUrl"] = sol_en_url
+            if sol_hi_url:
+                cbt_quiz["solutionPdfHiUrl"] = sol_hi_url
             cbt_quiz["pdfUrls"] = {
                 "questionEn": qp_url,
                 "questionHi": qp_url,
@@ -370,6 +402,7 @@ def process_job(job: dict, release_obj: dict) -> None:
                 "jobId": job_id,
                 "programId": program_id,
                 "testId": test_id,
+                "languageMode": lang_mode,
                 "questionPdfUrl": qp_url,
                 "solutionPdfHiUrl": sol_hi_url,
                 "solutionPdfEnUrl": sol_en_url,

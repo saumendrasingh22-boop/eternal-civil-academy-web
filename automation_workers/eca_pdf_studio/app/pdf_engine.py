@@ -3,6 +3,7 @@ import html
 import io
 import logging
 import re
+import tempfile
 from pathlib import Path
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
@@ -2147,6 +2148,249 @@ _TAUTOLOGY_OPT_RE = re.compile(
     r"^(?:(?:क्योंकि\s+)?(?:कथन|दोनों\s+कथन|तीनों\s+कथन|केवल\s+कथन|अभिकथन|कारण|\([AR]\))|(?:because\s+)?(?:statement|both\s+statement|all\s+statement|only\s+statement|assertion|reason|\([AR]\)))",
     flags=re.IGNORECASE,
 )
+
+
+def _render_single_lang_question_chunk_html(
+    questions: list[QuestionItem], lang: str, right_title: str = ""
+) -> str:
+    """Renders authentic 2-column continuous booklet pages for Hindi-Only (Samanya Hindi) or English-Only (CSAT) papers."""
+    is_hi = lang == "hi"
+    blocks = []
+    for q in questions:
+        body = (q.hi_body or q.en_body) if is_hi else (q.en_body or q.hi_body)
+        opts = (q.hi_options or q.en_options) if is_hi else (q.en_options or q.hi_options)
+        body_blocks = _format_question_body_blocks(body)
+        body_html = "".join(
+            f'<div class="q-stem">{b}</div>' if idx == 0 else b
+            for idx, b in enumerate(body_blocks)
+        )
+        opt_blocks = _render_option_blocks(opts, allow_grid=True)
+        opts_html = "".join(opt_blocks)
+        blocks.append(
+            f'<div class="sl-q">'
+            f'<div class="sl-q-row"><span class="sl-q-num">{q.q_no}.</span><div class="sl-q-body">{body_html}</div></div>'
+            f'<div class="sl-q-opts">{opts_html}</div>'
+            f'</div>'
+        )
+
+    lang_attr = "hi" if is_hi else "en"
+    font_fam = '"Noto Sans Devanagari", "Noto Sans", sans-serif' if is_hi else '"Noto Sans", "Noto Sans Devanagari", sans-serif'
+    return f"""<!DOCTYPE html>
+<html lang="{lang_attr}">
+<head>
+<meta charset="utf-8" />
+<style>
+{_common_page_css()}
+body {{
+    font-family: {font_fam};
+    font-size: 9.8pt;
+    line-height: 1.42;
+    color: #111111;
+}}
+.sl-flow {{
+    column-count: 2;
+    column-gap: 7.5mm;
+    column-rule: 0.7pt solid #444444;
+    width: 100%;
+}}
+.sl-q {{
+    margin-bottom: 3.6mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.sl-q-row {{
+    display: flex;
+    align-items: flex-start;
+}}
+.sl-q-num {{
+    font-weight: 800;
+    min-width: 7mm;
+    padding-right: 1.2mm;
+    flex-shrink: 0;
+}}
+.sl-q-body {{
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    overflow-wrap: break-word;
+}}
+.sl-q-opts {{
+    margin-left: 7mm;
+    margin-top: 1.1mm;
+}}
+.q-stem, .q-stem-cont, .q-cont, .q-ar, .q-ar-cont {{
+    margin: 0;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.q-cont {{ margin-top: 0.7mm; }}
+.q-stmt {{
+    margin: 0.45mm 0 0 1mm;
+    padding-left: 4.5mm;
+    text-indent: -4.5mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.q-stmt-cont {{
+    margin: 0 0 0 1mm;
+    padding-left: 4.5mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.stmt-num {{ font-weight: 600; }}
+.q-code-lbl {{ margin-top: 0.7mm; }}
+.match-table, .match-table-row {{
+    width: 100%;
+    margin: 1.1mm 0;
+    font-size: 0.90em;
+    line-height: 1.3;
+    text-align: left;
+    break-inside: auto;
+}}
+.match-row {{ display: block; width: 100%; break-inside: auto; }}
+.match-cell {{
+    display: inline-block;
+    vertical-align: top;
+    width: 49%;
+    padding: 0.4mm 1mm 0.4mm 0;
+    box-sizing: border-box;
+    text-align: left;
+}}
+.match-hdr {{ font-weight: 700; padding-bottom: 0.6mm; }}
+.opt-grid {{ width: 100%; break-inside: auto; }}
+.opt-grid-row {{ display: block; width: 100%; break-inside: auto; }}
+.opt-grid-cell {{
+    display: inline-block;
+    vertical-align: top;
+    width: 49%;
+    padding: 0.35mm 1mm 0.35mm 0;
+    box-sizing: border-box;
+}}
+.opt-grid-full {{ width: 100%; padding: 0.35mm 0; }}
+.opt-pair-table {{ width: 100%; break-inside: auto; }}
+.pair-row {{
+    display: flex;
+    width: 100%;
+    align-items: flex-start;
+    padding: 0.35mm 0;
+    break-inside: auto;
+}}
+.pair-lbl {{
+    width: 6.8mm;
+    flex-shrink: 0;
+    font-weight: 700;
+    white-space: nowrap;
+    padding-right: 1mm;
+    box-sizing: border-box;
+}}
+.pair-left {{ flex-shrink: 0; padding-right: 1.5mm; box-sizing: border-box; }}
+.pair-dash {{
+    width: 10mm;
+    flex-shrink: 0;
+    text-align: center;
+    padding: 0 1.5mm;
+    white-space: nowrap;
+    box-sizing: border-box;
+}}
+.pair-right {{ flex: 1; padding-left: 1.5mm; box-sizing: border-box; }}
+.pair-nowrap {{ white-space: nowrap; }}
+.pair-e {{ flex: 1; }}
+.opt-row {{
+    margin-bottom: 0.55mm;
+    padding-left: 6.8mm;
+    text-indent: -6.8mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.opt-row-cont {{
+    margin: 0;
+    padding-left: 6.8mm;
+    break-inside: auto;
+    orphans: 1;
+    widows: 1;
+}}
+.opt-lbl {{ font-weight: 700; margin-right: 0.6mm; }}
+</style>
+</head>
+<body>
+{_running_chrome_html(right_title)}
+<div class="sl-flow">
+{"".join(blocks)}
+</div>
+</body>
+</html>"""
+
+
+def build_single_lang_question_paper_pdf(
+    questions: list[QuestionItem],
+    lang: str,
+    meta: dict,
+    output_path: Path,
+    progress_cb=None,
+) -> Path:
+    """Generates a clean single-language (Hindi-Only or English-Only) 2-column continuous Question Paper PDF with Cover, Rough Work & 1-page OMR."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    is_hi = lang == "hi"
+    has_five = any(("e" in (q.hi_options or {}) or "e" in (q.en_options or {})) for q in questions)
+    total_q = len(questions)
+    right_title = f"{meta.get('code', '')} • {meta.get('subject', '')}".strip(" •")
+
+    with tempfile.TemporaryDirectory(prefix="eca_sl_qp_") as tmpdir:
+        tmp = Path(tmpdir)
+        part_files: list[Path] = []
+        section_bookmarks: list[tuple[str, int]] = []
+        cur_page = 0
+
+        if progress_cb:
+            progress_cb("🎨 Single-Language Cover तैयार हो रहा है...")
+        cover_html = (
+            _build_hindi_cover_html(meta, total_q, has_five)
+            if is_hi
+            else _build_english_back_cover_html(meta, total_q, has_five)
+        )
+        cover_pdf = tmp / "00_cover.pdf"
+        HTML(string=cover_html).write_pdf(str(cover_pdf))
+        part_files.append(cover_pdf)
+        section_bookmarks.append(("Cover (Hindi)" if is_hi else "Cover (English)", cur_page))
+        cur_page += len(PdfReader(str(cover_pdf)).pages)
+
+        if progress_cb:
+            progress_cb(f"📝 {total_q} प्रश्नों का 2-कॉलम पेपर बन रहा है...")
+        q_html = _render_single_lang_question_chunk_html(questions, lang, right_title)
+        q_pdf = tmp / "01_questions.pdf"
+        HTML(string=q_html).write_pdf(str(q_pdf))
+        part_files.append(q_pdf)
+        section_bookmarks.append((f"Question Paper (1-{total_q})", cur_page))
+        cur_page += len(PdfReader(str(q_pdf)).pages)
+
+        rough_html = _build_rough_pages_html(right_title, count=1)
+        rough_pdf = tmp / "02_rough.pdf"
+        HTML(string=rough_html).write_pdf(str(rough_pdf))
+        part_files.append(rough_pdf)
+        section_bookmarks.append(("Rough Work", cur_page))
+        cur_page += len(PdfReader(str(rough_pdf)).pages)
+
+        omr_html = _build_omr_sheet_html(meta, total_q, has_five)
+        omr_pdf = tmp / "03_omr.pdf"
+        HTML(string=omr_html).write_pdf(str(omr_pdf))
+        part_files.append(omr_pdf)
+        section_bookmarks.append((f"OMR Answer Sheet ({total_q} Qs)", cur_page))
+        cur_page += len(PdfReader(str(omr_pdf)).pages)
+
+        lang_label = "Hindi Question Paper" if is_hi else "English Question Paper"
+        pdf_meta = {
+            "/Title": f"{meta.get('series_title', 'Test Series')} - {meta.get('code', '')} {lang_label}".strip(),
+            "/Author": ACADEMY_NAME,
+            "/Subject": f"{meta.get('subject', 'General Studies')} ({total_q} Questions)",
+            "/Creator": f"{ACADEMY_NAME} PDF Engine",
+        }
+        _merge_pdfs(part_files, output_path, stamp_numbers=True, skip_first=1, skip_last=1, bookmarks=section_bookmarks, pdf_meta=pdf_meta)
+    return output_path
 
 
 def _format_exp_para(text: str) -> str:

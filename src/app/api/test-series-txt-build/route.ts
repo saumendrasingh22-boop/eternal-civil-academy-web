@@ -35,6 +35,7 @@ interface TxtBuildJob {
     negativeFraction?: string;
     negativeMarks?: number;
     testType?: string;
+    languageMode?: string;
     priceInr?: number;
   };
   createdAt: string;
@@ -222,6 +223,7 @@ export async function POST(req: NextRequest) {
           positiveMarks: meta.positiveMarks !== undefined ? Number(meta.positiveMarks) : undefined,
           negativeFraction: meta.negativeFraction ? String(meta.negativeFraction) : undefined,
           testType: meta.testType ? String(meta.testType) : undefined,
+          languageMode: meta.languageMode ? String(meta.languageMode) : undefined,
           negativeMarks: meta.negativeMarks !== undefined ? Number(meta.negativeMarks) : undefined,
           priceInr: Number(meta.priceInr) || 0,
         },
@@ -344,6 +346,7 @@ export async function POST(req: NextRequest) {
           positiveMarks: pos,
           negativeFraction: negFraction,
           negativeMarks: neg,
+          languageMode: String(meta.languageMode || targetTest?.languageMode || "bilingual"),
           priceInr: Number(meta.priceInr ?? targetProgram?.priceInr) || 0,
         },
         createdAt: new Date().toISOString(),
@@ -376,6 +379,7 @@ export async function POST(req: NextRequest) {
                       isDemoFree: body?.isDemoFree !== undefined ? Boolean(body.isDemoFree) : t.isDemoFree,
                       scheduledAtIso: meta.scheduledAtIso ? String(meta.scheduledAtIso) : t.scheduledAtIso,
                       manualOverride: meta.manualOverride || t.manualOverride,
+                      languageMode: (meta.languageMode || t.languageMode || "bilingual") as "bilingual" | "hi_only" | "en_only",
                       maxMarks: marksNum,
                       negativeFraction: negFraction as "1/3" | "1/4" | "none",
                       negativeMarks: neg,
@@ -501,6 +505,7 @@ export async function POST(req: NextRequest) {
                     : (prog.sectionalTestsCount || 0) > 0 && (prog.fullLengthTestsCount || 0) > 0
                       ? (t.testNumber <= (prog.sectionalTestsCount || 0) ? "sectional" : "full")
                       : undefined),
+              languageMode: t.languageMode || "bilingual",
               priceInr: Number(prog.priceInr) || 0,
             },
             createdAt: new Date().toISOString(),
@@ -660,18 +665,35 @@ export async function POST(req: NextRequest) {
                 pdfBuildMessage: errorMessage,
               };
             }
+            const lmRaw = String(body?.languageMode || t.languageMode || "bilingual").trim().toLowerCase();
+            const lm = (lmRaw === "hi_only" || lmRaw === "en_only" ? lmRaw : "bilingual") as "bilingual" | "hi_only" | "en_only";
+            const nextSolHi =
+              lm === "en_only"
+                ? undefined
+                : String(body?.solutionPdfHiUrl || t.solutionPdfHiUrl || "") || undefined;
+            const nextSolEn =
+              lm === "hi_only"
+                ? undefined
+                : String(body?.solutionPdfEnUrl || t.solutionPdfEnUrl || "") || undefined;
+            const pdfLabel =
+              lm === "hi_only"
+                ? "2 Hindi PDFs"
+                : lm === "en_only"
+                ? "2 English PDFs"
+                : "3 Ditto PDFs";
             return {
               ...t,
+              languageMode: lm,
               storageMode: "github" as const,
               questionPdfEnUrl: String(body?.questionPdfUrl || t.questionPdfEnUrl || ""),
               questionPdfHiUrl: undefined,
-              solutionPdfHiUrl: String(body?.solutionPdfHiUrl || t.solutionPdfHiUrl || ""),
-              solutionPdfEnUrl: String(body?.solutionPdfEnUrl || t.solutionPdfEnUrl || ""),
+              solutionPdfHiUrl: nextSolHi,
+              solutionPdfEnUrl: nextSolEn,
               totalQuestions: Number(body?.totalQuestions) || t.totalQuestions,
               linkedSmartQuizSlug: linkedSlug || t.linkedSmartQuizSlug,
               pdfBuildStatus: "ready" as const,
               pdfBuildJobId: jobId || t.pdfBuildJobId,
-              pdfBuildMessage: `Ready: 3 Ditto PDFs (${Number(body?.totalQuestions) || 0} Qs • Updated ${stampIst})`,
+              pdfBuildMessage: `Ready: ${pdfLabel} (${Number(body?.totalQuestions) || 0} Qs • Updated ${stampIst})`,
             };
           }),
         };

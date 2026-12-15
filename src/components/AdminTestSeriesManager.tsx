@@ -303,9 +303,18 @@ export default function AdminTestSeriesManager() {
       setCardMsg(t.id, "error", "Please enter Test Series Title first.");
       return;
     }
+    const langMode = t.languageMode || "bilingual";
     const pair = txtFilesMap[t.id] || {};
-    if (!pair.en && !pair.hi) {
-      setCardMsg(t.id, "error", "Please select both English .txt and Hindi .txt files first.");
+    if (langMode === "hi_only" && !pair.hi) {
+      setCardMsg(t.id, "error", "Please select Hindi .txt file first (Hindi Only mode).");
+      return;
+    }
+    if (langMode === "en_only" && !pair.en) {
+      setCardMsg(t.id, "error", "Please select English .txt file first (English Only mode).");
+      return;
+    }
+    if (langMode === "bilingual" && !pair.en && !pair.hi) {
+      setCardMsg(t.id, "error", "Please select English .txt and Hindi .txt files first.");
       return;
     }
     const token = await getFreshAdminAccessToken();
@@ -330,8 +339,8 @@ export default function AdminTestSeriesManager() {
       const savedProg: TestSeriesProgram = saveData.program;
       setEditing(savedProg);
 
-      const englishTxt = pair.en ? await pair.en.text() : "";
-      const hindiTxt = pair.hi ? await pair.hi.text() : "";
+      const englishTxt = langMode === "hi_only" ? "" : (pair.en ? await pair.en.text() : "");
+      const hindiTxt = langMode === "en_only" ? "" : (pair.hi ? await pair.hi.text() : "");
       const hrs = Math.max(0.5, Math.round(((t.durationMinutes || 120) / 60) * 10) / 10);
       const timeLabel = hrs === 1 ? "1 Hour" : `${hrs} Hours`;
 
@@ -357,6 +366,7 @@ export default function AdminTestSeriesManager() {
             durationMinutes: t.durationMinutes || 120,
             negativeFraction: t.negativeFraction || "1/3",
             negativeMarks: t.negativeMarks !== undefined ? t.negativeMarks : 0.33,
+            languageMode: langMode,
             priceInr: savedProg.priceInr || 0,
           },
         }),
@@ -519,6 +529,7 @@ export default function AdminTestSeriesManager() {
             negativeMarks: t.negativeMarks !== undefined ? t.negativeMarks : 0.33,
             priceInr: editing.priceInr || 0,
             scheduledAtIso: t.scheduledAtIso,
+            languageMode: t.languageMode || "bilingual",
             manualOverride: t.manualOverride || "auto",
           },
         }),
@@ -1178,7 +1189,7 @@ export default function AdminTestSeriesManager() {
                     className="w-28 rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-[#0B1B3D]"
                   />
                   <div className="flex items-center gap-1 mt-1">
-                    {[50, 100, 140, 150].map((preset) => (
+                    {[60, 100, 140, 150].map((preset) => (
                       <button
                         key={preset}
                         type="button"
@@ -1206,7 +1217,7 @@ export default function AdminTestSeriesManager() {
                     className="w-28 rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-[#0B1B3D]"
                   />
                   <div className="flex items-center gap-1 mt-1">
-                    {[100, 150, 200, 300].map((preset) => (
+                    {[60, 100, 150, 200, 300].map((preset) => (
                       <button
                         key={preset}
                         type="button"
@@ -1572,7 +1583,7 @@ export default function AdminTestSeriesManager() {
                                 className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
                               />
                               <div className="flex flex-wrap items-center gap-1 mt-1">
-                                {[50, 100, 140, 150].map((preset) => (
+                                {[60, 100, 140, 150].map((preset) => (
                                   <button
                                     key={preset}
                                     type="button"
@@ -1627,7 +1638,7 @@ export default function AdminTestSeriesManager() {
                                 className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
                               />
                               <div className="flex flex-wrap items-center gap-1 mt-1">
-                                {[100, 150, 200, 300].map((preset) => (
+                                {[60, 100, 150, 200, 300].map((preset) => (
                                   <button
                                     key={preset}
                                     type="button"
@@ -1708,72 +1719,128 @@ export default function AdminTestSeriesManager() {
                             </div>
                           </div>
 
-                          <div className="space-y-2 pt-1 border-t border-indigo-200/70">
-                            <div className="text-[11px] font-bold text-indigo-950">
-                              {isReady
-                                ? "Update PDFs (Optional): Existing 3 PDFs stay unchanged on Save. Upload new .txt files ONLY if you want to replace PDFs."
-                                : "Upload English .txt + Hindi .txt to generate 3 Ditto PDFs + Live CBT:"}
+                          <div className="space-y-2.5 pt-1.5 border-t border-indigo-200/70">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-[11px] font-bold text-indigo-950">
+                                {(() => {
+                                  const lm = t.languageMode || "bilingual";
+                                  if (isReady) {
+                                    return "Update PDFs (Optional): Existing PDFs stay unchanged on Save. Upload new .txt ONLY to replace PDFs.";
+                                  }
+                                  if (lm === "hi_only") return "Hindi Only Mode (सामान्य हिंदी): केवल 1 Hindi .txt अपलोड करें (2-Column Hindi QP + Hindi Solution + Live CBT):";
+                                  if (lm === "en_only") return "English Only Mode (CSAT / EN): Upload 1 English .txt only (2-Column English QP + English Solution + Live CBT):";
+                                  return "Upload English .txt + Hindi .txt to generate 3 Ditto PDFs + Live CBT:";
+                                })()}
+                              </div>
+                              <div className="inline-flex rounded-lg border border-indigo-300 bg-white p-0.5 text-[10px] font-extrabold">
+                                {([
+                                  { id: "bilingual", label: "Bilingual (EN+HI)" },
+                                  { id: "hi_only", label: "Hindi Only (हिंदी)" },
+                                  { id: "en_only", label: "English Only" },
+                                ] as const).map((opt) => (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() => updateTest(t.id, { languageMode: opt.id })}
+                                    className={`px-2 py-0.5 rounded-md transition ${
+                                      (t.languageMode || "bilingual") === opt.id
+                                        ? "bg-indigo-700 text-white shadow-sm"
+                                        : "text-indigo-900 hover:bg-indigo-50"
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 items-center">
-                              <label className="flex items-center justify-between gap-2 rounded-lg border-2 border-dashed border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-indigo-950 cursor-pointer hover:border-indigo-600 transition">
-                                <span className="truncate">
-                                  {txtFilesMap[t.id]?.en
-                                    ? `✓ EN: ${txtFilesMap[t.id]?.en?.name}`
-                                    : isReady
-                                    ? "1. New English .txt (Optional)"
-                                    : "1. Upload English .txt"}
-                                </span>
-                                <Upload className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
-                                <input
-                                  type="file"
-                                  accept=".txt,text/plain"
-                                  className="hidden"
-                                  onChange={(e) => {
-                                    const f = e.target.files?.[0];
-                                    if (f) {
-                                      setTxtFilesMap((prev) => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), en: f } }));
-                                    }
-                                    e.currentTarget.value = "";
-                                  }}
-                                />
-                              </label>
 
-                              <label className="flex items-center justify-between gap-2 rounded-lg border-2 border-dashed border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-indigo-950 cursor-pointer hover:border-indigo-600 transition">
-                                <span className="truncate">
-                                  {txtFilesMap[t.id]?.hi
-                                    ? `✓ HI: ${txtFilesMap[t.id]?.hi?.name}`
-                                    : isReady
-                                    ? "2. New Hindi .txt (Optional)"
-                                    : "2. Upload Hindi .txt"}
-                                </span>
-                                <Upload className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
-                                <input
-                                  type="file"
-                                  accept=".txt,text/plain"
-                                  className="hidden"
-                                  onChange={(e) => {
-                                    const f = e.target.files?.[0];
-                                    if (f) {
-                                      setTxtFilesMap((prev) => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), hi: f } }));
-                                    }
-                                    e.currentTarget.value = "";
-                                  }}
-                                />
-                              </label>
+                            {(() => {
+                              const lm = t.languageMode || "bilingual";
+                              const canRun =
+                                lm === "hi_only"
+                                  ? Boolean(txtFilesMap[t.id]?.hi)
+                                  : lm === "en_only"
+                                  ? Boolean(txtFilesMap[t.id]?.en)
+                                  : Boolean(txtFilesMap[t.id]?.en || txtFilesMap[t.id]?.hi);
+                              return (
+                                <div className={`grid grid-cols-1 ${lm === "bilingual" ? "md:grid-cols-3" : "md:grid-cols-2"} gap-2.5 items-center`}>
+                                  {lm !== "hi_only" && (
+                                    <label className="flex items-center justify-between gap-2 rounded-lg border-2 border-dashed border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-indigo-950 cursor-pointer hover:border-indigo-600 transition">
+                                      <span className="truncate">
+                                        {txtFilesMap[t.id]?.en
+                                          ? `✓ EN: ${txtFilesMap[t.id]?.en?.name}`
+                                          : isReady
+                                          ? "New English .txt (Optional)"
+                                          : lm === "en_only"
+                                          ? "Upload English .txt (Required)"
+                                          : "1. Upload English .txt"}
+                                      </span>
+                                      <Upload className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
+                                      <input
+                                        type="file"
+                                        accept=".txt,text/plain"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                          const f = e.target.files?.[0];
+                                          if (f) {
+                                            setTxtFilesMap((prev) => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), en: f } }));
+                                          }
+                                          e.currentTarget.value = "";
+                                        }}
+                                      />
+                                    </label>
+                                  )}
 
-                              <button
-                                type="button"
-                                disabled={buildingTestId === t.id || (!txtFilesMap[t.id]?.en && !txtFilesMap[t.id]?.hi)}
-                                onClick={() => handleBuildDittoFromTxt(t)}
-                                className="rounded-lg bg-indigo-700 hover:bg-indigo-800 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-extrabold px-4 py-2.5 shadow-sm transition"
-                              >
-                                {buildingTestId === t.id
-                                  ? "Starting Build..."
-                                  : isReady
-                                  ? "Update 3 PDFs + Live CBT"
-                                  : "Generate 3 Ditto PDFs + Live CBT"}
-                              </button>
-                            </div>
+                                  {lm !== "en_only" && (
+                                    <label className="flex items-center justify-between gap-2 rounded-lg border-2 border-dashed border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-indigo-950 cursor-pointer hover:border-indigo-600 transition">
+                                      <span className="truncate">
+                                        {txtFilesMap[t.id]?.hi
+                                          ? `✓ HI: ${txtFilesMap[t.id]?.hi?.name}`
+                                          : isReady
+                                          ? "New Hindi .txt (Optional)"
+                                          : lm === "hi_only"
+                                          ? "Upload Hindi .txt (सामान्य हिंदी)"
+                                          : "2. Upload Hindi .txt"}
+                                      </span>
+                                      <Upload className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
+                                      <input
+                                        type="file"
+                                        accept=".txt,text/plain"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                          const f = e.target.files?.[0];
+                                          if (f) {
+                                            setTxtFilesMap((prev) => ({ ...prev, [t.id]: { ...(prev[t.id] || {}), hi: f } }));
+                                          }
+                                          e.currentTarget.value = "";
+                                        }}
+                                      />
+                                    </label>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    disabled={buildingTestId === t.id || !canRun}
+                                    onClick={() => handleBuildDittoFromTxt(t)}
+                                    className="rounded-lg bg-indigo-700 hover:bg-indigo-800 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-extrabold px-4 py-2.5 shadow-sm transition"
+                                  >
+                                    {buildingTestId === t.id
+                                      ? "Starting Build..."
+                                      : lm === "hi_only"
+                                      ? isReady
+                                        ? "Update Hindi PDFs + Live CBT"
+                                        : "Generate Hindi QP + Solution + CBT"
+                                      : lm === "en_only"
+                                      ? isReady
+                                        ? "Update English PDFs + Live CBT"
+                                        : "Generate English QP + Solution + CBT"
+                                      : isReady
+                                      ? "Update 3 PDFs + Live CBT"
+                                      : "Generate 3 Ditto PDFs + Live CBT"}
+                                  </button>
+                                </div>
+                              );
+                            })()}
                           </div>
 
                           {(cMsg || t.pdfBuildMessage) && (

@@ -1,5 +1,6 @@
 export type PdfStorageMode = "private" | "github";
 export type TestManualOverride = "auto" | "force_locked" | "force_unlocked";
+export type TestLanguageMode = "bilingual" | "hi_only" | "en_only";
 
 export interface ScheduledSeriesTest {
   id: string;
@@ -20,6 +21,7 @@ export interface ScheduledSeriesTest {
   negativeMarks?: number;
   negativeFraction?: "1/3" | "1/4" | "none";
   testType?: "sectional" | "full";
+  languageMode?: TestLanguageMode;
   pdfBuildStatus?: "idle" | "queued" | "building" | "ready" | "error";
   pdfBuildMessage?: string;
   pdfBuildJobId?: string;
