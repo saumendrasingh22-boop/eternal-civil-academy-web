@@ -8,6 +8,7 @@ import CbtLeaderboardCard from "@/components/CbtLeaderboardCard";
 import DarkModeToggle from "@/components/DarkModeToggle";
 import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
 import CbtSwipeDeck from "@/components/CbtSwipeDeck";
+import { pushStudentCloudNow } from "@/lib/studentCloudSync";
 import {
   exportMistakesPdfReport,
   exportTestPaperPdf,
@@ -599,6 +600,7 @@ export default function LiveCbtSimulatorPage() {
           pausedAt: new Date().toISOString(),
         };
         window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
+        pushStudentCloudNow(true);
         window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
         const sp = new URLSearchParams(window.location.search);
         const spTestId = (sp.get("testId") || "").trim();
@@ -815,6 +817,7 @@ export default function LiveCbtSimulatorPage() {
           };
       all[slugKey] = nextRec;
       window.localStorage.setItem("eca_cbt_attempts_v1", JSON.stringify(all));
+        pushStudentCloudNow(true);
       setAttemptInfo({
         attempts: nextRec.attempts,
         firstScore: nextRec.firstScore,

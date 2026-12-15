@@ -7,6 +7,7 @@ import { Send, Menu, X, ShieldCheck, ChevronDown, ArrowLeft } from "lucide-react
 import PwaInstaller from "./PwaInstaller";
 import GlobalSearchModal from "./GlobalSearchModal";
 import DarkModeToggle from "./DarkModeToggle";
+import StudentAuthButton from "./StudentAuthButton";
 import {
   loadNoCodeCms,
   DEFAULT_NAV_ITEMS,
@@ -120,7 +121,8 @@ export default function Navbar() {
               </button>
             )}
             {/* Mobile order: [Back (left)] ... [DarkMode] [App Install] [Search] [Menu] | Laptop order: [Back] [Search] [DarkMode] [App Install] [Links...] */}
-            <div className="order-1 sm:order-2 flex items-center">
+            <div className="order-1 sm:order-2 flex items-center gap-1.5">
+              <StudentAuthButton />
               <DarkModeToggle />
             </div>
             <div className="order-2 sm:order-3 flex items-center">

@@ -1,0 +1,225 @@
+"use client";
+
+import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
+
+export interface StudentProfileMeta {
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  targetExam?: string;
+  preferredLang?: "en" | "hi";
+  avatarUrl?: string;
+}
+
+export interface StudentCloudPayload {
+  profile: StudentProfileMeta;
+  attempts: Record<string, any>;
+  paused: Record<string, any>;
+  savedQuestions: Record<string, any>;
+  bookmarks: any[];
+  orders: any[];
+  syncedAt?: string;
+}
+
+const KEYS = {
+  profile: "eca_student_profile_v1",
+  attempts: "eca_cbt_attempts_v1",
+  paused: "eca_cbt_paused_v1",
+  savedQuestions: "eca_saved_questions_v1",
+  bookmarks: "eca_saved_bookmarks_v1",
+  orders: "eca_upi_payment_orders_v3",
+};
+
+function readJson<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, val: any) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(val));
+  } catch {}
+}
+
+export function readLocalStudentSnapshot(): StudentCloudPayload {
+  return {
+    profile: readJson<StudentProfileMeta>(KEYS.profile, {}),
+    attempts: readJson<Record<string, any>>(KEYS.attempts, {}),
+    paused: readJson<Record<string, any>>(KEYS.paused, {}),
+    savedQuestions: readJson<Record<string, any>>(KEYS.savedQuestions, {}),
+    bookmarks: readJson<any[]>(KEYS.bookmarks, []),
+    orders: readJson<any[]>(KEYS.orders, []),
+  };
+}
+
+function mergeAttempts(localObj: Record<string, any>, cloudObj: Record<string, any>) {
+  const out: Record<string, any> = { ...cloudObj };
+  for (const [slug, lRec] of Object.entries(localObj || {})) {
+    const cRec = out[slug];
+    if (!cRec) {
+      out[slug] = lRec;
+    } else {
+      const lCount = Number(lRec?.attempts || 0);
+      const cCount = Number(cRec?.attempts || 0);
+      out[slug] = lCount >= cCount ? { ...cRec, ...lRec } : { ...lRec, ...cRec };
+    }
+  }
+  return out;
+}
+
+function mergePaused(localObj: Record<string, any>, cloudObj: Record<string, any>) {
+  const out: Record<string, any> = { ...cloudObj };
+  for (const [slug, lRec] of Object.entries(localObj || {})) {
+    const cRec = out[slug];
+    if (!cRec) {
+      out[slug] = lRec;
+    } else {
+      const lTs = Date.parse(lRec?.pausedAt || "") || 0;
+      const cTs = Date.parse(cRec?.pausedAt || "") || 0;
+      out[slug] = lTs >= cTs ? lRec : cRec;
+    }
+  }
+  return out;
+}
+
+function mergeSavedQuestions(localObj: Record<string, any>, cloudObj: Record<string, any>) {
+  const out: Record<string, any> = { ...cloudObj };
+  for (const [slug, lMap] of Object.entries(localObj || {})) {
+    out[slug] = { ...(out[slug] || {}), ...(lMap || {}) };
+  }
+  return out;
+}
+
+function mergeOrders(localArr: any[], cloudArr: any[]) {
+  const map = new Map<string, any>();
+  for (const o of [...(Array.isArray(cloudArr) ? cloudArr : []), ...(Array.isArray(localArr) ? localArr : [])]) {
+    const k = String(o?.id || `${o?.itemId || ""}:${o?.utrNumber || ""}`);
+    if (!k) continue;
+    const prev = map.get(k);
+    if (!prev || o?.status === "Approved") {
+      map.set(k, o);
+    }
+  }
+  return Array.from(map.values());
+}
+
+function mergeBookmarks(localArr: any[], cloudArr: any[]) {
+  const map = new Map<string, any>();
+  for (const b of [...(Array.isArray(cloudArr) ? cloudArr : []), ...(Array.isArray(localArr) ? localArr : [])]) {
+    const k = String(b?.id || b?.url || b?.title || JSON.stringify(b));
+    map.set(k, b);
+  }
+  return Array.from(map.values()).slice(0, 200);
+}
+
+/**
+ * Pulls student cloud state on login, smart-merges with local device data
+ * (preserving old local attempts & paid unlocks), updates localStorage, and pushes merged result.
+ */
+export async function pullAndMergeStudentCloud(
+  accessToken: string,
+  authMeta?: { email?: string; fullName?: string; avatarUrl?: string }
+): Promise<StudentCloudPayload | null> {
+  if (typeof window === "undefined" || !accessToken) return null;
+  try {
+    const localSnap = readLocalStudentSnapshot();
+    const res = await fetch("/api/student-sync", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
+    const json = res.ok ? await res.json() : null;
+    const cloud: Partial<StudentCloudPayload> = json?.data || {};
+
+    const merged: StudentCloudPayload = {
+      profile: {
+        ...cloud.profile,
+        ...localSnap.profile,
+        email: authMeta?.email || localSnap.profile?.email || cloud.profile?.email || "",
+        fullName:
+          localSnap.profile?.fullName ||
+          cloud.profile?.fullName ||
+          authMeta?.fullName ||
+          (authMeta?.email ? authMeta.email.split("@")[0] : ""),
+        avatarUrl: authMeta?.avatarUrl || cloud.profile?.avatarUrl || localSnap.profile?.avatarUrl || "",
+      },
+      attempts: mergeAttempts(localSnap.attempts, cloud.attempts || {}),
+      paused: mergePaused(localSnap.paused, cloud.paused || {}),
+      savedQuestions: mergeSavedQuestions(localSnap.savedQuestions, cloud.savedQuestions || {}),
+      bookmarks: mergeBookmarks(localSnap.bookmarks, cloud.bookmarks || []),
+      orders: mergeOrders(localSnap.orders, cloud.orders || []),
+    };
+
+    writeJson(KEYS.profile, merged.profile);
+    writeJson(KEYS.attempts, merged.attempts);
+    writeJson(KEYS.paused, merged.paused);
+    writeJson(KEYS.savedQuestions, merged.savedQuestions);
+    writeJson(KEYS.bookmarks, merged.bookmarks);
+    writeJson(KEYS.orders, merged.orders);
+
+    window.dispatchEvent(new Event("eca-upi-orders-updated"));
+    window.dispatchEvent(new Event("eca-student-sync-updated"));
+
+    // Push merged state back to cloud silently
+    fetch("/api/student-sync", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ data: merged }),
+    }).catch(() => {});
+
+    return merged;
+  } catch {
+    return null;
+  }
+}
+
+let pushTimer: number | null = null;
+
+/**
+ * On-demand cloud push (only called on Test Submit, Test Pause, Payment Unlock, or Profile Save).
+ * Silently skips if user is in Guest mode — zero extra network calls!
+ */
+export function pushStudentCloudNow(immediate = false): void {
+  if (typeof window === "undefined") return;
+  const run = async () => {
+    try {
+      const sb = getSupabaseBrowserClient();
+      if (!sb) return;
+      const { data } = await sb.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) return;
+      const snapshot = readLocalStudentSnapshot();
+      await fetch("/api/student-sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ data: snapshot }),
+      });
+    } catch {}
+  };
+
+  if (pushTimer) {
+    window.clearTimeout(pushTimer);
+    pushTimer = null;
+  }
+  if (immediate) {
+    void run();
+  } else {
+    pushTimer = window.setTimeout(() => {
+      pushTimer = null;
+      void run();
+    }, 800);
+  }
+}
