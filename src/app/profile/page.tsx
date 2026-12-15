@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   User,
@@ -13,19 +13,27 @@ import {
   Award,
   Save,
   RefreshCw,
+  Camera,
+  Copy,
+  Check,
+  Trash2,
+  Loader2,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import {
   readLocalStudentSnapshot,
   pushStudentCloudNow,
   pullAndMergeStudentCloud,
+  saveStudentProfilePatch,
+  compressAvatarFile,
+  formatStudentId,
   type StudentProfileMeta,
 } from "@/lib/studentCloudSync";
 
 const TARGET_EXAMS = ["UPSC CSE", "UPPSC PCS", "UPPSC RO/ARO", "BPSC", "MPPSC", "RPSC", "Other State PCS"];
 
 export default function StudentProfilePage() {
-  const [authUser, setAuthUser] = useState<{ id: string; email: string; avatarUrl: string } | null>(null);
+  const [authUser, setAuthUser] = useState<{ id: string; studentCode: string; email: string; avatarUrl: string } | null>(null);
   const [profile, setProfile] = useState<StudentProfileMeta>({});
   const [attempts, setAttempts] = useState<Record<string, any>>({});
   const [paused, setPaused] = useState<Record<string, any>>({});
@@ -33,6 +41,9 @@ export default function StudentProfilePage() {
   const [approvedOrders, setApprovedOrders] = useState<any[]>([]);
   const [saveToast, setSaveToast] = useState("");
   const [syncing, setSyncing] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadLocal = () => {
     const snap = readLocalStudentSnapshot();
@@ -52,12 +63,16 @@ export default function StudentProfilePage() {
   useEffect(() => {
     loadLocal();
     const sb = getSupabaseBrowserClient();
+    const onSync = () => loadLocal();
+    window.addEventListener("eca-student-sync-updated", onSync);
+
     if (sb) {
       sb.auth.getSession().then(({ data }) => {
         const u = data?.session?.user;
         if (u) {
           setAuthUser({
             id: u.id,
+            studentCode: formatStudentId(u.id),
             email: u.email || "",
             avatarUrl: u.user_metadata?.avatar_url || u.user_metadata?.picture || "",
           });
@@ -68,6 +83,7 @@ export default function StudentProfilePage() {
         if (u) {
           setAuthUser({
             id: u.id,
+            studentCode: formatStudentId(u.id),
             email: u.email || "",
             avatarUrl: u.user_metadata?.avatar_url || u.user_metadata?.picture || "",
           });
@@ -76,20 +92,57 @@ export default function StudentProfilePage() {
           setAuthUser(null);
         }
       });
-      const onSync = () => loadLocal();
-      window.addEventListener("eca-student-sync-updated", onSync);
       return () => {
         sub?.subscription?.unsubscribe();
         window.removeEventListener("eca-student-sync-updated", onSync);
       };
     }
+
+    return () => {
+      window.removeEventListener("eca-student-sync-updated", onSync);
+    };
   }, []);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      const updated = saveStudentProfilePatch({ customAvatarDataUrl: dataUrl });
+      setProfile(updated);
+      setSaveToast("Profile photo updated & synced!");
+      window.setTimeout(() => setSaveToast(""), 2400);
+    } catch (err: any) {
+      setSaveToast(err?.message || "Could not upload photo.");
+      window.setTimeout(() => setSaveToast(""), 2600);
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    const updated = saveStudentProfilePatch({ customAvatarDataUrl: "" });
+    setProfile(updated);
+    setSaveToast("Custom photo removed.");
+    window.setTimeout(() => setSaveToast(""), 2200);
+  };
+
+  const handleCopyId = async () => {
+    const code = authUser?.studentCode || profile.studentCode;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1800);
+    } catch {}
+  };
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      window.localStorage.setItem("eca_student_profile_v1", JSON.stringify(profile));
-      pushStudentCloudNow(true);
+      saveStudentProfilePatch(profile);
       setSaveToast("Profile saved & synced!");
       window.setTimeout(() => setSaveToast(""), 2400);
     } catch {}
@@ -103,6 +156,7 @@ export default function StudentProfilePage() {
       const { data } = await sb.auth.getSession();
       if (data?.session?.access_token) {
         await pullAndMergeStudentCloud(data.session.access_token, {
+          id: authUser?.id,
           email: authUser?.email,
           fullName: profile.fullName,
           avatarUrl: authUser?.avatarUrl,
@@ -137,23 +191,48 @@ export default function StudentProfilePage() {
         )
       : 0;
 
+  const activeAvatar = profile.customAvatarDataUrl || authUser?.avatarUrl || "";
+  const studentCode = authUser?.studentCode || profile.studentCode || "";
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handlePhotoUpload}
+        className="hidden"
+        aria-label="Upload profile photo"
+      />
+
       {/* Top Profile Header */}
       <div className="bg-gradient-to-br from-[#0B1B3D] via-[#102552] to-[#14347A] text-white rounded-2xl p-5 sm:p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5 min-w-0">
-          {authUser?.avatarUrl ? (
-            <img
-              src={authUser.avatarUrl}
-              alt="Profile"
-              className="w-14 h-14 rounded-full border-2 border-[#FF9933] object-cover shrink-0"
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <div className="w-14 h-14 rounded-full bg-[#FF9933] text-[#0B1B3D] text-xl font-black flex items-center justify-center shrink-0">
-              {(profile.fullName || authUser?.email || "S").charAt(0).toUpperCase()}
-            </div>
-          )}
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="relative shrink-0">
+            {activeAvatar ? (
+              <img
+                src={activeAvatar}
+                alt="Profile"
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-[#FF9933] object-cover shadow-md"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#FF9933] text-[#0B1B3D] text-2xl font-black flex items-center justify-center border-2 border-white/30 shadow-md">
+                {(profile.fullName || authUser?.email || "S").charAt(0).toUpperCase()}
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={photoBusy}
+              onClick={() => fileInputRef.current?.click()}
+              title="फोटो लगाएँ / बदलें"
+              aria-label="Upload Profile Photo"
+              className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#FF9933] hover:bg-amber-400 text-[#0B1B3D] flex items-center justify-center shadow-md ring-2 ring-[#0B1B3D] transition"
+            >
+              {photoBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-4 h-4 stroke-[2.4]" />}
+            </button>
+          </div>
+
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-black truncate">
               {profile.fullName || (authUser ? authUser.email.split("@")[0] : "Guest Aspirant")}
@@ -161,9 +240,41 @@ export default function StudentProfilePage() {
             <p className="text-xs text-slate-300 truncate">
               {authUser ? authUser.email : "Login to sync your scores & unlocked courses across devices"}
             </p>
-            <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-bold bg-white/10 border border-white/20 px-2.5 py-0.5 rounded-full">
-              <Cloud className="w-3 h-3 text-[#FF9933]" />
-              <span>{authUser ? "Cloud Sync Active" : "Local Device Mode"}</span>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {studentCode && (
+                <button
+                  type="button"
+                  onClick={handleCopyId}
+                  title="Copy Student ID"
+                  className="inline-flex items-center gap-1 text-[11px] font-mono font-extrabold bg-white/15 hover:bg-white/25 border border-white/25 px-2.5 py-0.5 rounded-full transition"
+                >
+                  <span>ID: {studentCode}</span>
+                  {copiedId ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3 opacity-80" />}
+                </button>
+              )}
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-white/10 border border-white/20 px-2.5 py-0.5 rounded-full">
+                <Cloud className="w-3 h-3 text-[#FF9933]" />
+                <span>{authUser ? "Cloud Sync Active" : "Local Device Mode"}</span>
+              </span>
+              <button
+                type="button"
+                disabled={photoBusy}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1 text-[11px] font-bold bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-0.5 rounded-full transition"
+              >
+                <Camera className="w-3 h-3 text-[#FF9933]" />
+                <span>{activeAvatar ? "Change Photo" : "Upload Photo"}</span>
+              </button>
+              {profile.customAvatarDataUrl && (
+                <button
+                  type="button"
+                  onClick={handleRemovePhoto}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold bg-white/10 hover:bg-red-500/30 border border-white/20 px-2 py-0.5 rounded-full transition"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Remove</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

@@ -91,21 +91,24 @@ export default function Navbar() {
       {/* Tier 1: Primary Brand Identity Bar */}
       <div className="bg-[#0B1B3D] text-white border-b border-white/10">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 md:h-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <Link href="/" className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-            <img
-              src="/logo.jpg"
-              alt="ETERNAL CIVIL ACADEMY"
-              className="h-10 sm:h-11 md:h-14 w-auto shrink-0 rounded-lg border border-white/20 object-contain bg-white"
-            />
-            <div>
-              <div className="text-[14.5px] sm:text-xl md:text-2xl font-extrabold tracking-normal sm:tracking-wide text-white leading-tight whitespace-nowrap">
-                ETERNAL CIVIL ACADEMY
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <StudentAuthButton />
+            <Link href="/" className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+              <img
+                src="/logo.jpg"
+                alt="ETERNAL CIVIL ACADEMY"
+                className="h-9 sm:h-11 md:h-14 w-auto shrink-0 rounded-lg border border-white/20 object-contain bg-white"
+              />
+              <div className="min-w-0">
+                <div className="text-[13.5px] sm:text-xl md:text-2xl font-extrabold tracking-normal sm:tracking-wide text-white leading-tight whitespace-nowrap truncate">
+                  ETERNAL CIVIL ACADEMY
+                </div>
+                <p className="text-[10.5px] sm:text-xs italic text-slate-300 mt-0.5 tracking-normal font-normal whitespace-nowrap truncate">
+                  Your Success, Our Commitment
+                </p>
               </div>
-              <p className="text-[11px] sm:text-xs italic text-slate-300 mt-0.5 tracking-normal font-normal whitespace-nowrap">
-                Your Success, Our Commitment
-              </p>
-            </div>
-          </Link>
+            </Link>
+          </div>
 
           <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 w-full sm:w-auto border-t border-white/10 pt-2 sm:border-t-0 sm:pt-0 shrink-0">
             {/* Rounded-rectangle tactile Back button on far-left of the Dark/Light Mode strip whenever inside a sub-page / Test Series */}
@@ -121,8 +124,7 @@ export default function Navbar() {
               </button>
             )}
             {/* Mobile order: [Back (left)] ... [DarkMode] [App Install] [Search] [Menu] | Laptop order: [Back] [Search] [DarkMode] [App Install] [Links...] */}
-            <div className="order-1 sm:order-2 flex items-center gap-1.5">
-              <StudentAuthButton />
+            <div className="order-1 sm:order-2 flex items-center">
               <DarkModeToggle />
             </div>
             <div className="order-2 sm:order-3 flex items-center">

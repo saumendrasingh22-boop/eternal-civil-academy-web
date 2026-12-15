@@ -9,6 +9,8 @@ export interface StudentProfileMeta {
   targetExam?: string;
   preferredLang?: "en" | "hi";
   avatarUrl?: string;
+  customAvatarDataUrl?: string;
+  studentCode?: string;
 }
 
 export interface StudentCloudPayload {
@@ -46,6 +48,77 @@ function writeJson(key: string, val: any) {
   try {
     window.localStorage.setItem(key, JSON.stringify(val));
   } catch {}
+}
+
+/**
+ * Generates a deterministic Testbook-style short Student ID (e.g., ECA-482910)
+ * from the Supabase user UUID so it stays identical on every device.
+ */
+export function formatStudentId(rawId?: string | null): string {
+  const s = String(rawId || "").trim();
+  if (!s) return "";
+  let hash = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    hash ^= s.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const num = (Math.abs(hash) % 900000) + 100000;
+  return `ECA-${num}`;
+}
+
+/**
+ * Center-crops and compresses any uploaded photo to a 160x160 JPEG Data URL (~5-8 KB)
+ * so it loads instantaneously and syncs cleanly to Supabase Cloud at zero cost.
+ */
+export function compressAvatarFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) {
+      reject(new Error("Please select an image file (JPG, PNG, or WebP)."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read the selected photo."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        try {
+          const size = 160;
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            reject(new Error("Canvas not supported."));
+            return;
+          }
+          const minSide = Math.min(img.width, img.height);
+          const sx = Math.floor((img.width - minSide) / 2);
+          const sy = Math.floor((img.height - minSide) / 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+          resolve(dataUrl);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function saveStudentProfilePatch(patch: Partial<StudentProfileMeta>): StudentProfileMeta {
+  const current = readJson<StudentProfileMeta>(KEYS.profile, {});
+  const next: StudentProfileMeta = { ...current, ...patch };
+  writeJson(KEYS.profile, next);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("eca-student-sync-updated"));
+  }
+  pushStudentCloudNow(true);
+  return next;
 }
 
 export function readLocalStudentSnapshot(): StudentCloudPayload {
@@ -121,11 +194,11 @@ function mergeBookmarks(localArr: any[], cloudArr: any[]) {
 
 /**
  * Pulls student cloud state on login, smart-merges with local device data
- * (preserving old local attempts & paid unlocks), updates localStorage, and pushes merged result.
+ * (preserving old local attempts, custom photo & paid unlocks), updates localStorage, and pushes merged result.
  */
 export async function pullAndMergeStudentCloud(
   accessToken: string,
-  authMeta?: { email?: string; fullName?: string; avatarUrl?: string }
+  authMeta?: { id?: string; email?: string; fullName?: string; avatarUrl?: string }
 ): Promise<StudentCloudPayload | null> {
   if (typeof window === "undefined" || !accessToken) return null;
   try {
@@ -149,6 +222,13 @@ export async function pullAndMergeStudentCloud(
           authMeta?.fullName ||
           (authMeta?.email ? authMeta.email.split("@")[0] : ""),
         avatarUrl: authMeta?.avatarUrl || cloud.profile?.avatarUrl || localSnap.profile?.avatarUrl || "",
+        customAvatarDataUrl:
+          localSnap.profile?.customAvatarDataUrl || cloud.profile?.customAvatarDataUrl || "",
+        studentCode:
+          formatStudentId(authMeta?.id) ||
+          cloud.profile?.studentCode ||
+          localSnap.profile?.studentCode ||
+          "",
       },
       attempts: mergeAttempts(localSnap.attempts, cloud.attempts || {}),
       paused: mergePaused(localSnap.paused, cloud.paused || {}),

@@ -1,33 +1,73 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { User, X, Mail, CheckCircle2, Cloud, Loader2 } from "lucide-react";
+import {
+  User,
+  X,
+  Mail,
+  CheckCircle2,
+  Cloud,
+  Loader2,
+  Camera,
+  LogOut,
+  Award,
+  Copy,
+  Check,
+  Trash2,
+} from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
-import { pullAndMergeStudentCloud } from "@/lib/studentCloudSync";
+import {
+  pullAndMergeStudentCloud,
+  readLocalStudentSnapshot,
+  saveStudentProfilePatch,
+  compressAvatarFile,
+  formatStudentId,
+} from "@/lib/studentCloudSync";
 
 interface AuthUserSummary {
   id: string;
+  studentCode: string;
   email: string;
   name: string;
-  avatarUrl: string;
+  googleAvatarUrl: string;
 }
 
 export default function StudentAuthButton() {
   const [user, setUser] = useState<AuthUserSummary | null>(null);
+  const [customPhoto, setCustomPhoto] = useState<string>("");
+  const [customName, setCustomName] = useState<string>("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [email, setEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const menuWrapperRef = useRef<HTMLDivElement | null>(null);
+
+  const refreshLocalProfile = () => {
+    const snap = readLocalStudentSnapshot();
+    setCustomPhoto(snap.profile?.customAvatarDataUrl || "");
+    setCustomName(snap.profile?.fullName || "");
+  };
 
   useEffect(() => {
     setMounted(true);
+    refreshLocalProfile();
+
     const sb = getSupabaseBrowserClient();
-    if (!sb) return;
+    if (!sb) {
+      const onLocalUpdate = () => refreshLocalProfile();
+      window.addEventListener("eca-student-sync-updated", onLocalUpdate);
+      return () => window.removeEventListener("eca-student-sync-updated", onLocalUpdate);
+    }
 
     const applySession = (session: any, shouldSync: boolean) => {
       const u = session?.user;
@@ -38,17 +78,21 @@ export default function StudentAuthButton() {
       const meta = u.user_metadata || {};
       const summary: AuthUserSummary = {
         id: u.id,
+        studentCode: formatStudentId(u.id),
         email: u.email || "",
         name: meta.full_name || meta.name || (u.email ? u.email.split("@")[0] : "Student"),
-        avatarUrl: meta.avatar_url || meta.picture || "",
+        googleAvatarUrl: meta.avatar_url || meta.picture || "",
       };
       setUser(summary);
       if (shouldSync && session?.access_token) {
         void pullAndMergeStudentCloud(session.access_token, {
+          id: summary.id,
           email: summary.email,
           fullName: summary.name,
-          avatarUrl: summary.avatarUrl,
-        });
+          avatarUrl: summary.googleAvatarUrl,
+        }).then(() => refreshLocalProfile());
+      } else {
+        refreshLocalProfile();
       }
     };
 
@@ -73,6 +117,7 @@ export default function StudentAuthButton() {
         setMsg(null);
       } else if (event === "SIGNED_OUT") {
         setUser(null);
+        setProfileMenuOpen(false);
         try {
           window.sessionStorage.removeItem("eca_cloud_pulled_v1");
         } catch {}
@@ -81,15 +126,76 @@ export default function StudentAuthButton() {
 
     const openTrigger = () => {
       setMsg(null);
+      setProfileMenuOpen(false);
       setModalOpen(true);
     };
+    const onLocalUpdate = () => refreshLocalProfile();
+
     window.addEventListener("eca-open-login-modal", openTrigger);
+    window.addEventListener("eca-student-sync-updated", onLocalUpdate);
 
     return () => {
       listener?.subscription?.unsubscribe();
       window.removeEventListener("eca-open-login-modal", openTrigger);
+      window.removeEventListener("eca-student-sync-updated", onLocalUpdate);
     };
   }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const onClickOutside = (e: MouseEvent) => {
+      if (menuWrapperRef.current && !menuWrapperRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setProfileMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClickOutside);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [profileMenuOpen]);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setPhotoBusy(true);
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      saveStudentProfilePatch({ customAvatarDataUrl: dataUrl });
+      setCustomPhoto(dataUrl);
+    } catch {
+      // Ignore invalid image silently
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const handleRemoveCustomPhoto = () => {
+    saveStudentProfilePatch({ customAvatarDataUrl: "" });
+    setCustomPhoto("");
+  };
+
+  const handleCopyId = async () => {
+    if (!user?.studentCode) return;
+    try {
+      await navigator.clipboard.writeText(user.studentCode);
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1800);
+    } catch {}
+  };
+
+  const handleLogout = async () => {
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return;
+    await sb.auth.signOut();
+    setUser(null);
+    setProfileMenuOpen(false);
+  };
 
   const handleGoogleLogin = async () => {
     const sb = getSupabaseBrowserClient();
@@ -180,31 +286,46 @@ export default function StudentAuthButton() {
     }
   };
 
-  const initial = (user?.name || "S").charAt(0).toUpperCase();
+  const displayName = customName || user?.name || "Student";
+  const activeAvatar = customPhoto || user?.googleAvatarUrl || "";
+  const initial = displayName.charAt(0).toUpperCase();
 
   return (
-    <>
+    <div ref={menuWrapperRef} className="relative shrink-0">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handlePhotoUpload}
+        className="hidden"
+        aria-label="Upload profile photo"
+      />
+
       {user ? (
-        <Link
-          href="/profile"
-          title={`My Profile (${user.name})`}
-          aria-label="My Profile"
-          className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 border border-white/25 rounded-lg px-2 py-1 text-white text-xs font-extrabold transition shrink-0"
+        <button
+          type="button"
+          onClick={() => setProfileMenuOpen((v) => !v)}
+          title={`${displayName} (${user.studentCode})`}
+          aria-label="Open Student Profile Menu"
+          className="relative group flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full ring-2 ring-[#FF9933] hover:ring-white bg-[#14347A] shadow-md transition shrink-0 focus:outline-none"
         >
-          {user.avatarUrl ? (
+          {activeAvatar ? (
             <img
-              src={user.avatarUrl}
-              alt={user.name}
-              className="w-5 h-5 rounded-full object-cover border border-white/40"
+              src={activeAvatar}
+              alt={displayName}
+              className="w-full h-full rounded-full object-cover"
               referrerPolicy="no-referrer"
             />
           ) : (
-            <span className="w-5 h-5 rounded-full bg-[#FF9933] text-[#0B1B3D] text-[11px] font-black flex items-center justify-center">
+            <span className="w-full h-full rounded-full bg-gradient-to-br from-[#FF9933] to-amber-500 text-[#0B1B3D] text-sm sm:text-base font-black flex items-center justify-center">
               {initial}
             </span>
           )}
-          <span className="hidden md:inline max-w-[84px] truncate">{user.name.split(" ")[0]}</span>
-        </Link>
+          <span
+            className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0B1B3D]"
+            aria-hidden="true"
+          />
+        </button>
       ) : (
         <button
           type="button"
@@ -212,13 +333,121 @@ export default function StudentAuthButton() {
             setMsg(null);
             setModalOpen(true);
           }}
-          title="Student Login / Cloud Sync"
+          title="Student Login / Profile"
           aria-label="Student Login"
-          className="inline-flex items-center gap-1 bg-white/15 hover:bg-white/25 border border-white/25 rounded-lg px-2.5 py-1.5 text-white text-[11px] sm:text-xs font-extrabold transition shrink-0"
+          className="relative group flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-[#14347A] to-[#0B1B3D] ring-2 ring-white/40 hover:ring-[#FF9933] text-white shadow-md transition shrink-0 focus:outline-none"
         >
-          <User className="w-3.5 h-3.5" />
-          <span>Login</span>
+          {activeAvatar ? (
+            <img
+              src={activeAvatar}
+              alt="Student"
+              className="w-full h-full rounded-full object-cover"
+            />
+          ) : (
+            <User className="w-4 h-4 sm:w-5 sm:h-5 text-white stroke-[2.2]" />
+          )}
+          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 bg-[#FF9933] text-[#0B1B3D] text-[8px] sm:text-[8.5px] font-black leading-none px-1.5 py-[2px] rounded-full shadow tracking-tight uppercase whitespace-nowrap">
+            Login
+          </span>
         </button>
+      )}
+
+      {/* Testbook-style Top-Left Profile Popover Card */}
+      {user && profileMenuOpen && (
+        <div className="absolute left-0 top-[calc(100%+10px)] z-[9999] w-72 sm:w-80 bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+          <div className="bg-gradient-to-br from-[#0B1B3D] via-[#102552] to-[#14347A] text-white p-4">
+            <div className="flex items-center gap-3">
+              <div className="relative shrink-0">
+                {activeAvatar ? (
+                  <img
+                    src={activeAvatar}
+                    alt={displayName}
+                    className="w-14 h-14 rounded-full object-cover border-2 border-[#FF9933]"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-full bg-[#FF9933] text-[#0B1B3D] text-xl font-black flex items-center justify-center border-2 border-white/30">
+                    {initial}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={photoBusy}
+                  onClick={() => fileInputRef.current?.click()}
+                  title="फोटो लगाएँ / बदलें"
+                  aria-label="Change Profile Photo"
+                  className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#FF9933] hover:bg-amber-400 text-[#0B1B3D] flex items-center justify-center shadow ring-2 ring-[#0B1B3D] transition"
+                >
+                  {photoBusy ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Camera className="w-3.5 h-3.5 stroke-[2.4]" />
+                  )}
+                </button>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-black truncate">{displayName}</div>
+                <div className="text-[11px] text-slate-300 truncate">{user.email}</div>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 bg-white/15 border border-white/25 text-[10.5px] font-mono font-extrabold px-2 py-0.5 rounded-full tracking-wide">
+                    ID: {user.studentCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyId}
+                    title="Copy Student ID"
+                    className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white transition"
+                  >
+                    {copiedId ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-2.5 space-y-1">
+            <Link
+              href="/profile"
+              onClick={() => setProfileMenuOpen(false)}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold text-[#0B1B3D] hover:bg-slate-100 transition"
+            >
+              <Award className="w-4 h-4 text-[#14347A]" />
+              <span>My Profile &amp; Performance</span>
+            </Link>
+
+            <button
+              type="button"
+              disabled={photoBusy}
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold text-slate-700 hover:bg-slate-100 transition"
+            >
+              <Camera className="w-4 h-4 text-[#FF9933]" />
+              <span>{photoBusy ? "Uploading Photo..." : "Upload / Change Photo"}</span>
+            </button>
+
+            {customPhoto && (
+              <button
+                type="button"
+                onClick={handleRemoveCustomPhoto}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 transition"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Remove Custom Photo</span>
+              </button>
+            )}
+
+            <div className="border-t border-slate-200 my-1" />
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold text-[#E60000] hover:bg-red-50 transition"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Logout</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {mounted &&
@@ -366,6 +595,6 @@ export default function StudentAuthButton() {
           </div>,
           document.body
         )}
-    </>
+    </div>
   );
 }
