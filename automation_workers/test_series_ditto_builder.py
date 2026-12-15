@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 import tempfile
 import time
@@ -394,14 +395,84 @@ def process_job(job: dict, release_obj: dict) -> None:
         raise
 
 
+def trigger_next_batch() -> None:
+    """Ask website API (which holds GITHUB_PAT) to dispatch the next 6-test batch cleanly."""
+    url = f"{WEBSITE_URL}/api/test-series-txt-build"
+    for attempt in range(1, 4):
+        try:
+            r = requests.post(
+                url,
+                headers=_api_headers(),
+                json={"action": "trigger_next_batch"},
+                timeout=30,
+            )
+            r.raise_for_status()
+            data = r.json()
+            print(f"Auto-chained next batch: {data}")
+            return
+        except Exception as exc:
+            print(f"Auto-chain retry {attempt}/3 failed: {exc}", file=sys.stderr)
+            if attempt < 3:
+                time.sleep(3 * attempt)
+
+
+def run_job_in_isolated_subprocess(job: dict) -> bool:
+    """Run 1 test in a fresh OS subprocess so 100% of WeasyPrint/Cairo RAM is freed after every test."""
+    jid = str(job.get("jobId") or "").strip()
+    program_id = str(job.get("programId") or "")
+    test_id = str(job.get("testId") or "")
+    per_job_timeout = int(os.getenv("PER_JOB_TIMEOUT_SECONDS", "420") or "420")
+
+    cmd = [sys.executable, str(Path(__file__).resolve()), "--single-job-id", jid]
+    try:
+        proc = subprocess.run(cmd, timeout=per_job_timeout, check=False)
+        if proc.returncode == 0:
+            return True
+        err_msg = f"Isolated worker exited with code {proc.returncode}"
+    except subprocess.TimeoutExpired:
+        err_msg = f"PDF build timed out after {per_job_timeout}s"
+    except Exception as exc:
+        err_msg = str(exc)[:250]
+
+    print(f"[{jid}] Subprocess failure: {err_msg}", file=sys.stderr)
+    # Safety net: if subprocess crashed/OOM'd before reporting error, report it now so queue doesn't stall
+    try:
+        still_pending = fetch_pending_jobs(jid)
+        if still_pending:
+            report_job_result({
+                "action": "complete_job",
+                "jobId": jid,
+                "programId": program_id,
+                "testId": test_id,
+                "errorMessage": err_msg,
+            })
+    except Exception as rep_exc:
+        print(f"[{jid}] Fallback error report failed: {rep_exc}", file=sys.stderr)
+    return False
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check-only", action="store_true")
+    parser.add_argument("--single-job-id", default="", help="Internal: execute exactly one job in this isolated process")
     args = parser.parse_args()
 
     if not BOT_API_SECRET:
         print("Missing BOT_API_SECRET", file=sys.stderr)
         sys.exit(1)
+
+    # Child subprocess mode: execute exactly 1 job, then exit so OS reclaims 100% native RAM
+    if args.single_job_id:
+        if not GITHUB_TOKEN:
+            print("Missing GITHUB_TOKEN", file=sys.stderr)
+            sys.exit(1)
+        single_jobs = fetch_pending_jobs(args.single_job_id)
+        if not single_jobs:
+            print(f"[{args.single_job_id}] Already completed or removed from queue.")
+            return
+        release_obj = ensure_github_release()
+        process_job(single_jobs[0], release_obj)
+        return
 
     job_id = os.getenv("JOB_ID", "").strip()
     jobs = fetch_pending_jobs(job_id)
@@ -419,16 +490,26 @@ def main() -> None:
         print("Missing GITHUB_TOKEN", file=sys.stderr)
         sys.exit(1)
 
-    release_obj = ensure_github_release()
+    max_per_run = max(1, int(os.getenv("MAX_JOBS_PER_RUN", "6") or "6"))
+    batch = jobs[:max_per_run] if not job_id else jobs
+    remaining_after_batch = max(0, len(jobs) - len(batch))
+    print(f"Queue size: {len(jobs)} | Processing batch of {len(batch)} in isolated subprocesses | Remaining for next run: {remaining_after_batch}")
+
     failures = 0
-    for idx, job in enumerate(jobs, start=1):
-        print(f"=== Processing job {idx}/{len(jobs)}: {job.get('jobId')} ===")
-        try:
-            process_job(job, release_obj)
-        except Exception as exc:
+    for idx, job in enumerate(batch, start=1):
+        print(f"=== [Batch {idx}/{len(batch)}] Isolated build for {job.get('jobId')} ===")
+        ok = run_job_in_isolated_subprocess(job)
+        if not ok:
             failures += 1
-            print(f"Job {job.get('jobId')} failed, continuing remaining jobs: {exc}", file=sys.stderr)
-    if failures and failures == len(jobs):
+
+    # Check if more pending jobs remain (either from our batch split or newly queued while we ran)
+    if not job_id:
+        leftover = fetch_pending_jobs("")
+        if leftover:
+            print(f"{len(leftover)} pending job(s) remain in queue — auto-chaining next fresh GitHub Actions run...")
+            trigger_next_batch()
+
+    if failures and failures == len(batch):
         sys.exit(1)
 
 

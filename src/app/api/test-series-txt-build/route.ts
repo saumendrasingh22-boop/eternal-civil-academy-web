@@ -547,16 +547,25 @@ export async function POST(req: NextRequest) {
       const pErr = await saveState(PROGRAMS_KEY, nextPrograms);
       if (pErr) return NextResponse.json({ error: pErr }, { status: 500 });
 
-      // 2. Update Live CBT scoring per-quiz in dedicated fast rows (never rewrites 8.5 MB row!)
+      // 2. Update Live CBT scoring ONLY for quizzes whose positiveMarks/negativeMarks actually changed,
+      //    in small chunks of 5 so 30+ test Force Rebuilds queue in <1 second without Vercel timeout!
       if (sb && updatedSlugScoring.size > 0) {
-        await Promise.all(
-          Array.from(updatedSlugScoring.entries()).map(async ([sKey, patch]) => {
-            const qObj = quizBySlug.get(sKey);
-            if (qObj) {
-              await saveSingleQuiz(sb, { ...qObj, positiveMarks: patch.pos, negativeMarks: patch.neg });
-            }
-          })
-        );
+        const changedEntries = Array.from(updatedSlugScoring.entries()).filter(([sKey, patch]) => {
+          const qObj = quizBySlug.get(sKey);
+          if (!qObj) return false;
+          return Number(qObj.positiveMarks) !== patch.pos || Number(qObj.negativeMarks) !== patch.neg;
+        });
+        for (let i = 0; i < changedEntries.length; i += 5) {
+          const chunk = changedEntries.slice(i, i + 5);
+          await Promise.all(
+            chunk.map(async ([sKey, patch]) => {
+              const qObj = quizBySlug.get(sKey);
+              if (qObj) {
+                await saveSingleQuiz(sb, { ...qObj, positiveMarks: patch.pos, negativeMarks: patch.neg });
+              }
+            })
+          );
+        }
       }
 
       // 3. Queue all rebuild jobs & trigger ONE single sequential GitHub Action run
@@ -593,6 +602,23 @@ export async function POST(req: NextRequest) {
         missingTests,
         workflowTriggered,
         message: finalMsg,
+      });
+    }
+
+    if (action === "trigger_next_batch") {
+      if (!isBotSecret(req)) {
+        return NextResponse.json({ error: "Unauthorized worker request" }, { status: 401 });
+      }
+      const pending = await loadState<TxtBuildJob[]>(JOBS_KEY, []);
+      if (pending.length === 0) {
+        return NextResponse.json({ ok: true, pendingCount: 0, triggered: false, note: "Queue empty." });
+      }
+      const dispatch = await triggerGithubDittoWorkflow("");
+      return NextResponse.json({
+        ok: true,
+        pendingCount: pending.length,
+        triggered: dispatch.triggered,
+        note: dispatch.note,
       });
     }
 
