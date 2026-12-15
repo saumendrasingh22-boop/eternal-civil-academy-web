@@ -42,7 +42,7 @@ export default function LiveCbtSimulatorPage() {
   const recordedSubmitRef = React.useRef<boolean>(false);
   const resumedOnceRef = React.useRef<boolean>(false);
   const allowLeaveRef = React.useRef<boolean>(false);
-  const [showExitModal, setShowExitModal] = useState<boolean>(false);
+  const [confirmModal, setConfirmModal] = useState<null | "submit" | "pause">(null);
   const [showPaletteDrawer, setShowPaletteDrawer] = useState<boolean>(false);
   const [resumedBanner, setResumedBanner] = useState<string>("");
   const [languageMode, setLanguageMode] = useState<"bilingual" | "hi_only" | "en_only">("bilingual");
@@ -204,7 +204,7 @@ export default function LiveCbtSimulatorPage() {
 
   // ECA_RELIABLE_TIMER_AND_AUTOSAVE: Always ticks once questions load; pauses only on submit or exit modal
   useEffect(() => {
-    if (submitted || questions.length === 0 || showExitModal) return;
+    if (submitted || questions.length === 0 || confirmModal !== null) return;
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -216,7 +216,7 @@ export default function LiveCbtSimulatorPage() {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [submitted, questions.length, showExitModal]);
+  }, [submitted, questions.length, confirmModal]);
 
   // Auto-save test progress continuously + on tab close/navigation so no attempt is ever lost
   useEffect(() => {
@@ -247,7 +247,19 @@ export default function LiveCbtSimulatorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submitted, questions.length, currentIdx, answers, markedReview, Math.floor(timeLeft / 5)]);
 
-  // Intercept browser Back button, phone Back gesture, and keyboard Backspace -> open 3-option Pause/Submit/Continue modal
+  // Lock background page scroll during full-screen distraction-free CBT exam mode
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (!submitted) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+  }, [submitted]);
+
+  // Intercept browser Back button, phone Back gesture, and keyboard Backspace -> open simple Pause Yes/No modal
   useEffect(() => {
     if (submitted || questions.length === 0 || typeof window === "undefined") return;
 
@@ -259,7 +271,7 @@ export default function LiveCbtSimulatorPage() {
     const onPopState = () => {
       if (allowLeaveRef.current) return;
       window.history.pushState({ ecaCbtGuard: true }, "", window.location.href);
-      setShowExitModal(true);
+      setConfirmModal("pause");
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -270,7 +282,7 @@ export default function LiveCbtSimulatorPage() {
         return;
       }
       e.preventDefault();
-      setShowExitModal(true);
+      setConfirmModal("pause");
     };
 
     window.addEventListener("popstate", onPopState);
@@ -347,7 +359,7 @@ export default function LiveCbtSimulatorPage() {
     } catch {}
     allowLeaveRef.current = true;
     (window as any).__ecaTestActive = false;
-    setShowExitModal(false);
+    setConfirmModal(null);
     const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
     const stepsBack = hasGuard ? -2 : -1;
     const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
@@ -361,7 +373,7 @@ export default function LiveCbtSimulatorPage() {
 
   const handleSubmitFinal = () => {
     clearPausedState();
-    setShowExitModal(false);
+    setConfirmModal(null);
     setSubmitted(true);
   };
 
@@ -870,10 +882,11 @@ export default function LiveCbtSimulatorPage() {
   }
 
   
-  // ECA_LOADING_SPINNER: Never flash default dummy test while real test is loading
+  // ECA_LOADING_SPINNER: Full-screen distraction-free loading screen while real test loads
   if (!submitted && questions.length === 0) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-20 text-center">
+      <div className="fixed inset-0 z-[9999] bg-slate-50 flex items-center justify-center px-4">
+        <div className="max-w-md w-full text-center">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-10 space-y-4">
           {loadError ? (
             <>
@@ -900,174 +913,206 @@ export default function LiveCbtSimulatorPage() {
             </>
           )}
         </div>
+        </div>
       </div>
     );
   }
 
   const questionText = lang === "hi" ? currentQ.questionHi : currentQ.questionEn;
   const optionsMap = lang === "hi" ? currentQ.optionsHi : currentQ.optionsEn;
+  const answeredCount = Object.keys(answers).length;
+  const markedCount = Object.values(markedReview).filter(Boolean).length;
+  const leftCount = questions.length - answeredCount;
+  const optionKeys = (optionsMap.E ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
-      <div className="bg-[#0B1B3D] text-white rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow">
-        <div>
-          <span className="text-[10px] font-bold uppercase text-yellow-300">Live Mock Test</span>
-          <h1 className="text-sm sm:text-lg font-extrabold">{testTitle}</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Explicit Bilingual English / Hindi Selector during Attempt (hidden on single-lang tests) */}
-          {languageMode === "bilingual" && (
-            <div className="inline-flex items-center bg-white/10 p-1 rounded-xl border border-white/20 text-xs font-extrabold">
-              <button
-                onClick={() => setLang("en")}
-                className={`px-2.5 py-1 rounded-lg transition ${
-                  lang === "en" ? "bg-white text-[#0B1B3D]" : "text-white"
-                }`}
-              >
-                English
-              </button>
-              <button
-                onClick={() => setLang("hi")}
-                className={`px-2.5 py-1 rounded-lg transition ${
-                  lang === "hi" ? "bg-[#E60000] text-white" : "text-white"
-                }`}
-              >
-                हिन्दी
-              </button>
+    <div className="fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+      {/* 1. Compact App Top Bar: Title + Timer on Left | Pause, Submit, Palette (Far-Right Corner) */}
+      <header className="bg-[#0B1B3D] text-white border-b-2 border-[#E60000] px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-sm">
+        <div className="min-w-0 flex items-center gap-2.5">
+          <div className="min-w-0">
+            <h1 className="text-xs sm:text-sm font-extrabold truncate leading-tight max-w-[160px] sm:max-w-[320px] md:max-w-[440px]">
+              {testTitle}
+            </h1>
+            <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold text-yellow-300 mt-0.5">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>{formatTime(timeLeft)}</span>
             </div>
-          )}
-
-          <div className="bg-white/10 px-3 py-1.5 rounded-xl font-mono text-sm font-bold text-yellow-300 flex items-center gap-1.5">
-            <Clock className="w-4 h-4" /> {formatTime(timeLeft)}
           </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setConfirmModal("pause")}
+            className="bg-amber-500 hover:bg-amber-600 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
+          >
+            {lang === "hi" ? "पॉज़ / एग्जिट" : "Pause / Exit"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmModal("submit")}
+            className="bg-[#E60000] hover:bg-red-700 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
+          >
+            {lang === "hi" ? "सबमिट" : "Submit"}
+          </button>
+          {/* Question Palette Button strictly at Far-Right Corner */}
           <button
             type="button"
             onClick={() => setShowPaletteDrawer(true)}
-            className="bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs sm:text-sm font-extrabold px-3.5 py-2 rounded-xl transition"
+            aria-label="Open Question Palette"
+            className="bg-white/15 hover:bg-white/25 border border-white/30 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition inline-flex items-center gap-1.5"
           >
-            Palette ({Object.keys(answers).length}/{questions.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowExitModal(true)}
-            className="bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold px-3.5 py-2 rounded-xl transition"
-          >
-            Pause / Exit
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowExitModal(true)}
-            className="bg-[#E60000] hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold px-4 py-2 rounded-xl transition"
-          >
-            Submit
+            <span>☰</span>
+            <span className="hidden sm:inline">{lang === "hi" ? "पैलेट" : "Palette"}</span>
+            <span className="bg-white/20 px-1.5 py-0.5 rounded text-[10px] font-black">
+              {answeredCount}/{questions.length}
+            </span>
           </button>
         </div>
+      </header>
+
+      {/* 2. Subject & Language Strip right below Top Bar */}
+      <div className="bg-white border-b border-slate-200 px-3 sm:px-6 py-2 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] shrink-0">
+            Q.{currentIdx + 1} / {questions.length}
+          </span>
+          <span className="bg-blue-50 border border-blue-200 text-[#0B1B3D] text-[11px] sm:text-xs font-extrabold px-2.5 py-0.5 rounded-md truncate">
+            {currentQ.subject}
+          </span>
+        </div>
+
+        {languageMode === "bilingual" && (
+          <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-300 text-[11px] sm:text-xs font-extrabold shrink-0">
+            <button
+              type="button"
+              onClick={() => setLang("en")}
+              className={`px-2.5 py-1 rounded-md transition ${
+                lang === "en" ? "bg-[#0B1B3D] text-white shadow-xs" : "text-slate-700 hover:text-[#0B1B3D]"
+              }`}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang("hi")}
+              className={`px-2.5 py-1 rounded-md transition ${
+                lang === "hi" ? "bg-[#E60000] text-white shadow-xs" : "text-slate-700 hover:text-[#0B1B3D]"
+              }`}
+            >
+              हिन्दी
+            </button>
+          </div>
+        )}
       </div>
 
-      
+      {/* 3. Main Scrollable Exam Question & Options Area */}
+      <main className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6">
+        <div className="max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs">
+          <div className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
+            {renderExamStem(questionText)}
+          </div>
 
-      <div className="max-w-4xl mx-auto mt-6">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-              <span className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">
-                Question {currentIdx + 1} / {questions.length}
-              </span>
-              <span className="bg-blue-50 text-[#0B1B3D] text-xs font-bold px-2.5 py-0.5 rounded">
-                {currentQ.subject}
-              </span>
-            </div>
-
-            <div className="text-base sm:text-lg font-bold text-slate-900">{renderExamStem(questionText)}</div>
-
-            <div className="mt-5 space-y-3">
-              {((optionsMap.E ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">).map((opt) => {
-                const selected = answers[currentQ.id] === opt;
-                return (
-                  <button
-                    key={opt}
-                    onClick={() => setAnswers((p) => ({ ...p, [currentQ.id]: opt }))}
-                    className={`w-full text-left p-3.5 rounded-xl border-2 flex items-center gap-3 transition ${
-                      selected
-                        ? "border-[#0B1B3D] bg-blue-50/70 font-bold"
-                        : "border-slate-200 hover:border-slate-300"
+          <div className="mt-5 space-y-2.5 sm:space-y-3">
+            {optionKeys.map((opt) => {
+              const selected = answers[currentQ.id] === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setAnswers((prev) => ({ ...prev, [currentQ.id]: opt }))}
+                  className={`w-full text-left p-3.5 rounded-xl border-2 flex items-start gap-3 transition ${
+                    selected
+                      ? "border-[#0B1B3D] bg-blue-50/75 font-bold"
+                      : "border-slate-200 hover:border-slate-300 bg-white"
+                  }`}
+                >
+                  <span
+                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 ${
+                      selected ? "bg-[#0B1B3D] text-white" : "bg-slate-100 text-slate-700"
                     }`}
                   >
-                    <span
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
-                        selected ? "bg-[#0B1B3D] text-white" : "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {opt}
-                    </span>
-                    <span className="text-sm sm:text-base">{renderInlineBold(optionsMap[opt] || "")}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="mt-8 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-2">
-              <button
-                onClick={() =>
-                  setMarkedReview((p) => ({ ...p, [currentQ.id]: !p[currentQ.id] }))
-                }
-                className={`px-3 py-2 rounded-xl text-xs font-bold border flex items-center gap-1 ${
-                  markedReview[currentQ.id]
-                    ? "bg-purple-600 text-white border-purple-600"
-                    : "bg-purple-50 text-purple-800 border-purple-200"
-                }`}
-              >
-                <Flag className="w-3.5 h-3.5" /> Mark Review
-              </button>
-              <button
-                onClick={() =>
-                  setAnswers((p) => {
-                    const copy = { ...p };
-                    delete copy[currentQ.id];
-                    return copy;
-                  })
-                }
-                className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700"
-              >
-                Clear
-              </button>
-            </div>
-
-            <div className="flex gap-2">
-              <button
-                disabled={currentIdx === 0}
-                onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-                className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 disabled:opacity-40"
-              >
-                Previous
-              </button>
-              {currentIdx < questions.length - 1 ? (
-                <button
-                  onClick={() => setCurrentIdx((i) => i + 1)}
-                  className="bg-[#0B1B3D] text-white px-5 py-2 rounded-xl text-xs font-bold"
-                >
-                  Save & Next
+                    {opt}
+                  </span>
+                  <span className="text-sm sm:text-base text-slate-900 leading-snug">
+                    {renderInlineBold(optionsMap[opt] || "")}
+                  </span>
                 </button>
-              ) : (
-                <button
-                  onClick={() => setSubmitted(true)}
-                  className="bg-[#E60000] text-white px-5 py-2 rounded-xl text-xs font-bold flex items-center gap-1"
-                >
-                  <CheckCircle className="w-4 h-4" /> Finish
-                </button>
-              )}
-            </div>
+              );
+            })}
           </div>
         </div>
+      </main>
 
+      {/* 4. Sticky App-Style Bottom Navigation Bar */}
+      <footer className="bg-white border-t border-slate-200 px-3 sm:px-6 py-2.5 sm:py-3 shrink-0 shadow-[0_-2px_8px_rgba(0,0,0,0.04)]">
+        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setMarkedReview((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))
+              }
+              className={`px-3 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1 transition ${
+                markedReview[currentQ.id]
+                  ? "bg-purple-600 text-white border-purple-600"
+                  : "bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100"
+              }`}
+            >
+              <Flag className="w-3.5 h-3.5" />
+              <span>{lang === "hi" ? "रिव्यू" : "Mark Review"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setAnswers((prev) => {
+                  const copy = { ...prev };
+                  delete copy[currentQ.id];
+                  return copy;
+                })
+              }
+              className="px-3 py-2 rounded-xl text-xs font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+            >
+              {lang === "hi" ? "क्लियर" : "Clear"}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={currentIdx === 0}
+              onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+              className="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-extrabold border border-slate-300 text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
+            >
+              {lang === "hi" ? "पिछला" : "Previous"}
+            </button>
+            {currentIdx < questions.length - 1 ? (
+              <button
+                type="button"
+                onClick={() => setCurrentIdx((i) => i + 1)}
+                className="bg-[#0B1B3D] hover:bg-slate-800 text-white px-4 sm:px-5 py-2 rounded-xl text-xs font-extrabold transition"
+              >
+                {lang === "hi" ? "सेव व अगला →" : "Save & Next →"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmModal("submit")}
+                className="bg-[#E60000] hover:bg-red-700 text-white px-4 sm:px-5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 transition"
+              >
+                <CheckCircle className="w-4 h-4" />
+                <span>{lang === "hi" ? "सबमिट करें" : "Finish & Submit"}</span>
+              </button>
+            )}
+          </div>
         </div>
+      </footer>
 
-      {/* Top-Right Slide-Over Question Palette Drawer */}
+      {/* Far-Right Slide-Over Question Palette Drawer */}
       {showPaletteDrawer && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] flex justify-end"
+          className="fixed inset-0 z-[10000] bg-black/45 backdrop-blur-[1px] flex justify-end"
           onClick={() => setShowPaletteDrawer(false)}
         >
           <div
@@ -1076,9 +1121,11 @@ export default function LiveCbtSimulatorPage() {
           >
             <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center justify-between">
               <div>
-                <h2 className="font-extrabold text-sm">Question Palette</h2>
+                <h2 className="font-extrabold text-sm">
+                  {lang === "hi" ? "प्रश्न पैलेट (Question Palette)" : "Question Palette"}
+                </h2>
                 <div className="text-[11px] text-slate-300 font-semibold mt-0.5">
-                  Answered: {Object.keys(answers).length} • Marked: {Object.values(markedReview).filter(Boolean).length} • Left: {questions.length - Object.keys(answers).length}
+                  Answered: {answeredCount} • Marked: {markedCount} • Left: {leftCount}
                 </div>
               </div>
               <button
@@ -1086,7 +1133,7 @@ export default function LiveCbtSimulatorPage() {
                 onClick={() => setShowPaletteDrawer(false)}
                 className="bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg"
               >
-                Close ✕
+                ✕
               </button>
             </div>
 
@@ -1128,93 +1175,92 @@ export default function LiveCbtSimulatorPage() {
                 type="button"
                 onClick={() => {
                   setShowPaletteDrawer(false);
-                  setShowExitModal(true);
+                  setConfirmModal("pause");
                 }}
                 className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold py-2.5 rounded-xl"
               >
-                Pause / Exit
+                {lang === "hi" ? "पॉज़ / एग्जिट" : "Pause / Exit"}
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setShowPaletteDrawer(false);
-                  setShowExitModal(true);
+                  setConfirmModal("submit");
                 }}
                 className="flex-1 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold py-2.5 rounded-xl"
               >
-                Submit Test
+                {lang === "hi" ? "सबमिट करें" : "Submit Test"}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Pause / Submit Confirmation Modal */}
-      {showExitModal && (
+      {/* Simple 2-Button Yes/No Confirmation Modal (Separate for Submit vs Pause) */}
+      {confirmModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setShowExitModal(false)}
+          className="fixed inset-0 z-[10001] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setConfirmModal(null)}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4"
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-center"
             onClick={(e) => e.stopPropagation()}
           >
-            <div>
-              <h3 className="text-lg font-extrabold text-[#0B1B3D]">
-                {lang === "hi" ? "टेस्ट पॉज़ करें या सबमिट करें?" : "Pause or Submit Test?"}
-              </h3>
-              <p className="text-xs text-slate-600 mt-1">
-                Answered <strong>{Object.keys(answers).length}</strong> / {questions.length} questions • Time Left: <strong>{formatTime(timeLeft)}</strong>
-              </p>
-            </div>
-
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={handlePauseAndExit}
-                className="w-full bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-extrabold py-3 px-4 rounded-xl shadow-xs transition"
-              >
-                ⏸ {lang === "hi" ? "टेस्ट पॉज़ करें और बाहर आएं (बाद में यहीं से रिज़्यूम करें)" : "Pause & Exit (Resume Later from Here)"}
-              </button>
-              <button
-                type="button"
-                onClick={handleSubmitFinal}
-                className="w-full bg-[#E60000] hover:bg-red-700 text-white text-xs sm:text-sm font-extrabold py-3 px-4 rounded-xl shadow-xs transition"
-              >
-                ✓ {lang === "hi" ? "टेस्ट सबमिट करें और रिज़ल्ट देखें" : "Submit Test Now & View Result"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    const slugKey = getCbtSlugKey();
-                    const raw = window.localStorage.getItem("eca_cbt_paused_v1");
-                    const all = raw ? JSON.parse(raw) : {};
-                    delete all[slugKey];
-                    window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
-                  } catch {}
-                  allowLeaveRef.current = true;
-                  (window as any).__ecaTestActive = false;
-                  setShowExitModal(false);
-                  const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
-                  if (window.history.length > (hasGuard ? 2 : 1)) {
-                    window.history.go(hasGuard ? -2 : -1);
-                  } else {
-                    window.location.replace("/test-series");
-                  }
-                }}
-                className="w-full bg-red-50 hover:bg-red-100 text-[#E60000] border border-red-200 text-xs sm:text-sm font-extrabold py-2.5 px-4 rounded-xl transition"
-              >
-                ✕ {lang === "hi" ? "टेस्ट काटें / बंद करें (बिना सेव बाहर निकलें)" : "Close / Discard Test"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowExitModal(false)}
-                className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs sm:text-sm font-extrabold py-2.5 px-4 rounded-xl transition"
-              >
-                {lang === "hi" ? "वापस टेस्ट जारी रखें" : "Continue Test"}
-              </button>
-            </div>
+            {confirmModal === "submit" ? (
+              <>
+                <h3 className="text-lg font-extrabold text-[#0B1B3D]">
+                  {lang === "hi" ? "क्या आप टेस्ट सबमिट करना चाहते हैं?" : "Do you want to submit the test?"}
+                </h3>
+                <p className="text-xs font-semibold text-slate-600">
+                  {lang === "hi"
+                    ? `उत्तर दिए: ${answeredCount} / ${questions.length} • शेष: ${leftCount}`
+                    : `Answered: ${answeredCount} / ${questions.length} • Left: ${leftCount}`}
+                </p>
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmModal(null)}
+                    className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
+                  >
+                    {lang === "hi" ? "नहीं (No)" : "No"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSubmitFinal}
+                    className="w-full bg-[#E60000] hover:bg-red-700 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
+                  >
+                    {lang === "hi" ? "हाँ, सबमिट करें" : "Yes, Submit"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="text-lg font-extrabold text-[#0B1B3D]">
+                  {lang === "hi" ? "क्या आप टेस्ट पॉज़ करना चाहते हैं?" : "Do you want to pause the test?"}
+                </h3>
+                <p className="text-xs font-semibold text-slate-600">
+                  {lang === "hi"
+                    ? "आपका बचा समय और उत्तर सुरक्षित रहेंगे — आप बाद में यहीं से जारी रख सकते हैं।"
+                    : "Your remaining time and answers will be saved so you can resume later."}
+                </p>
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmModal(null)}
+                    className="w-full bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
+                  >
+                    {lang === "hi" ? "नहीं (No)" : "No"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePauseAndExit}
+                    className="w-full bg-amber-500 hover:bg-amber-600 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
+                  >
+                    {lang === "hi" ? "हाँ, पॉज़ करें" : "Yes, Pause"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
