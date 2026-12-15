@@ -19,6 +19,7 @@ export interface ScheduledSeriesTest {
   maxMarks?: number;
   negativeMarks?: number;
   negativeFraction?: "1/3" | "1/4" | "none";
+  testType?: "sectional" | "full";
   pdfBuildStatus?: "idle" | "queued" | "building" | "ready" | "error";
   pdfBuildMessage?: string;
   pdfBuildJobId?: string;

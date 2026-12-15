@@ -321,9 +321,12 @@ def process_job(job: dict, release_obj: dict) -> None:
             "code": str(meta_in.get("code") or "ECA-TEST").strip(),
             "series_title": str(meta_in.get("series_title") or "ETERNAL CIVIL ACADEMY TEST SERIES").strip(),
             "subject": str(meta_in.get("subject") or meta_in.get("titleEn") or "General Studies").strip(),
+            "titleEn": str(meta_in.get("titleEn") or "").strip(),
             "series": str(meta_in.get("series") or "A").strip(),
             "time": str(meta_in.get("time") or "2 Hours").strip(),
             "marks": str(meta_in.get("marks") or len(merged)).strip(),
+            "negative_fraction": str(meta_in.get("negativeFraction") or meta_in.get("negative_fraction") or "1/3").strip(),
+            "test_type": str(meta_in.get("testType") or meta_in.get("test_type") or "").strip(),
         }
 
         safe_code = re.sub(r"[^A-Za-z0-9_-]+", "_", meta["code"]).strip("_") or "ECA_TEST"

@@ -33,6 +33,7 @@ interface TxtBuildJob {
     positiveMarks?: number;
     negativeFraction?: string;
     negativeMarks?: number;
+    testType?: string;
     priceInr?: number;
   };
   createdAt: string;
@@ -219,6 +220,7 @@ export async function POST(req: NextRequest) {
           durationMinutes: Number(meta.durationMinutes) || 120,
           positiveMarks: meta.positiveMarks !== undefined ? Number(meta.positiveMarks) : undefined,
           negativeFraction: meta.negativeFraction ? String(meta.negativeFraction) : undefined,
+          testType: meta.testType ? String(meta.testType) : undefined,
           negativeMarks: meta.negativeMarks !== undefined ? Number(meta.negativeMarks) : undefined,
           priceInr: Number(meta.priceInr) || 0,
         },
@@ -491,6 +493,15 @@ export async function POST(req: NextRequest) {
               positiveMarks: pos,
               negativeFraction: negFraction,
               negativeMarks: neg,
+              testType:
+                t.testType ||
+                ((prog.sectionalTestsCount || 0) > 0 && (prog.fullLengthTestsCount || 0) === 0
+                  ? "sectional"
+                  : (prog.fullLengthTestsCount || 0) > 0 && (prog.sectionalTestsCount || 0) === 0
+                    ? "full"
+                    : (prog.sectionalTestsCount || 0) > 0 && (prog.fullLengthTestsCount || 0) > 0
+                      ? (t.testNumber <= (prog.sectionalTestsCount || 0) ? "sectional" : "full")
+                      : undefined),
               priceInr: Number(prog.priceInr) || 0,
             },
             createdAt: new Date().toISOString(),

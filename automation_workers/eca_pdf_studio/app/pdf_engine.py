@@ -96,6 +96,59 @@ def _resolve_test_type_label(subject: str) -> str:
     return "Sectional Test"
 
 
+def _resolve_cover_test_type(meta: dict, fallback_subject: str) -> str:
+    """Uses explicit Admin Panel testType ('full'/'sectional') when available; falls back to subject keyword inference."""
+    raw_tt = str(meta.get("test_type") or meta.get("testType") or "").strip().lower()
+    if raw_tt in ("full", "full length", "full length test", "flt", "mock"):
+        return "Full Length Test"
+    if raw_tt in ("sectional", "sectional test", "subject", "topic"):
+        return "Sectional Test"
+    return _resolve_test_type_label(fallback_subject)
+
+
+def _normalize_neg_fraction(meta: dict) -> str:
+    raw = str(meta.get("negative_fraction") or meta.get("negativeFraction") or "").strip().lower()
+    if raw in ("none", "0", "no", "nil"):
+        return "none"
+    if raw in ("1/4", "0.25", "1/4th", "one-fourth"):
+        return "1/4"
+    return "1/3"
+
+
+def _penalty_clause_hi(neg_frac: str, pen_opt_hi: str) -> tuple[str, str]:
+    if neg_frac == "none":
+        return (
+            "<b>गलत उत्तरों के लिये दण्ड:</b> इस परीक्षा में गलत उत्तरों के लिये <b>कोई नकारात्मक अंकन (Negative Marking) नहीं</b> है।",
+            f"(i) प्रत्येक प्रश्न के लिये {pen_opt_hi} हैं। गलत उत्तर के लिये कोई अंक नहीं काटा जाएगा।<br/>"
+            "(ii) यदि कोई उम्मीदवार एक से अधिक उत्तर देता है, तो उस प्रश्न का मूल्यांकन नहीं किया जाएगा।<br/>"
+            "(iii) यदि कोई प्रश्न अनुत्तरित छोड़ा जाता है, तो उस पर कोई दण्ड नहीं होगा।",
+        )
+    frac_hi = "एक-चौथाई (1/4)" if neg_frac == "1/4" else "एक-तिहाई (1/3)"
+    return (
+        "<b>गलत उत्तरों के लिये दण्ड:</b> ओ.एम.आर. उत्तर-पत्रक में उम्मीदवार द्वारा दिये गए गलत उत्तरों के लिये दण्ड दिया जाएगा।",
+        f"(i) प्रत्येक प्रश्न के लिये {pen_opt_hi} हैं। उम्मीदवार द्वारा प्रत्येक गलत उत्तर के लिये प्रश्न हेतु नियत किये गए अंकों का <b>{frac_hi} दण्ड</b> के रूप में काटा जाएगा।<br/>"
+        "(ii) यदि कोई उम्मीदवार एक से अधिक उत्तर देता है, तो इसे गलत उत्तर माना जाएगा, यद्यपि दिये गए उत्तरों में से एक उत्तर सही होता है, फिर भी उस प्रश्न के लिये उपर्युक्तानुसार ही दण्ड दिया जाएगा।<br/>"
+        "(iii) यदि उम्मीदवार द्वारा कोई प्रश्न हल नहीं किया जाता है अर्थात् उत्तर नहीं दिया जाता है, तो उस प्रश्न के लिये कोई दण्ड नहीं दिया जाएगा।",
+    )
+
+
+def _penalty_clause_en(neg_frac: str) -> tuple[str, str]:
+    if neg_frac == "none":
+        return (
+            "<b>Penalty for wrong answers:</b> THERE IS <b>NO NEGATIVE MARKING</b> FOR WRONG ANSWERS IN THIS TEST.",
+            "(i) No marks will be deducted for any wrong answer marked on the OMR Answer-Sheet.<br/>"
+            "(ii) Marking more than one circle for a single question will invalidate that response.<br/>"
+            "(iii) Leaving a question blank carries <b>no penalty</b>.",
+        )
+    frac_en = "one-fourth (1/4)" if neg_frac == "1/4" else "one-third (1/3)"
+    return (
+        "<b>Penalty for wrong answers:</b> THERE WILL BE PENALTY FOR WRONG ANSWERS MARKED ON THE OMR ANSWER-SHEET.",
+        f"(i) For each question for which a wrong answer has been given by the candidate, <b>{frac_en}</b> of the marks assigned to that question will be deducted as penalty.<br/>"
+        "(ii) If a candidate marks more than one answer, it will be treated as a wrong answer even if one of the given answers happens to be correct, and the same penalty will apply.<br/>"
+        "(iii) If a question is left blank (or marked Not Attempted), there will be <b>no penalty</b> for that question.",
+    )
+
+
 def _get_asset_uris() -> dict[str, str]:
     if _ASSET_CACHE:
         return _ASSET_CACHE
@@ -372,6 +425,8 @@ def _merge_pdfs(
     skip_first: int = 0,
     skip_last: int = 0,
     start_num: int = 1,
+    bookmarks: list[tuple[str, int]] | None = None,
+    pdf_meta: dict[str, str] | None = None,
 ) -> Path:
     writer = PdfWriter()
     for p in pdf_paths:
@@ -417,6 +472,31 @@ def _merge_pdfs(
             if i < len(ov_reader.pages):
                 writer.pages[target_idx].merge_page(ov_reader.pages[i])
         ov_path.unlink(missing_ok=True)
+
+    if bookmarks:
+        for bm_title, bm_idx in bookmarks:
+            if 0 <= bm_idx < len(writer.pages):
+                try:
+                    writer.add_outline_item(bm_title, bm_idx)
+                except Exception:
+                    pass
+
+    if pdf_meta:
+        try:
+            writer.add_metadata(pdf_meta)
+        except Exception:
+            pass
+
+    try:
+        for pg in writer.pages:
+            try:
+                pg.compress_content_streams()
+            except Exception:
+                pass
+        if hasattr(writer, "compress_identical_objects"):
+            writer.compress_identical_objects(remove_identicals=True, remove_orphans=True)
+    except Exception:
+        pass
 
     with open(out_path, "wb") as f:
         writer.write(f)
@@ -799,7 +879,7 @@ def _build_hindi_cover_html(
     code = html.escape(meta.get("code", "ECA-TS-01"))
     raw_subject = meta.get("subject", "सामान्य अध्ययन–I")
     subject = html.escape(raw_subject)
-    test_type_label = html.escape(_resolve_test_type_label(raw_subject))
+    test_type_label = html.escape(_resolve_cover_test_type(meta, raw_subject))
     series = html.escape(meta.get("series", "A"))
     time_str = html.escape(meta.get("time", "2 घंटे"))
     marks = html.escape(meta.get("marks", "200"))
@@ -809,6 +889,8 @@ def _build_hindi_cover_html(
     opt_cnt_hi = "(5) वैकल्पिक उत्तर (जिनमें (e) 'प्रयास नहीं किया' शामिल है)" if has_five_opts else "(4) वैकल्पिक उत्तर"
     opt_word_hi = "पाँचों" if has_five_opts else "चारों"
     pen_opt_hi = "चार मुख्य वैकल्पिक उत्तर तथा एक पाँचवाँ विकल्प" if has_five_opts else "चार वैकल्पिक उत्तर"
+    neg_frac = _normalize_neg_fraction(meta)
+    pen_head_hi, pen_body_hi = _penalty_clause_hi(neg_frac, pen_opt_hi)
 
     return f"""<!DOCTYPE html>
 <html lang="hi">
@@ -1034,13 +1116,11 @@ body {{
         <li>परीक्षण पुस्तिका खोलने के तुरंत बाद जाँच करके देख लें कि सभी पृष्ठ भली-भाँति छपे हुए हैं। यदि पुस्तिका में कोई कमी या विसंगति हो, तो निरीक्षक को दिखाकर उसी सीरीज़ व कोड की दूसरी पुस्तिका प्राप्त कर लें।</li>
         <li>इस प्रश्न-पुस्तिका में सभी प्रश्न अंग्रेजी व हिन्दी दोनों भाषाओं में मुद्रित हैं। <b>द्विभाषी (अंग्रेजी/हिन्दी) में किसी भी प्रश्न में अस्पष्टता के मामले में प्रश्न का अंग्रेजी संस्करण प्रभावी होगा।</b></li>
         <li>
-            <b>गलत उत्तरों के लिये दण्ड:</b> ओ.एम.आर. उत्तर-पत्रक में उम्मीदवार द्वारा दिये गए गलत उत्तरों के लिये दण्ड दिया जाएगा।
+            {pen_head_hi}
             <table style="width:100%; margin-top:0.6mm;">
                 <tr>
                     <td style="width:76%; vertical-align:top; font-size:10.0pt; line-height:1.24;">
-                        (i) प्रत्येक प्रश्न के लिये {pen_opt_hi} हैं। उम्मीदवार द्वारा प्रत्येक गलत उत्तर के लिये प्रश्न हेतु नियत किये गए अंकों का <b>एक-तिहाई दण्ड</b> के रूप में काटा जाएगा।<br/>
-                        (ii) यदि कोई उम्मीदवार एक से अधिक उत्तर देता है, तो इसे गलत उत्तर माना जाएगा, यद्यपि दिये गए उत्तरों में से एक उत्तर सही होता है, फिर भी उस प्रश्न के लिये उपर्युक्तानुसार ही दण्ड दिया जाएगा।<br/>
-                        (iii) यदि उम्मीदवार द्वारा कोई प्रश्न हल नहीं किया जाता है अर्थात् उत्तर नहीं दिया जाता है, तो उस प्रश्न के लिये कोई दण्ड नहीं दिया जाएगा।
+                        {pen_body_hi}
                     </td>
                     <td style="width:24%; vertical-align:middle; text-align:center;">
                         {qr_block}
@@ -1096,7 +1176,13 @@ def _build_english_back_cover_html(
     code = html.escape(meta.get("code", "ECA-TS-01"))
     raw_subject_en = meta.get("subject", "GENERAL STUDIES–I")
     subject_en = html.escape(_to_english_meta_value(raw_subject_en))
-    test_type_label = html.escape(_resolve_test_type_label(raw_subject_en))
+    if re.search(r"[\u0900-\u097F]", subject_en):
+        cand_en = str(meta.get("titleEn") or "").strip()
+        if cand_en and not re.search(r"[\u0900-\u097F]", cand_en):
+            subject_en = html.escape(cand_en)
+    test_type_label = html.escape(_resolve_cover_test_type(meta, raw_subject_en))
+    neg_frac = _normalize_neg_fraction(meta)
+    pen_head_en, pen_body_en = _penalty_clause_en(neg_frac)
     series = html.escape(meta.get("series", "A"))
     time_en = html.escape(_to_english_meta_value(meta.get("time", "2 Hours")))
     marks = html.escape(meta.get("marks", "200"))
@@ -1328,13 +1414,11 @@ body {{
         <li>Immediately after opening the Booklet, verify that all pages are properly printed. In case of any defect or discrepancy, report immediately to the invigilator for replacement with another Booklet of the same Series and Code.</li>
         <li>All questions in this Booklet are printed in both English and Hindi. <b>In case of any ambiguity or discrepancy in any bilingual question, the English version shall prevail.</b></li>
         <li>
-            <b>Penalty for wrong answers:</b> THERE WILL BE PENALTY FOR WRONG ANSWERS MARKED ON THE OMR ANSWER-SHEET.
+            {pen_head_en}
             <table style="width:100%; margin-top:0.5mm;">
                 <tr>
                     <td style="width:76%; vertical-align:top; font-size:9.0pt; line-height:1.25;">
-                        (i) For each question for which a wrong answer has been given by the candidate, <b>one-third</b> of the marks assigned to that question will be deducted as penalty.<br/>
-                        (ii) If a candidate marks more than one answer, it will be treated as a wrong answer even if one of the given answers happens to be correct, and the same penalty will apply.<br/>
-                        (iii) If a question is left blank (or marked Not Attempted), there will be <b>no penalty</b> for that question.
+                        {pen_body_en}
                     </td>
                     <td style="width:24%; vertical-align:middle; text-align:center;">
                         {qr_block}
@@ -1378,6 +1462,192 @@ def _build_rough_pages_html(right_title: str, count: int = 2) -> str:
 <html lang="hi">
 <head><meta charset="utf-8" /><style>{_common_page_css()}</style></head>
 <body>{_running_chrome_html(right_title)}{"".join(pages)}</body>
+</html>"""
+
+
+def _build_omr_sheet_html(meta: dict, total_q: int, has_five_opts: bool = False) -> str:
+    """Builds a crisp, authentic 1-page printable OMR Answer Sheet matching exact total_q & 4/5 options."""
+    series_title = html.escape(meta.get("series_title", "UP-PCS Prelims Test Series–2026"))
+    code = html.escape(meta.get("code", "ECA-TS-01"))
+    series = html.escape(meta.get("series", "A"))
+    opt_letters = ["A", "B", "C", "D", "E"] if has_five_opts else ["A", "B", "C", "D"]
+    total_q = max(1, min(200, int(total_q or 150)))
+
+    num_cols = 5 if total_q > 120 else 4
+    rows_per_col = (total_q + num_cols - 1) // num_cols
+    col_w = round(100.0 / num_cols, 2)
+    bub_sz = "3.4mm" if (num_cols == 5 and has_five_opts) else ("3.7mm" if num_cols == 5 else "4.2mm")
+    row_pad = "0.62mm" if rows_per_col > 28 else ("0.85mm" if rows_per_col > 24 else "1.15mm")
+
+    cols_html = []
+    for c in range(num_cols):
+        start_q = c * rows_per_col + 1
+        end_q = min(total_q, (c + 1) * rows_per_col)
+        if start_q > total_q:
+            break
+        r_html = []
+        for qn in range(start_q, end_q + 1):
+            bubs = "".join(f'<span class="omr-b">{ol}</span>' for ol in opt_letters)
+            r_html.append(f'<div class="omr-r"><span class="omr-n">{qn}.</span>{bubs}</div>')
+        cols_html.append(f'<td class="omr-col" style="width:{col_w}%;">{"".join(r_html)}</td>')
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+@page {{
+    size: A4;
+    margin: 10mm 11mm 10mm 11mm;
+}}
+body {{
+    font-family: "Noto Sans", "Noto Sans Devanagari", sans-serif;
+    color: #111111;
+    margin: 0;
+    padding: 0;
+}}
+.omr-frame {{
+    border: 1.4pt solid #111111;
+    padding: 3.2mm 3.6mm;
+    box-sizing: border-box;
+}}
+.omr-hdr {{
+    display: table;
+    width: 100%;
+    border-bottom: 1.2pt solid #111111;
+    padding-bottom: 2mm;
+    margin-bottom: 2.2mm;
+}}
+.omr-hdr-l {{ display: table-cell; vertical-align: middle; }}
+.omr-hdr-r {{ display: table-cell; vertical-align: middle; text-align: right; }}
+.omr-brand {{ font-size: 12.5pt; font-weight: 800; letter-spacing: 0.4pt; }}
+.omr-sub {{ font-size: 8.2pt; font-weight: 700; margin-top: 0.4mm; }}
+.omr-badge {{
+    display: inline-block;
+    border: 1pt solid #111111;
+    padding: 0.9mm 2.5mm;
+    font-size: 8.5pt;
+    font-weight: 800;
+    letter-spacing: 0.4pt;
+}}
+.omr-meta-grid {{
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 2.2mm;
+    font-size: 7.8pt;
+}}
+.omr-meta-grid td {{
+    border: 0.7pt solid #333333;
+    padding: 1.3mm 2mm;
+    vertical-align: middle;
+}}
+.omr-digit {{
+    display: inline-block;
+    width: 4.5mm;
+    height: 4.5mm;
+    border: 0.7pt solid #111111;
+    margin-right: 0.6mm;
+    vertical-align: middle;
+}}
+.omr-inst {{
+    font-size: 7.2pt;
+    background: #f5f5f5;
+    border: 0.6pt solid #444444;
+    padding: 1.1mm 2.2mm;
+    margin-bottom: 2.4mm;
+    text-align: center;
+}}
+table.omr-grid {{
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}}
+td.omr-col {{
+    vertical-align: top;
+    border: 0.7pt solid #333333;
+    padding: 1.4mm 1.2mm;
+    box-sizing: border-box;
+}}
+.omr-r {{ padding: {row_pad} 0; white-space: nowrap; line-height: 1; }}
+.omr-n {{
+    display: inline-block;
+    width: 6.4mm;
+    font-size: 7.3pt;
+    font-weight: 700;
+    text-align: right;
+    padding-right: 1.1mm;
+    vertical-align: middle;
+}}
+.omr-b {{
+    display: inline-block;
+    width: {bub_sz};
+    height: {bub_sz};
+    line-height: {bub_sz};
+    border: 0.7pt solid #111111;
+    border-radius: 50%;
+    text-align: center;
+    font-size: 5.8pt;
+    font-weight: 700;
+    margin-right: 0.85mm;
+    vertical-align: middle;
+}}
+.omr-ftr {{
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 2.6mm;
+    font-size: 7.6pt;
+}}
+.omr-ftr td {{
+    border: 0.7pt solid #333333;
+    padding: 1.6mm 2.2mm;
+    width: 33.33%;
+    text-align: center;
+    height: 8mm;
+    vertical-align: bottom;
+}}
+.omr-web {{
+    text-align: center;
+    font-size: 7.4pt;
+    font-weight: 700;
+    margin-top: 1.6mm;
+    color: #222222;
+}}
+</style>
+</head>
+<body>
+<div class="omr-frame">
+    <div class="omr-hdr">
+        <div class="omr-hdr-l">
+            <div class="omr-brand">{html.escape(ACADEMY_NAME)}</div>
+            <div class="omr-sub">{series_title} &nbsp;|&nbsp; Code: {code} &nbsp;|&nbsp; Series: {series}</div>
+        </div>
+        <div class="omr-hdr-r">
+            <span class="omr-badge">OMR ANSWER SHEET ({total_q} Qs)</span>
+        </div>
+    </div>
+    <table class="omr-meta-grid">
+        <tr>
+            <td style="width:44%;"><b>Candidate Name:</b></td>
+            <td style="width:36%;"><b>Roll No.:</b> {"".join('<span class="omr-digit"></span>' for _ in range(8))}</td>
+            <td style="width:20%;"><b>Series:</b> <span class="omr-b">A</span><span class="omr-b">B</span><span class="omr-b">C</span><span class="omr-b">D</span></td>
+        </tr>
+    </table>
+    <div class="omr-inst">
+        <b>Instructions:</b> Use <b>Black Ball-Point Pen</b> only. Darken the circle completely &#9679;. Do not tick (&#10003;) or cross (&#10007;). Printable Practice OMR Sheet.
+    </div>
+    <table class="omr-grid">
+        <tr>{"".join(cols_html)}</tr>
+    </table>
+    <table class="omr-ftr">
+        <tr>
+            <td><b>Candidate's Signature</b></td>
+            <td><b>Score / Correct / Wrong</b></td>
+            <td><b>Invigilator's Signature</b></td>
+        </tr>
+    </table>
+    <div class="omr-web">www.eternalcivilacademy.com &nbsp;|&nbsp; Telegram: @EternalCivilAcademy</div>
+</div>
+</body>
 </html>"""
 
 
@@ -1780,6 +2050,10 @@ def build_test_question_paper_pdf(
     HTML(string=_build_rough_pages_html(right_title, count=2)).write_pdf(str(p_rough))
     part_files.append(p_rough)
 
+    p_omr = TMP_DIR / f"{out_path.stem}_omr.pdf"
+    HTML(string=_build_omr_sheet_html(meta, len(questions), has_five_opts=has_five_opts)).write_pdf(str(p_omr))
+    part_files.append(p_omr)
+
     p_back = TMP_DIR / f"{out_path.stem}_back.pdf"
     HTML(
         string=_build_english_back_cover_html(
@@ -1788,8 +2062,38 @@ def build_test_question_paper_pdf(
     ).write_pdf(str(p_back))
     part_files.append(p_back)
 
+    qp_bookmarks: list[tuple[str, int]] = []
+    cur_pg = 0
+    for pf_idx, pf in enumerate(part_files):
+        pg_cnt = len(PdfReader(str(pf)).pages)
+        if pf_idx == 0:
+            qp_bookmarks.append(("Cover (Hindi)", cur_pg))
+        elif pf == p_rough:
+            qp_bookmarks.append(("Rough Work", cur_pg))
+        elif pf == p_omr:
+            qp_bookmarks.append((f"OMR Answer Sheet ({len(questions)} Qs)", cur_pg))
+        elif pf == p_back:
+            qp_bookmarks.append(("Back Cover (English)", cur_pg))
+        elif pf_idx == 1:
+            qp_bookmarks.append((f"Question Paper (1-{len(questions)})", cur_pg))
+        cur_pg += pg_cnt
+
+    qp_meta = {
+        "/Title": f"{right_title} - {meta.get('code', 'ECA')} Question Paper",
+        "/Author": "Eternal Civil Academy",
+        "/Subject": str(meta.get("subject", "General Studies")),
+        "/Creator": "Eternal Civil Academy PDF Studio",
+    }
+
     _merge_pdfs(
-        part_files, out_path, stamp_numbers=True, skip_first=1, skip_last=1, start_num=2
+        part_files,
+        out_path,
+        stamp_numbers=True,
+        skip_first=1,
+        skip_last=2,
+        start_num=2,
+        bookmarks=qp_bookmarks,
+        pdf_meta=qp_meta,
     )
     for pf in part_files:
         pf.unlink(missing_ok=True)
@@ -1968,7 +2272,7 @@ def _render_solution_chunk_html(
         key_cells = []
         for q in all_questions:
             ans = html.escape(q.answer.upper() if q.answer else "-")
-            key_cells.append(f"<td><b>{q.q_no}.</b> ({ans})</td>")
+            key_cells.append(f'<td><a class="key-link" href="#sol-q-{q.q_no}"><b>{q.q_no}.</b> ({ans})</a></td>')
         key_rows = []
         for r_idx in range(0, len(key_cells), 10):
             row_slice = key_cells[r_idx : r_idx + 10]
@@ -1982,7 +2286,7 @@ def _render_solution_chunk_html(
             <div class="sol-title">{html.escape(title)}</div>
             <div class="sol-meta">{code_lbl}: {code} &nbsp;|&nbsp; {sub_lbl}: {subject} &nbsp;|&nbsp; {sub_heading}</div>
         </div>
-        <div class="key-heading">{key_title}</div>
+        <div class="key-heading" id="answer-key-top">{key_title}</div>
         <table class="key-table">
             <tbody>{"".join(key_rows)}</tbody>
         </table>
@@ -1999,7 +2303,7 @@ def _render_solution_chunk_html(
         exp_html = _format_explanation_html(exp_text, is_hi=is_hi)
         sol_items.append(
             f"""
-            <div class="sol-item">
+            <div class="sol-item" id="sol-q-{q.q_no}">
                 <div class="sol-q-wrap">
                     <div class="sol-qnum-col">{q.q_no}.</div>
                     <div class="sol-qbody-col">
@@ -2053,6 +2357,11 @@ table.key-table td {{
     border: 0.5pt solid #444444;
     padding: 0.9mm 1mm;
     text-align: center;
+}}
+a.key-link {{
+    color: inherit;
+    text-decoration: none;
+    display: block;
 }}
 .match-table {{
     width: 100%;
@@ -2352,7 +2661,25 @@ def build_test_solution_pdf(
         HTML(string=html_str).write_pdf(str(p_chunk))
         part_files.append(p_chunk)
 
-    _merge_pdfs(part_files, out_path, stamp_numbers=True, start_num=1)
+    sol_label = "Hindi Solution" if lang == "hi" else "English Solution"
+    sol_bookmarks = [
+        ("Answer Key" if lang != "hi" else "उत्तर कुंजी (Answer Key)", 0),
+        ("Detailed Explanations" if lang != "hi" else "विस्तृत व्याख्या", 0),
+    ]
+    sol_meta = {
+        "/Title": f"{meta.get('series_title', 'ECA Test Series')} - {meta.get('code', 'ECA')} {sol_label}",
+        "/Author": "Eternal Civil Academy",
+        "/Subject": str(meta.get("subject", "General Studies")),
+        "/Creator": "Eternal Civil Academy PDF Studio",
+    }
+    _merge_pdfs(
+        part_files,
+        out_path,
+        stamp_numbers=True,
+        start_num=1,
+        bookmarks=sol_bookmarks,
+        pdf_meta=sol_meta,
+    )
     for pf in part_files:
         pf.unlink(missing_ok=True)
     return out_path
