@@ -621,3 +621,30 @@ a[class*="rounded-"]:active,
 html.eca-dark .eca-ts-sticky-bar {
   background-color: #0B1221 !important;
 }
+
+/* ECA_MAIN_TAB_TACTILE_V1: Crisp, subtle tactile press & spring-back on Mobile Bottom Nav & Top Main Tabs */
+.eca-main-tab,
+header nav a,
+header nav button {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 150ms ease,
+              color 150ms ease !important;
+  will-change: transform;
+}
+
+.eca-main-tab:active,
+.eca-main-tab.eca-tab-pressed,
+header nav a:active,
+header nav button:active {
+  transform: scale(0.91) !important;
+}
+
+.eca-main-tab:active,
+.eca-main-tab.eca-tab-pressed {
+  background-color: rgba(11, 27, 61, 0.06);
+}
+
+html.eca-dark .eca-main-tab:active,
+html.eca-dark .eca-main-tab.eca-tab-pressed {
+  background-color: rgba(255, 255, 255, 0.08);
+}
