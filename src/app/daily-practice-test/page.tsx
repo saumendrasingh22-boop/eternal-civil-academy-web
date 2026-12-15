@@ -655,7 +655,7 @@ export default function DailyPracticeTestPage() {
 
                 {/* 3. Scrollable Question & Options Area (Swipe + Re-click Option to Deselect) */}
                 <main
-                  className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 touch-pan-y"
+                  className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6 touch-pan-y"
                   onTouchStart={(e) => {
                     if (e.touches.length === 1) {
                       swipeTouchRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };

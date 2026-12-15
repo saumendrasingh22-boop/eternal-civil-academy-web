@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, GraduationCap, Newspaper, FileCheck2, BookOpen } from "lucide-react";
 
 export default function MobileBottomNav() {
   const pathname = usePathname();
-  const [pressedHref, setPressedHref] = useState<string | null>(null);
 
   const items = [
     { href: "/", label: "Home", icon: Home },
@@ -18,32 +17,26 @@ export default function MobileBottomNav() {
   ];
 
   const handleTabClick = (href: string) => {
-    setPressedHref(href);
-    window.setTimeout(() => setPressedHref((cur) => (cur === href ? null : cur)), 170);
     try {
       window.dispatchEvent(new CustomEvent("eca-tab-reset", { detail: { href } }));
       if (pathname === href) {
-        window.scrollTo({ top: 0, behavior: "auto" });
+        window.scrollTo({ top: 0, behavior: "smooth" });
       }
     } catch {}
   };
 
   return (
-    <nav
-      aria-label="Main Mobile Navigation"
-      className="eca-main-bottom-nav lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_14px_rgba(0,0,0,0.08)]"
-    >
-      <div className="grid grid-cols-5 h-15 px-1">
+    <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_14px_rgba(0,0,0,0.08)]">
+      <div className="grid grid-cols-5 h-15">
         {items.map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
-          const isPressed = pressedHref === item.href;
           return (
             <Link
               key={item.href}
               href={item.href}
               onClick={() => handleTabClick(item.href)}
-              className={`eca-main-tab ${isPressed ? "eca-tab-pressed" : ""} flex flex-col items-center justify-center py-1.5 my-0.5 rounded-xl text-[10px] font-bold select-none ${
+              className={`flex flex-col items-center justify-center py-1.5 text-[10px] font-bold transition ${
                 active ? "text-[#E60000]" : "text-slate-600 hover:text-[#0B1B3D]"
               }`}
             >
@@ -53,6 +46,6 @@ export default function MobileBottomNav() {
           );
         })}
       </div>
-    </nav>
+    </div>
   );
 }
