@@ -198,7 +198,7 @@ export default function AdminTestSeriesManager() {
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
   const [healthLoading, setHealthLoading] = useState(false);
-  const [healthReport, setHealthReport] = useState<null | { checkedAt: string; totalTests: number; issues: { series: string; test: string; problems: string[] }[] }>(null);
+  const [healthReport, setHealthReport] = useState<null | { checkedAt: string; totalTests: number; issues: { programId: string; testId: string; series: string; test: string; problems: string[] }[] }>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [editing, setEditing] = useState<TestSeriesProgram>(emptyProgram());
   const [highlightsText, setHighlightsText] = useState(emptyProgram().highlights.join("\n"));
@@ -719,7 +719,7 @@ export default function AdminTestSeriesManager() {
           .map((q: any) => String(q.slug).toLowerCase())
       );
       let totalTests = 0;
-      const issues: { series: string; test: string; problems: string[] }[] = [];
+      const issues: { programId: string; testId: string; series: string; test: string; problems: string[] }[] = [];
       for (const prog of programs) {
         const tests = Array.isArray(prog.tests) ? prog.tests : [];
         for (const t of tests) {
@@ -737,6 +737,8 @@ export default function AdminTestSeriesManager() {
           if (!hasS) probs.push("Solution PDF Missing");
           if (probs.length > 0) {
             issues.push({
+              programId: prog.id,
+              testId: t.id,
               series: prog.titleEn || prog.id,
               test: `#${t.testNumber || "?"} ${t.titleEn || t.id}`,
               problems: probs,
@@ -754,6 +756,17 @@ export default function AdminTestSeriesManager() {
     } finally {
       setHealthLoading(false);
     }
+  };
+
+  const openAndFixIssue = (programId: string, testId: string) => {
+    const prog = programs.find((p) => p.id === programId);
+    if (!prog) return;
+    openSeriesTests(prog);
+    setShowAllTests(true);
+    setExpandedTestId(testId);
+    window.setTimeout(() => {
+      document.getElementById(`admin-test-card-${testId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 180);
   };
 
   const openNewSeriesForm = () => {
@@ -852,12 +865,19 @@ export default function AdminTestSeriesManager() {
                         <span className="text-slate-500"> • </span>
                         <span className="font-bold text-slate-700">{it.test}</span>
                       </div>
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {it.problems.map((pr, j) => (
                           <span key={j} className="bg-red-100 text-[#E60000] font-extrabold px-2 py-0.5 rounded text-[10px]">
                             {pr}
                           </span>
                         ))}
+                        <button
+                          type="button"
+                          onClick={() => openAndFixIssue(it.programId, it.testId)}
+                          className="bg-[#0B1B3D] hover:bg-slate-800 text-white font-extrabold px-2.5 py-1 rounded-lg text-[10px] transition shrink-0"
+                        >
+                          Open &amp; Fix →
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -1449,6 +1469,7 @@ export default function AdminTestSeriesManager() {
                 return (
                   <div
                     key={t.id}
+                    id={`admin-test-card-${t.id}`}
                     className={`rounded-2xl border bg-white p-4 shadow-xs space-y-3 transition ${
                       isExpanded ? "border-[#0B1B3D]/50 ring-1 ring-[#0B1B3D]/10" : "border-slate-200"
                     }`}
