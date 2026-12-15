@@ -37,7 +37,13 @@ interface AuthUserSummary {
   googleAvatarUrl: string;
 }
 
-export default function StudentAuthButton() {
+export default function StudentAuthButton({
+  size = "md",
+  enableGlobalModalListener = true,
+}: {
+  size?: "sm" | "md";
+  enableGlobalModalListener?: boolean;
+} = {}) {
   const [user, setUser] = useState<AuthUserSummary | null>(null);
   const [customPhoto, setCustomPhoto] = useState<string>("");
   const [customName, setCustomName] = useState<string>("");
@@ -138,19 +144,24 @@ export default function StudentAuthButton() {
     });
 
     const openTrigger = () => {
+      if (!enableGlobalModalListener) return;
       setMsg(null);
       setProfileMenuOpen(false);
       setModalOpen(true);
     };
 
-    window.addEventListener("eca-open-login-modal", openTrigger);
+    if (enableGlobalModalListener) {
+      window.addEventListener("eca-open-login-modal", openTrigger);
+    }
 
     return () => {
       unsubSync();
       listener?.subscription?.unsubscribe();
-      window.removeEventListener("eca-open-login-modal", openTrigger);
+      if (enableGlobalModalListener) {
+        window.removeEventListener("eca-open-login-modal", openTrigger);
+      }
     };
-  }, []);
+  }, [enableGlobalModalListener]);
 
   useEffect(() => {
     if (!profileMenuOpen) {
@@ -336,7 +347,7 @@ export default function StudentAuthButton() {
           onClick={() => setProfileMenuOpen((v) => !v)}
           title={`${displayName} (${user.studentCode})`}
           aria-label="Open Student Profile Menu"
-          className="relative group flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full ring-2 ring-[#FF9933] hover:ring-white bg-[#14347A] shadow-md transition shrink-0 focus:outline-none"
+          className={`relative group flex items-center justify-center ${size === "sm" ? "w-8 h-8" : "w-9 h-9 sm:w-10 sm:h-10"} rounded-full ring-2 ring-[#FF9933] hover:ring-white bg-[#14347A] shadow-md transition shrink-0 focus:outline-none`}
         >
           {activeAvatar ? (
             <img
@@ -364,7 +375,7 @@ export default function StudentAuthButton() {
           }}
           title="Student Login / Profile"
           aria-label="Student Login"
-          className="relative group flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-[#14347A] to-[#0B1B3D] ring-2 ring-white/40 hover:ring-[#FF9933] text-white shadow-md transition shrink-0 focus:outline-none"
+          className={`relative group flex items-center justify-center ${size === "sm" ? "w-8 h-8" : "w-9 h-9 sm:w-10 sm:h-10"} rounded-full bg-gradient-to-br from-[#14347A] to-[#0B1B3D] ring-2 ring-white/40 hover:ring-[#FF9933] text-white shadow-md transition shrink-0 focus:outline-none`}
         >
           {activeAvatar ? (
             <img
