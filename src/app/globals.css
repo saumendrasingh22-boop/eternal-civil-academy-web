@@ -543,3 +543,11 @@ html.eca-dark .eca-cbt-brand-title {
 html.eca-dark .eca-cbt-brand-sub {
   color: #FBBF24 !important;
 }
+
+/* ECA_CBT_ORIG_LOGO_V1: Refined Dark Mode bezel finishing for original Eternal Civil Academy logo */
+html.eca-dark .eca-cbt-orig-logo {
+  box-shadow: 0 0 0 1px rgba(226, 232, 240, 0.28), 0 2px 8px rgba(0, 0, 0, 0.42) !important;
+}
+html.eca-dark .eca-cbt-orig-logo img {
+  filter: brightness(0.94) contrast(1.03);
+}
