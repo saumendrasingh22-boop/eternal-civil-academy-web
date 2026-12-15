@@ -147,6 +147,7 @@ export default function Navbar() {
               <Link
                 key={item.id || item.href}
                 href={item.href}
+                replace={pathname !== "/"}
                 aria-current={active ? "page" : undefined}
                 className={`px-2.5 py-1.5 rounded-md transition flex items-center gap-1.5 whitespace-nowrap ${
                   active
@@ -176,6 +177,7 @@ export default function Navbar() {
               <Link
                 key={item.id || item.href}
                 href={item.href}
+                replace={pathname !== "/"}
                 aria-current={active ? "page" : undefined}
                 onClick={() => setMobileMenuOpen(false)}
                 className={`flex items-center justify-between py-2.5 px-3 rounded-lg text-sm border-b border-white/5 transition ${

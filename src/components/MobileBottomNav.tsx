@@ -42,6 +42,7 @@ export default function MobileBottomNav() {
             <Link
               key={item.href}
               href={item.href}
+              replace={pathname !== "/"}
               onClick={() => handleTabClick(item.href)}
               className={`eca-main-tab ${isPressed ? "eca-tab-pressed" : ""} flex flex-col items-center justify-center py-1.5 my-0.5 rounded-xl text-[10px] font-bold select-none ${
                 active ? "text-[#E60000]" : "text-slate-600 hover:text-[#0B1B3D]"

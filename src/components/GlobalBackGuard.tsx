@@ -1,12 +1,26 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 declare global {
   interface Window {
     __ecaTestActive?: boolean;
   }
+}
+
+/**
+ * Returns true if the given pathname + search is the MAIN landing page of a top-level tab
+ * (i.e. NOT Home "/" and NOT a nested sub-page/sub-view inside a tab).
+ */
+function isTabMainPage(pathname: string, search: string): boolean {
+  if (!pathname || pathname === "/") return false;
+  const sp = new URLSearchParams(search || "");
+  if (pathname === "/test-series") return !sp.get("series") && !sp.get("test");
+  if (pathname === "/material") return !sp.get("tab") && !sp.get("date");
+  // Any single-segment top-level tab page (/current-affairs, /batches, /pyq, /syllabus, /schemes, /monthly-magazine, /state-special, /student-hub, etc.)
+  const segments = pathname.split("/").filter(Boolean);
+  return segments.length === 1;
 }
 
 /**
@@ -17,7 +31,7 @@ declare global {
  *  - /material?tab=daily-pdf&date=2026-12-14  -> ["/", "/material"]
  *  - /batches/upsc-2027                       -> ["/", "/batches"]
  *  - /test-series                             -> ["/"]
- *  - /                                        -> []  (Back on Home exits website)
+ *  - /                                        -> []
  */
 function getBreadcrumbChain(pathname: string, search: string): string[] {
   if (!pathname || pathname === "/") return [];
@@ -61,12 +75,19 @@ function getBreadcrumbChain(pathname: string, search: string): string[] {
 }
 
 export default function GlobalBackGuard() {
-  const pathname = usePathname();
+  const pathname = usePathname() || "/";
   const router = useRouter();
-  const renderedPathRef = useRef<string>(pathname || "/");
+  const renderedPathRef = useRef<string>(pathname);
+  const wasOnTabMainRef = useRef<boolean>(false);
+  const homeBackPressMsRef = useRef<number>(0);
+  const rearmTimerRef = useRef<number | null>(null);
+  const [showExitToast, setShowExitToast] = useState<boolean>(false);
 
   useEffect(() => {
-    renderedPathRef.current = pathname || "/";
+    renderedPathRef.current = pathname;
+    if (typeof window !== "undefined") {
+      wasOnTabMainRef.current = isTabMainPage(pathname, window.location.search || "");
+    }
   }, [pathname]);
 
   // 1. Keep manual scrollRestoration on Test Series routes so browser never clamps scrollY onto Footer during Back
@@ -74,13 +95,87 @@ export default function GlobalBackGuard() {
     if (typeof window === "undefined") return;
     try {
       if ("scrollRestoration" in window.history) {
-        window.history.scrollRestoration = pathname?.startsWith("/test-series") ? "manual" : "auto";
+        window.history.scrollRestoration = pathname.startsWith("/test-series") ? "manual" : "auto";
       }
     } catch {}
   }, [pathname]);
 
-  // 2. External Deep-Link Multi-Level Back Chain:
-  //    Test -> Test Series -> All Test Series -> Home ("/") -> Exit Website
+  // 2. Home Tab Double-Back-to-Exit Guard:
+  //    On Home ("/"), 1st Back shows "Press Back again to exit" (2.2s); 2nd Back exits app/website cleanly!
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (pathname !== "/") {
+      setShowExitToast(false);
+      homeBackPressMsRef.current = 0;
+      if (rearmTimerRef.current) {
+        window.clearTimeout(rearmTimerRef.current);
+        rearmTimerRef.current = null;
+      }
+      return;
+    }
+
+    // Arm single lightweight Home exit guard if not already on top
+    try {
+      if (!window.history.state?.ecaHomeExitGuard) {
+        window.history.pushState(
+          { ...(window.history.state || {}), ecaHomeExitGuard: true },
+          "",
+          window.location.pathname + window.location.search + window.location.hash
+        );
+      }
+    } catch {}
+
+    const onHomePopState = () => {
+      if (window.__ecaTestActive) return;
+      if (renderedPathRef.current !== "/") return;
+      // Only handle when still on "/"
+      if (window.location.pathname !== "/") return;
+
+      const now = Date.now();
+      if (now - homeBackPressMsRef.current < 2200) {
+        // 2nd Back within 2.2s -> allow clean exit!
+        setShowExitToast(false);
+        homeBackPressMsRef.current = 0;
+        if (rearmTimerRef.current) {
+          window.clearTimeout(rearmTimerRef.current);
+          rearmTimerRef.current = null;
+        }
+        return;
+      }
+
+      // 1st Back on Home -> show compact exit toast; re-arm guard after 2.2s if user doesn't press again
+      homeBackPressMsRef.current = now;
+      setShowExitToast(true);
+      if (rearmTimerRef.current) window.clearTimeout(rearmTimerRef.current);
+      rearmTimerRef.current = window.setTimeout(() => {
+        setShowExitToast(false);
+        homeBackPressMsRef.current = 0;
+        if (renderedPathRef.current === "/" && window.location.pathname === "/") {
+          try {
+            if (!window.history.state?.ecaHomeExitGuard) {
+              window.history.pushState(
+                { ...(window.history.state || {}), ecaHomeExitGuard: true },
+                "",
+                window.location.pathname + window.location.search + window.location.hash
+              );
+            }
+          } catch {}
+        }
+      }, 2200);
+    };
+
+    window.addEventListener("popstate", onHomePopState);
+    return () => {
+      window.removeEventListener("popstate", onHomePopState);
+      if (rearmTimerRef.current) {
+        window.clearTimeout(rearmTimerRef.current);
+        rearmTimerRef.current = null;
+      }
+    };
+  }, [pathname]);
+
+  // 3. External Deep-Link Multi-Level Back Chain + Tab-Main-Page -> Direct-to-Home Safety Net:
+  //    Sub-view -> Tab Main Page -> Home ("/") -> Double Back to Exit Website
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -93,11 +188,11 @@ export default function GlobalBackGuard() {
       window.sessionStorage.setItem("eca_internal_nav_v1", "1");
     } catch {}
 
-    const chain = getBreadcrumbChain(pathname || "/", window.location.search || "");
+    const chain = getBreadcrumbChain(pathname, window.location.search || "");
     if (isExternalEntry && chain.length > 0 && !window.history.state?.ecaChainBuilt) {
       try {
         const currentFull = window.location.pathname + window.location.search + window.location.hash;
-        // Replace external entry with Home ("/") so pressing Back on Home exits the website
+        // Replace external entry with Home ("/") so Home sits cleanly at root
         window.history.replaceState(
           { ecaChainTarget: chain[0], ecaChainBuilt: true },
           "",
@@ -127,26 +222,41 @@ export default function GlobalBackGuard() {
 
     const onPopState = (ev: PopStateEvent) => {
       if (window.__ecaTestActive) return;
+
       const target = ev.state?.ecaChainTarget;
       if (typeof target === "string" && target.startsWith("/")) {
         try {
           const targetUrl = new URL(target, window.location.origin);
-          // If stepping across different Next.js routes (e.g. /test-series -> / or /live-cbt -> /test-series?series=X),
-          // navigate cleanly with router.replace so the browser history index stays intact.
           if (targetUrl.pathname !== renderedPathRef.current) {
             router.replace(target);
           }
+          return;
         } catch {
           router.replace(target);
+          return;
         }
       }
+
+      // Safety net: if user was on ANY Tab's Main Page (e.g. /test-series, /material, /current-affairs)
+      // and pressed Back, NEVER bounce into another non-Home tab — go directly to Home ("/")!
+      const prevWasTabMain = wasOnTabMainRef.current;
+      const nowPath = window.location.pathname || "/";
+      if (prevWasTabMain && nowPath !== "/" && nowPath !== renderedPathRef.current) {
+        router.replace("/");
+        return;
+      }
+
+      wasOnTabMainRef.current = isTabMainPage(nowPath, window.location.search || "");
     };
 
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [pathname, router]);
 
-  // 3. Desktop Backspace (outside text inputs) -> strictly 1 step back in-place
+  // 4. Desktop Backspace (outside text inputs):
+  //    - Inside any tab / sub-page -> strictly 1 step back in sequence
+  //    - On Tab Main Page -> directly to Home ("/")
+  //    - On Home ("/") -> 1st press shows "Press Back again to exit", 2nd press within 2.2s exits cleanly!
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -165,15 +275,63 @@ export default function GlobalBackGuard() {
         return;
       }
 
+      e.preventDefault();
+
+      // If on Home ("/"): 1st Backspace pops guard & shows toast; 2nd Backspace within 2.2s exits!
+      if (renderedPathRef.current === "/") {
+        const now = Date.now();
+        if (now - homeBackPressMsRef.current < 2200) {
+          setShowExitToast(false);
+          homeBackPressMsRef.current = 0;
+          if (window.history.length > 1) {
+            window.history.back();
+          } else {
+            window.close();
+          }
+          return;
+        }
+        // Trigger 1st Backspace -> pops homeGuard (which shows toast via onHomePopState)
+        if (window.history.state?.ecaHomeExitGuard) {
+          window.history.back();
+        } else {
+          homeBackPressMsRef.current = now;
+          setShowExitToast(true);
+          if (rearmTimerRef.current) window.clearTimeout(rearmTimerRef.current);
+          rearmTimerRef.current = window.setTimeout(() => {
+            setShowExitToast(false);
+            homeBackPressMsRef.current = 0;
+          }, 2200);
+        }
+        return;
+      }
+
+      // If on ANY Tab's Main Page -> go straight to Home ("/") without entering another tab!
+      if (isTabMainPage(window.location.pathname || "/", window.location.search || "")) {
+        router.replace("/");
+        return;
+      }
+
+      // Otherwise inside a sub-view/nested page -> step 1 level back in exact sequence
       if (window.history.length > 1) {
-        e.preventDefault();
         window.history.back();
+      } else {
+        router.replace("/");
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [router]);
 
-  return null;
+  if (!showExitToast) return null;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-20 lg:bottom-8 left-1/2 -translate-x-1/2 z-[10050] px-4 py-2.5 rounded-full bg-[#0B1B3D]/95 text-white text-xs sm:text-sm font-bold shadow-xl border border-white/15 whitespace-nowrap pointer-events-none"
+    >
+      Press Back again to exit
+    </div>
+  );
 }
