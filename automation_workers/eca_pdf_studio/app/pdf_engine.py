@@ -1627,9 +1627,9 @@ td.omr-col {{
     </div>
     <table class="omr-meta-grid">
         <tr>
-            <td style="width:44%;"><b>Candidate Name:</b></td>
-            <td style="width:36%;"><b>Roll No.:</b> {"".join('<span class="omr-digit"></span>' for _ in range(8))}</td>
-            <td style="width:20%;"><b>Series:</b> <span class="omr-b">A</span><span class="omr-b">B</span><span class="omr-b">C</span><span class="omr-b">D</span></td>
+            <td style="width:38%;"><b>Candidate Name:</b></td>
+            <td style="width:36%; white-space:nowrap;"><b>Roll No.:</b> {"".join('<span class="omr-digit"></span>' for _ in range(8))}</td>
+            <td style="width:26%; white-space:nowrap;"><b>Series:</b> <span class="omr-b">A</span><span class="omr-b">B</span><span class="omr-b">C</span><span class="omr-b" style="margin-right:0;">D</span></td>
         </tr>
     </table>
     <div class="omr-inst">
