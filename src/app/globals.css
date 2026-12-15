@@ -680,3 +680,14 @@ html.eca-dark .eca-back-icon-btn:hover {
 .eca-back-rect-btn:active {
   transform: scale(0.90) !important;
 }
+
+/* Locked Solutions button (inactive until candidate attempts the test) */
+.eca-sol-btn-locked {
+  pointer-events: none;
+  transform: none !important;
+}
+html.eca-dark .eca-sol-btn-locked {
+  background-color: #1e293b !important;
+  color: #64748b !important;
+  border-color: #334155 !important;
+}

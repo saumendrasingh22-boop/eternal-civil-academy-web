@@ -846,14 +846,27 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                 : "Attempt Live Test"}
                             </Link>
 
-                            <Link
-                              href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}&mode=solutions`}
-                              onClick={saveCbtNavMeta}
-                              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
-                            >
-                              <BookOpen className="w-3.5 h-3.5" />
-                              {isHi ? "सॉल्यूशन (Solutions)" : "Solutions"}
-                            </Link>
+                            {isAttempted ? (
+                              <Link
+                                href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}&mode=solutions`}
+                                onClick={saveCbtNavMeta}
+                                className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                              >
+                                <BookOpen className="w-3.5 h-3.5" />
+                                {isHi ? "सॉल्यूशन (Solutions)" : "Solutions"}
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled
+                                aria-disabled="true"
+                                title={isHi ? "सॉल्यूशन देखने के लिए पहले टेस्ट अटेम्प्ट करें" : "Attempt the test first to unlock Solutions"}
+                                className="eca-sol-btn-locked inline-flex items-center gap-1.5 bg-slate-200 text-slate-400 border border-slate-300 text-xs font-extrabold px-4 py-2.5 rounded-xl cursor-not-allowed opacity-80 select-none"
+                              >
+                                <Lock className="w-3.5 h-3.5" />
+                                {isHi ? "सॉल्यूशन (Solutions)" : "Solutions"}
+                              </button>
+                            )}
                           </div>
                         )}
 

@@ -164,30 +164,26 @@ export default function LiveCbtSimulatorPage() {
       setQuizDurationSec(safeFullDur);
       const isSolMode = (new URLSearchParams(window.location.search).get("mode") || "").toLowerCase() === "solutions";
       if (isSolMode) {
-        isSolutionsEntryRef.current = true;
+        let hasCompletedAttempt = false;
         try {
           const rawAtt = window.localStorage.getItem("eca_cbt_attempts_v1");
           const allAtt = rawAtt ? JSON.parse(rawAtt) : {};
           const attRec = allAtt?.[slug];
-          if (attRec) {
+          if (attRec && Number(attRec.attempts) > 0) {
+            hasCompletedAttempt = true;
             if (attRec.lastAnswers && typeof attRec.lastAnswers === "object") setAnswers(attRec.lastAnswers);
             if (attRec.lastQuestionTimes && typeof attRec.lastQuestionTimes === "object") setQuestionTimes(attRec.lastQuestionTimes);
-            if (attRec.attempts > 0) {
-              setAttemptInfo({ attempts: attRec.attempts, firstScore: attRec.firstScore, firstMax: attRec.firstMax });
-            }
-          } else {
-            const rawPz = window.localStorage.getItem("eca_cbt_paused_v1");
-            const allPz = rawPz ? JSON.parse(rawPz) : {};
-            const pzRec = allPz?.[slug];
-            if (pzRec?.answers && typeof pzRec.answers === "object") setAnswers(pzRec.answers);
-            if (pzRec?.questionTimes && typeof pzRec.questionTimes === "object") setQuestionTimes(pzRec.questionTimes);
+            setAttemptInfo({ attempts: attRec.attempts, firstScore: attRec.firstScore, firstMax: attRec.firstMax });
           }
         } catch {}
-        setSolutionIdx(0);
-        setOpenExplanationMap({});
-        setSubmitted(true);
-        setIsHydrated(true);
-        return;
+        if (hasCompletedAttempt) {
+          isSolutionsEntryRef.current = true;
+          setSolutionIdx(0);
+          setOpenExplanationMap({});
+          setSubmitted(true);
+          setIsHydrated(true);
+          return;
+        }
       }
       try {
         const raw = window.localStorage.getItem("eca_cbt_paused_v1");
