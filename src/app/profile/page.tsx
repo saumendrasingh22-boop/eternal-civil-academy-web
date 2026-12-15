@@ -27,6 +27,7 @@ import {
   saveStudentProfilePatch,
   compressAvatarFile,
   formatStudentId,
+  subscribeStudentSyncUpdates,
   type StudentProfileMeta,
 } from "@/lib/studentCloudSync";
 
@@ -40,6 +41,7 @@ export default function StudentProfilePage() {
   const [savedQCount, setSavedQCount] = useState(0);
   const [approvedOrders, setApprovedOrders] = useState<any[]>([]);
   const [saveToast, setSaveToast] = useState("");
+  const [savingForm, setSavingForm] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
@@ -62,9 +64,8 @@ export default function StudentProfilePage() {
 
   useEffect(() => {
     loadLocal();
+    const unsubSync = subscribeStudentSyncUpdates(loadLocal);
     const sb = getSupabaseBrowserClient();
-    const onSync = () => loadLocal();
-    window.addEventListener("eca-student-sync-updated", onSync);
 
     if (sb) {
       sb.auth.getSession().then(({ data }) => {
@@ -93,15 +94,20 @@ export default function StudentProfilePage() {
         }
       });
       return () => {
+        unsubSync();
         sub?.subscription?.unsubscribe();
-        window.removeEventListener("eca-student-sync-updated", onSync);
       };
     }
 
     return () => {
-      window.removeEventListener("eca-student-sync-updated", onSync);
+      unsubSync();
     };
   }, []);
+
+  const showToast = (text: string) => {
+    setSaveToast(text);
+    window.setTimeout(() => setSaveToast(""), 2600);
+  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -112,21 +118,20 @@ export default function StudentProfilePage() {
       const dataUrl = await compressAvatarFile(file);
       const updated = saveStudentProfilePatch({ customAvatarDataUrl: dataUrl });
       setProfile(updated);
-      setSaveToast("Profile photo updated & synced!");
-      window.setTimeout(() => setSaveToast(""), 2400);
+      const syncRes = await pushStudentCloudNow(true);
+      showToast(syncRes.ok ? "✓ Photo updated & synced to cloud!" : "✓ Photo updated on this device!");
     } catch (err: any) {
-      setSaveToast(err?.message || "Could not upload photo.");
-      window.setTimeout(() => setSaveToast(""), 2600);
+      showToast(err?.message || "Could not upload photo.");
     } finally {
       setPhotoBusy(false);
     }
   };
 
-  const handleRemovePhoto = () => {
+  const handleRemovePhoto = async () => {
     const updated = saveStudentProfilePatch({ customAvatarDataUrl: "" });
     setProfile(updated);
-    setSaveToast("Custom photo removed.");
-    window.setTimeout(() => setSaveToast(""), 2200);
+    await pushStudentCloudNow(true);
+    showToast("Custom photo removed.");
   };
 
   const handleCopyId = async () => {
@@ -139,13 +144,25 @@ export default function StudentProfilePage() {
     } catch {}
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSavingForm(true);
     try {
-      saveStudentProfilePatch(profile);
-      setSaveToast("Profile saved & synced!");
-      window.setTimeout(() => setSaveToast(""), 2400);
-    } catch {}
+      // Only patch editable form fields so customAvatarDataUrl is never overwritten by stale form state
+      const updated = saveStudentProfilePatch({
+        fullName: (profile.fullName || "").trim(),
+        phone: (profile.phone || "").trim(),
+        targetExam: profile.targetExam || "UPSC CSE",
+        preferredLang: profile.preferredLang || "hi",
+      });
+      setProfile(updated);
+      const syncRes = await pushStudentCloudNow(true);
+      showToast(syncRes.ok ? "✓ Profile saved & synced to cloud!" : "✓ Profile saved on this device!");
+    } catch {
+      showToast("Failed to save profile.");
+    } finally {
+      setSavingForm(false);
+    }
   };
 
   const handleManualSync = async () => {
@@ -162,8 +179,7 @@ export default function StudentProfilePage() {
           avatarUrl: authUser?.avatarUrl,
         });
         loadLocal();
-        setSaveToast("Cloud Sync Complete!");
-        window.setTimeout(() => setSaveToast(""), 2200);
+        showToast("✓ Cloud Sync Complete!");
       }
     } finally {
       setSyncing(false);
@@ -312,6 +328,14 @@ export default function StudentProfilePage() {
           )}
         </div>
       </div>
+
+      {/* Live Toast Banner right below header */}
+      {saveToast && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold flex items-center gap-2 shadow-xs">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{saveToast}</span>
+        </div>
+      )}
 
       {/* 4 Compact Performance KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -511,9 +535,11 @@ export default function StudentProfilePage() {
           <div className="sm:col-span-2 flex flex-wrap items-center gap-3 pt-1">
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#14347A] text-white text-xs sm:text-sm font-extrabold px-5 py-2.5 rounded-xl transition"
+              disabled={savingForm}
+              className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#14347A] text-white text-xs sm:text-sm font-extrabold px-5 py-2.5 rounded-xl transition disabled:opacity-60"
             >
-              <Save className="w-4 h-4" /> Save Profile
+              {savingForm ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              <span>{savingForm ? "Saving..." : "Save Profile"}</span>
             </button>
             {saveToast && <span className="text-xs font-extrabold text-emerald-700">{saveToast}</span>}
           </div>

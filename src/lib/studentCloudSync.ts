@@ -11,6 +11,7 @@ export interface StudentProfileMeta {
   avatarUrl?: string;
   customAvatarDataUrl?: string;
   studentCode?: string;
+  updatedAt?: number;
 }
 
 export interface StudentCloudPayload {
@@ -32,6 +33,8 @@ const KEYS = {
   orders: "eca_upi_payment_orders_v3",
 };
 
+const CHANNEL_NAME = "eca_student_profile_rt_v1";
+
 function readJson<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
   try {
@@ -43,11 +46,61 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson(key: string, val: any) {
-  if (typeof window === "undefined") return;
+function writeJson(key: string, val: any): boolean {
+  if (typeof window === "undefined") return false;
   try {
     window.localStorage.setItem(key, JSON.stringify(val));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function broadcastProfileUpdate(profile: StudentProfileMeta) {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent("eca-student-sync-updated", { detail: { profile } }));
+  } catch {
+    window.dispatchEvent(new Event("eca-student-sync-updated"));
+  }
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const ch = new BroadcastChannel(CHANNEL_NAME);
+      ch.postMessage({ type: "profile-updated", profile });
+      ch.close();
+    }
   } catch {}
+}
+
+/**
+ * Subscribe to real-time student profile/sync updates across all components and open tabs.
+ */
+export function subscribeStudentSyncUpdates(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onEvent = () => callback();
+  const onStorage = (e: StorageEvent) => {
+    if (!e.key || Object.values(KEYS).includes(e.key)) {
+      callback();
+    }
+  };
+  window.addEventListener("eca-student-sync-updated", onEvent);
+  window.addEventListener("storage", onStorage);
+
+  let ch: BroadcastChannel | null = null;
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      ch = new BroadcastChannel(CHANNEL_NAME);
+      ch.onmessage = () => callback();
+    }
+  } catch {}
+
+  return () => {
+    window.removeEventListener("eca-student-sync-updated", onEvent);
+    window.removeEventListener("storage", onStorage);
+    try {
+      ch?.close();
+    } catch {}
+  };
 }
 
 /**
@@ -67,7 +120,7 @@ export function formatStudentId(rawId?: string | null): string {
 }
 
 /**
- * Center-crops and compresses any uploaded photo to a 160x160 JPEG Data URL (~5-8 KB)
+ * Center-crops and compresses any uploaded photo to a 144x144 JPEG Data URL (~4-6 KB)
  * so it loads instantaneously and syncs cleanly to Supabase Cloud at zero cost.
  */
 export function compressAvatarFile(file: File): Promise<string> {
@@ -80,16 +133,16 @@ export function compressAvatarFile(file: File): Promise<string> {
     reader.onerror = () => reject(new Error("Could not read the selected photo."));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onerror = () => reject(new Error("Invalid or unsupported image format."));
       img.onload = () => {
         try {
-          const size = 160;
+          const size = 144;
           const canvas = document.createElement("canvas");
           canvas.width = size;
           canvas.height = size;
           const ctx = canvas.getContext("2d");
           if (!ctx) {
-            reject(new Error("Canvas not supported."));
+            reject(new Error("Browser canvas not supported."));
             return;
           }
           const minSide = Math.min(img.width, img.height);
@@ -98,7 +151,7 @@ export function compressAvatarFile(file: File): Promise<string> {
           ctx.fillStyle = "#ffffff";
           ctx.fillRect(0, 0, size, size);
           ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-          const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
           resolve(dataUrl);
         } catch (err) {
           reject(err);
@@ -110,14 +163,35 @@ export function compressAvatarFile(file: File): Promise<string> {
   });
 }
 
+/**
+ * Saves a profile patch immediately with a fresh updatedAt timestamp, broadcasts real-time
+ * update to Navbar/Profile/tabs, updates Supabase auth full_name if changed, and pushes to cloud.
+ */
 export function saveStudentProfilePatch(patch: Partial<StudentProfileMeta>): StudentProfileMeta {
   const current = readJson<StudentProfileMeta>(KEYS.profile, {});
-  const next: StudentProfileMeta = { ...current, ...patch };
+  const next: StudentProfileMeta = {
+    ...current,
+    ...patch,
+    updatedAt: Date.now(),
+  };
   writeJson(KEYS.profile, next);
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("eca-student-sync-updated"));
+  broadcastProfileUpdate(next);
+
+  // Also persist edited fullName into Supabase Auth metadata so Google's old default name never overrides it
+  if (typeof patch.fullName === "string" && patch.fullName.trim()) {
+    try {
+      const sb = getSupabaseBrowserClient();
+      if (sb) {
+        sb.auth.getSession().then(({ data }) => {
+          if (data?.session?.user) {
+            sb.auth.updateUser({ data: { full_name: patch.fullName!.trim() } }).catch(() => {});
+          }
+        });
+      }
+    } catch {}
   }
-  pushStudentCloudNow(true);
+
+  void pushStudentCloudNow(true);
   return next;
 }
 
@@ -193,8 +267,9 @@ function mergeBookmarks(localArr: any[], cloudArr: any[]) {
 }
 
 /**
- * Pulls student cloud state on login, smart-merges with local device data
- * (preserving old local attempts, custom photo & paid unlocks), updates localStorage, and pushes merged result.
+ * Pulls student cloud state on login, smart-merges with local device data using
+ * updatedAt timestamps (so newer edits & photo removals ALWAYS win), updates localStorage,
+ * broadcasts real-time updates, and pushes the merged result.
  */
 export async function pullAndMergeStudentCloud(
   accessToken: string,
@@ -202,7 +277,6 @@ export async function pullAndMergeStudentCloud(
 ): Promise<StudentCloudPayload | null> {
   if (typeof window === "undefined" || !accessToken) return null;
   try {
-    const localSnap = readLocalStudentSnapshot();
     const res = await fetch("/api/student-sync", {
       method: "GET",
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -211,25 +285,45 @@ export async function pullAndMergeStudentCloud(
     const json = res.ok ? await res.json() : null;
     const cloud: Partial<StudentCloudPayload> = json?.data || {};
 
+    // Re-read local snapshot AFTER fetch completes so edits made during fetch are never clobbered
+    const localSnap = readLocalStudentSnapshot();
+    const localP = localSnap.profile || {};
+    const cloudP = cloud.profile || {};
+
+    const localTs = Number(localP.updatedAt || 0);
+    const cloudTs = Number(cloudP.updatedAt || 0);
+    const localIsNewer = localTs > cloudTs;
+
+    const primary = localIsNewer ? localP : cloudP;
+    const secondary = localIsNewer ? cloudP : localP;
+
+    const mergedProfile: StudentProfileMeta = {
+      ...secondary,
+      ...primary,
+      email: authMeta?.email || primary.email || secondary.email || "",
+      fullName:
+        primary.fullName ||
+        secondary.fullName ||
+        authMeta?.fullName ||
+        (authMeta?.email ? authMeta.email.split("@")[0] : ""),
+      avatarUrl: authMeta?.avatarUrl || primary.avatarUrl || secondary.avatarUrl || "",
+      // Respect explicit photo removal ("") when the newer record cleared customAvatarDataUrl
+      customAvatarDataUrl:
+        typeof primary.customAvatarDataUrl === "string"
+          ? primary.customAvatarDataUrl
+          : typeof secondary.customAvatarDataUrl === "string"
+          ? secondary.customAvatarDataUrl
+          : "",
+      studentCode:
+        formatStudentId(authMeta?.id) ||
+        primary.studentCode ||
+        secondary.studentCode ||
+        "",
+      updatedAt: Math.max(localTs, cloudTs) || Date.now(),
+    };
+
     const merged: StudentCloudPayload = {
-      profile: {
-        ...cloud.profile,
-        ...localSnap.profile,
-        email: authMeta?.email || localSnap.profile?.email || cloud.profile?.email || "",
-        fullName:
-          localSnap.profile?.fullName ||
-          cloud.profile?.fullName ||
-          authMeta?.fullName ||
-          (authMeta?.email ? authMeta.email.split("@")[0] : ""),
-        avatarUrl: authMeta?.avatarUrl || cloud.profile?.avatarUrl || localSnap.profile?.avatarUrl || "",
-        customAvatarDataUrl:
-          localSnap.profile?.customAvatarDataUrl || cloud.profile?.customAvatarDataUrl || "",
-        studentCode:
-          formatStudentId(authMeta?.id) ||
-          cloud.profile?.studentCode ||
-          localSnap.profile?.studentCode ||
-          "",
-      },
+      profile: mergedProfile,
       attempts: mergeAttempts(localSnap.attempts, cloud.attempts || {}),
       paused: mergePaused(localSnap.paused, cloud.paused || {}),
       savedQuestions: mergeSavedQuestions(localSnap.savedQuestions, cloud.savedQuestions || {}),
@@ -245,10 +339,10 @@ export async function pullAndMergeStudentCloud(
     writeJson(KEYS.orders, merged.orders);
 
     window.dispatchEvent(new Event("eca-upi-orders-updated"));
-    window.dispatchEvent(new Event("eca-student-sync-updated"));
+    broadcastProfileUpdate(merged.profile);
 
-    // Push merged state back to cloud silently
-    fetch("/api/student-sync", {
+    // Push merged state back to cloud
+    await fetch("/api/student-sync", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -266,20 +360,21 @@ export async function pullAndMergeStudentCloud(
 let pushTimer: number | null = null;
 
 /**
- * On-demand cloud push (only called on Test Submit, Test Pause, Payment Unlock, or Profile Save).
- * Silently skips if user is in Guest mode — zero extra network calls!
+ * On-demand cloud push (called on Test Submit, Test Pause, Payment Unlock, Photo Upload, or Profile Save).
+ * Returns { ok, error } when immediate=true so UI can confirm real cloud sync.
  */
-export function pushStudentCloudNow(immediate = false): void {
-  if (typeof window === "undefined") return;
-  const run = async () => {
+export function pushStudentCloudNow(immediate = false): Promise<{ ok: boolean; error?: string }> {
+  if (typeof window === "undefined") return Promise.resolve({ ok: false, error: "Client only" });
+
+  const run = async (): Promise<{ ok: boolean; error?: string }> => {
     try {
       const sb = getSupabaseBrowserClient();
-      if (!sb) return;
+      if (!sb) return { ok: false, error: "Local mode" };
       const { data } = await sb.auth.getSession();
       const token = data?.session?.access_token;
-      if (!token) return;
+      if (!token) return { ok: false, error: "Not logged in" };
       const snapshot = readLocalStudentSnapshot();
-      await fetch("/api/student-sync", {
+      const res = await fetch("/api/student-sync", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -287,7 +382,14 @@ export function pushStudentCloudNow(immediate = false): void {
         },
         body: JSON.stringify({ data: snapshot }),
       });
-    } catch {}
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        return { ok: false, error: j?.error || `Sync error (${res.status})` };
+      }
+      return { ok: true };
+    } catch (e: any) {
+      return { ok: false, error: e?.message || "Network error" };
+    }
   };
 
   if (pushTimer) {
@@ -295,11 +397,12 @@ export function pushStudentCloudNow(immediate = false): void {
     pushTimer = null;
   }
   if (immediate) {
-    void run();
-  } else {
+    return run();
+  }
+  return new Promise((resolve) => {
     pushTimer = window.setTimeout(() => {
       pushTimer = null;
-      void run();
-    }, 800);
-  }
+      void run().then(resolve);
+    }, 600);
+  });
 }

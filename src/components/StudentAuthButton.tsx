@@ -16,14 +16,17 @@ import {
   Copy,
   Check,
   Trash2,
+  Pencil,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import {
   pullAndMergeStudentCloud,
   readLocalStudentSnapshot,
   saveStudentProfilePatch,
+  pushStudentCloudNow,
   compressAvatarFile,
   formatStudentId,
+  subscribeStudentSyncUpdates,
 } from "@/lib/studentCloudSync";
 
 interface AuthUserSummary {
@@ -47,6 +50,9 @@ export default function StudentAuthButton() {
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [popoverToast, setPopoverToast] = useState("");
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -58,18 +64,22 @@ export default function StudentAuthButton() {
     setCustomName(snap.profile?.fullName || "");
   };
 
+  const showPopoverToast = (text: string) => {
+    setPopoverToast(text);
+    window.setTimeout(() => setPopoverToast(""), 2400);
+  };
+
   useEffect(() => {
     setMounted(true);
     refreshLocalProfile();
+    const unsubSync = subscribeStudentSyncUpdates(refreshLocalProfile);
 
     const sb = getSupabaseBrowserClient();
     if (!sb) {
-      const onLocalUpdate = () => refreshLocalProfile();
-      window.addEventListener("eca-student-sync-updated", onLocalUpdate);
-      return () => window.removeEventListener("eca-student-sync-updated", onLocalUpdate);
+      return () => unsubSync();
     }
 
-    const applySession = (session: any, shouldSync: boolean) => {
+    const applySession = (session: any, forcePull: boolean) => {
       const u = session?.user;
       if (!u) {
         setUser(null);
@@ -84,7 +94,13 @@ export default function StudentAuthButton() {
         googleAvatarUrl: meta.avatar_url || meta.picture || "",
       };
       setUser(summary);
-      if (shouldSync && session?.access_token) {
+
+      const syncedUser = window.sessionStorage.getItem("eca_cloud_pulled_uid_v2");
+      const needsPull = forcePull || syncedUser !== u.id;
+      if (needsPull && session?.access_token) {
+        try {
+          window.sessionStorage.setItem("eca_cloud_pulled_uid_v2", u.id);
+        } catch {}
         void pullAndMergeStudentCloud(session.access_token, {
           id: summary.id,
           email: summary.email,
@@ -98,28 +114,25 @@ export default function StudentAuthButton() {
 
     sb.auth.getSession().then(({ data }) => {
       if (data?.session) {
-        const syncedFlag = window.sessionStorage.getItem("eca_cloud_pulled_v1");
-        applySession(data.session, !syncedFlag);
-        if (!syncedFlag) {
-          try {
-            window.sessionStorage.setItem("eca_cloud_pulled_v1", "1");
-          } catch {}
-        }
+        applySession(data.session, false);
       }
     });
 
     const { data: listener } = sb.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_IN" && session) {
-        applySession(session, true);
+        // Only pull once per user per tab session so tab switches never overwrite fresh local edits
+        applySession(session, false);
         setModalOpen(false);
         setOtpSent(false);
         setOtpCode("");
         setMsg(null);
+      } else if (event === "USER_UPDATED" && session) {
+        applySession(session, false);
       } else if (event === "SIGNED_OUT") {
         setUser(null);
         setProfileMenuOpen(false);
         try {
-          window.sessionStorage.removeItem("eca_cloud_pulled_v1");
+          window.sessionStorage.removeItem("eca_cloud_pulled_uid_v2");
         } catch {}
       }
     });
@@ -129,20 +142,21 @@ export default function StudentAuthButton() {
       setProfileMenuOpen(false);
       setModalOpen(true);
     };
-    const onLocalUpdate = () => refreshLocalProfile();
 
     window.addEventListener("eca-open-login-modal", openTrigger);
-    window.addEventListener("eca-student-sync-updated", onLocalUpdate);
 
     return () => {
+      unsubSync();
       listener?.subscription?.unsubscribe();
       window.removeEventListener("eca-open-login-modal", openTrigger);
-      window.removeEventListener("eca-student-sync-updated", onLocalUpdate);
     };
   }, []);
 
   useEffect(() => {
-    if (!profileMenuOpen) return;
+    if (!profileMenuOpen) {
+      setEditingName(false);
+      return;
+    }
     const onClickOutside = (e: MouseEvent) => {
       if (menuWrapperRef.current && !menuWrapperRef.current.contains(e.target as Node)) {
         setProfileMenuOpen(false);
@@ -168,16 +182,31 @@ export default function StudentAuthButton() {
       const dataUrl = await compressAvatarFile(file);
       saveStudentProfilePatch({ customAvatarDataUrl: dataUrl });
       setCustomPhoto(dataUrl);
-    } catch {
-      // Ignore invalid image silently
+      const syncRes = await pushStudentCloudNow(true);
+      showPopoverToast(syncRes.ok ? "Photo updated & synced!" : "Photo updated!");
+    } catch (err: any) {
+      showPopoverToast(err?.message || "Photo upload failed");
     } finally {
       setPhotoBusy(false);
     }
   };
 
-  const handleRemoveCustomPhoto = () => {
+  const handleRemoveCustomPhoto = async () => {
     saveStudentProfilePatch({ customAvatarDataUrl: "" });
     setCustomPhoto("");
+    await pushStudentCloudNow(true);
+    showPopoverToast("Photo removed");
+  };
+
+  const handleSaveQuickName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = nameDraft.trim();
+    if (!cleaned) return;
+    saveStudentProfilePatch({ fullName: cleaned });
+    setCustomName(cleaned);
+    setEditingName(false);
+    const syncRes = await pushStudentCloudNow(true);
+    showPopoverToast(syncRes.ok ? "Name updated & synced!" : "Name updated!");
   };
 
   const handleCopyId = async () => {
@@ -385,8 +414,41 @@ export default function StudentAuthButton() {
                   )}
                 </button>
               </div>
+
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-black truncate">{displayName}</div>
+                {editingName ? (
+                  <form onSubmit={handleSaveQuickName} className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      autoFocus
+                      value={nameDraft}
+                      onChange={(e) => setNameDraft(e.target.value)}
+                      placeholder="Your Name"
+                      className="w-full min-w-0 px-2 py-1 rounded-md text-xs font-bold text-slate-900 bg-white focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="px-2 py-1 rounded-md bg-[#FF9933] text-[#0B1B3D] text-[11px] font-black shrink-0"
+                    >
+                      Save
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <div className="text-sm font-black truncate">{displayName}</div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNameDraft(displayName);
+                        setEditingName(true);
+                      }}
+                      title="Edit Name"
+                      className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white shrink-0"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
                 <div className="text-[11px] text-slate-300 truncate">{user.email}</div>
                 <div className="mt-1.5 flex items-center gap-1.5">
                   <span className="inline-flex items-center gap-1 bg-white/15 border border-white/25 text-[10.5px] font-mono font-extrabold px-2 py-0.5 rounded-full tracking-wide">
@@ -403,6 +465,12 @@ export default function StudentAuthButton() {
                 </div>
               </div>
             </div>
+
+            {popoverToast && (
+              <div className="mt-2.5 text-[11px] font-extrabold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-lg px-2.5 py-1 text-center">
+                {popoverToast}
+              </div>
+            )}
           </div>
 
           <div className="p-2.5 space-y-1">
