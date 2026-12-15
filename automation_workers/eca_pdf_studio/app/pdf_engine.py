@@ -504,11 +504,44 @@ def _format_question_body(text: str) -> str:
     return "".join(out)
 
 
+_CLOSING_Q_START_RE = re.compile(
+    r"^(?:Which\s+of\s+the|Select\s+the|Choose\s+the|How\s+many|Match\s+List|Arrange\s+the|"
+    r"उपर्युक्त|उपरोक्त|निम्नलिखित|नीचे\s+दिए|सही\s+उत्तर|सही\s+कूट|कूट\s*:)",
+    re.IGNORECASE,
+)
+
+
+def _unwrap_accidental_linebreaks(lines: list[str]) -> list[str]:
+    """Merges accidental mid-sentence hard newlines inside a plain stem/statement while preserving intentional statements, tables, A/R, Code, and closing lines."""
+    merged: list[str] = []
+    for raw in lines:
+        ln = raw.strip()
+        if not ln:
+            continue
+        is_special = (
+            (ln.startswith("|") and "|" in ln[1:])
+            or bool(_STMT_LINE_RE.match(ln))
+            or bool(_AR_LABEL_RE.match(ln))
+            or bool(_CODE_LINE_RE.match(ln))
+            or bool(_CLOSING_Q_START_RE.match(ln))
+        )
+        if merged and not is_special:
+            prev = merged[-1]
+            prev_is_table = prev.startswith("|") and "|" in prev[1:]
+            prev_is_code = bool(_CODE_LINE_RE.match(prev))
+            prev_ends_sentence = prev.endswith(("?", ":", "।", "."))
+            if not prev_is_table and not prev_is_code and not prev_ends_sentence:
+                merged[-1] = prev + " " + ln
+                continue
+        merged.append(ln)
+    return merged
+
+
 def _format_question_body_blocks(text: str) -> list[str]:
     """Splits a question body into clean full-width logical HTML blocks (stem, each match row, each statement, A/R, closing line) so WeasyPrint wraps naturally across the full column width while splitting questions smoothly across page boundaries."""
     if not text:
         return [""]
-    lines = text.strip().split("\n")
+    lines = _unwrap_accidental_linebreaks(text.strip().split("\n"))
     blocks: list[str] = []
     i = 0
     while i < len(lines):
@@ -597,7 +630,7 @@ def _render_options_html(options: dict[str, str]) -> str:
         parsed_pairs = []
         for k in base_keys:
             val = options[k]
-            if "\n" not in val:
+            if "\n" not in val and len(_PAIR_OPT_SPLIT_RE.findall(val)) == 1:
                 m = _PAIR_OPT_SPLIT_RE.split(val, maxsplit=1)
                 if len(m) == 3 and m[0].strip() and m[2].strip():
                     parsed_pairs.append((k, m[0].strip(), m[1], m[2].strip()))
@@ -625,7 +658,7 @@ def _render_options_html(options: dict[str, str]) -> str:
 
     # 2. Short options -> compact 2x2 grid (pure flex divs, zero nested table!)
     if has_all_four and all(
-        len(options[k]) <= 14 and "\n" not in options[k] for k in base_keys
+        _visual_char_len(options[k]) <= 16 and "\n" not in options[k] for k in base_keys
     ):
         extra_row = ""
         if "e" in options:
@@ -648,8 +681,14 @@ def _render_options_html(options: dict[str, str]) -> str:
         )
 
     # 3. Standard single-column options with hanging indent
+    def _fmt_opt_val(val: str) -> str:
+        s = val.strip()
+        if len(_PAIR_OPT_SPLIT_RE.findall(s)) >= 2:
+            s = _PAIR_OPT_SPLIT_RE.sub(" – ", s)
+        return _fmt_multiline(s)
+
     return "".join(
-        f'<div class="opt-row"><span class="opt-lbl">({k})</span> {_fmt_multiline(v)}</div>'
+        f'<div class="opt-row"><span class="opt-lbl">({k})</span> {_fmt_opt_val(v)}</div>'
         for k, v in sorted(options.items())
     )
 
@@ -657,7 +696,7 @@ def _render_options_html(options: dict[str, str]) -> str:
 def _is_short_grid_eligible(options: dict[str, str]) -> bool:
     base_keys = ["a", "b", "c", "d"]
     return all(k in options for k in base_keys) and all(
-        len(options[k]) <= 14 and "\n" not in options[k] for k in base_keys
+        _visual_char_len(options[k]) <= 16 and "\n" not in options[k] for k in base_keys
     )
 
 
@@ -673,7 +712,7 @@ def _render_option_blocks(options: dict[str, str], allow_grid: bool = True) -> l
         parsed_pairs = []
         for k in base_keys:
             val = options[k]
-            if "\n" not in val:
+            if "\n" not in val and len(_PAIR_OPT_SPLIT_RE.findall(val)) == 1:
                 m = _PAIR_OPT_SPLIT_RE.split(val, maxsplit=1)
                 if len(m) == 3 and m[0].strip() and m[2].strip():
                     parsed_pairs.append((k, m[0].strip(), m[1], m[2].strip()))
@@ -723,8 +762,14 @@ def _render_option_blocks(options: dict[str, str], allow_grid: bool = True) -> l
         return rows
 
     # 3. Standard single-column options -> each option is its own full-width row
+    def _fmt_opt_val(val: str) -> str:
+        s = val.strip()
+        if len(_PAIR_OPT_SPLIT_RE.findall(s)) >= 2:
+            s = _PAIR_OPT_SPLIT_RE.sub(" – ", s)
+        return _fmt_multiline(s)
+
     return [
-        f'<div class="opt-row"><span class="opt-lbl">({k})</span> {_fmt_multiline(v)}</div>'
+        f'<div class="opt-row"><span class="opt-lbl">({k})</span> {_fmt_opt_val(v)}</div>'
         for k, v in sorted(options.items())
     ]
 
