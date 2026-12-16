@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
+const CA_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // Rolling 12-month retention window
+const CA_PRUNE_INTERVAL_MS = 6 * 60 * 60 * 1000;   // Throttle cleanup to once every 6 hours
+let _lastBotCaPruneAt = 0;
+
 async function pingSearchEnginesForUrl(slug: string, table: string) {
   try {
     const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
@@ -46,6 +50,17 @@ export async function POST(req: NextRequest) {
 
     if (payload?.slug) {
       pingSearchEnginesForUrl(payload.slug, targetTable);
+    }
+
+    // Rolling 12-month cleanup: automatically delete current_affairs rows older than 365 days
+    if (targetTable === "current_affairs" && Date.now() - _lastBotCaPruneAt > CA_PRUNE_INTERVAL_MS) {
+      _lastBotCaPruneAt = Date.now();
+      const cutoffIso = new Date(Date.now() - CA_RETENTION_MS).toISOString();
+      void supabase
+        .from("current_affairs")
+        .delete()
+        .lt("created_at", cutoffIso)
+        .then(() => {}, () => {});
     }
 
     return NextResponse.json({ status: "synced", data });

@@ -8,7 +8,7 @@ import RichText from "@/components/RichText";
 import DualPdfButton from "@/components/DualPdfButton";
 import { Star, Languages, FileText, Loader2 } from "lucide-react";
 
-const CA_LOCAL_CACHE_KEY = "eca_daily_ca_cache_v1";
+const CA_LOCAL_CACHE_KEY = "eca_daily_ca_cache_v2";
 const CA_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000; // 12 hours instant-display cache
 
 export default function CurrentAffairsPage() {
@@ -49,22 +49,24 @@ export default function CurrentAffairsPage() {
     } catch {}
 
     // 2. Fast Vercel Edge CDN fetch (latest 20 articles, 3-min s-maxage cache)
-    fetch("/api/current-affairs?section=daily_ca&limit=20")
+    fetch("/api/current-affairs?section=daily_ca&limit=24")
       .then((r) => r.json())
       .then((d) => {
-        if (Array.isArray(d?.articles)) {
+        if (Array.isArray(d?.articles) && (d.articles.length > 0 || !hadCached)) {
           setAllArticles(d.articles);
           setHasMore(Boolean(d.hasMore));
-          try {
-            window.localStorage.setItem(
-              CA_LOCAL_CACHE_KEY,
-              JSON.stringify({
-                ts: Date.now(),
-                articles: d.articles,
-                hasMore: Boolean(d.hasMore),
-              })
-            );
-          } catch {}
+          if (d.articles.length > 0) {
+            try {
+              window.localStorage.setItem(
+                CA_LOCAL_CACHE_KEY,
+                JSON.stringify({
+                  ts: Date.now(),
+                  articles: d.articles,
+                  hasMore: Boolean(d.hasMore),
+                })
+              );
+            } catch {}
+          }
         }
       })
       .catch(() => {})
@@ -77,10 +79,15 @@ export default function CurrentAffairsPage() {
     if (loadingMore || loadedAll) return;
     setLoadingMore(true);
     try {
-      const res = await fetch("/api/current-affairs?section=daily_ca&limit=60");
+      const nextLimit = allArticles.length < 70 ? 80 : 200;
+      const res = await fetch(`/api/current-affairs?section=daily_ca&limit=${nextLimit}`);
       const d = await res.json();
-      if (Array.isArray(d?.articles)) {
+      if (Array.isArray(d?.articles) && d.articles.length > 0) {
         setAllArticles(d.articles);
+        const stillMore = Boolean(d.hasMore) && nextLimit < 200;
+        setHasMore(stillMore);
+        if (!stillMore) setLoadedAll(true);
+      } else {
         setHasMore(false);
         setLoadedAll(true);
       }
@@ -92,7 +99,7 @@ export default function CurrentAffairsPage() {
 
   const articles = allArticles.filter(
     (item) =>
-      (item.sectionType === "daily_ca" || !item.sectionType) &&
+      (!item.sectionType || (item.sectionType !== "state_ca" && item.sectionType !== "state_scheme")) &&
       (gsFilter === "ALL" ? true : item.examRelevance === gsFilter)
   );
 
