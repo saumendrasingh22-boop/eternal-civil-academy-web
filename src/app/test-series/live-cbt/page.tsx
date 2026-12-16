@@ -123,6 +123,7 @@ export default function LiveCbtSimulatorPage() {
   const [showSolFilterSheet, setShowSolFilterSheet] = useState<boolean>(false);
   const [draftSolFilter, setDraftSolFilter] = useState<"all" | "mistakes" | "correct" | "skipped" | "saved">("all");
   const returnToScorecardRef = React.useRef<{ tab: "analysis" | "solutions" | "leaderboard"; scrollIdx?: number } | null>(null);
+  const suppressNextPopRef = React.useRef<boolean>(false);
   const [reattemptMode, setReattemptMode] = useState<boolean>(false);
   const [reattemptPicks, setReattemptPicks] = useState<Record<string, "A" | "B" | "C" | "D" | "E">>({});
   const isSolutionsEntryRef = React.useRef<boolean>(false);
@@ -893,14 +894,20 @@ export default function LiveCbtSimulatorPage() {
           returnToScorecardRef.current = null;
           setScorecardTab(ret.tab);
           setShowScorecardModal(true);
-          if (typeof ret.scrollIdx === "number") {
-            const targetIdx = ret.scrollIdx;
+          const targetIdx = typeof solutionIdx === "number" ? solutionIdx : ret.scrollIdx;
+          if (typeof targetIdx === "number") {
             window.setTimeout(() => {
               document
                 .getElementById(`sol-list-item-${targetIdx}`)
                 ?.scrollIntoView({ behavior: "smooth", block: "center" });
             }, 120);
           }
+          try {
+            if (window.history.state?.ecaSolQuestionView) {
+              suppressNextPopRef.current = true;
+              window.history.back();
+            }
+          } catch {}
           return;
         }
         handleExitFromSolutions();
@@ -911,13 +918,45 @@ export default function LiveCbtSimulatorPage() {
       }
     };
 
+    const onSolutionsPopState = () => {
+      if (suppressNextPopRef.current) {
+        suppressNextPopRef.current = false;
+        return;
+      }
+      if (!submitted || allowLeaveRef.current) return;
+      if (showScorecardDrawer) {
+        setShowScorecardDrawer(false);
+        return;
+      }
+      if (showSolFilterSheet) {
+        setShowSolFilterSheet(false);
+        return;
+      }
+      if (!showScorecardModal && returnToScorecardRef.current) {
+        const ret = returnToScorecardRef.current;
+        returnToScorecardRef.current = null;
+        setScorecardTab(ret.tab);
+        setShowScorecardModal(true);
+        const targetIdx = typeof solutionIdx === "number" ? solutionIdx : ret.scrollIdx;
+        if (typeof targetIdx === "number") {
+          window.setTimeout(() => {
+            document
+              .getElementById(`sol-list-item-${targetIdx}`)
+              ?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }, 120);
+        }
+      }
+    };
+
     window.addEventListener("pagehide", onDirectExitOrHide);
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("popstate", onSolutionsPopState);
     return () => {
       window.removeEventListener("pagehide", onDirectExitOrHide);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("popstate", onSolutionsPopState);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showScorecardModal, showScorecardDrawer, showSolFilterSheet, submitted, preStartMode, solutionIdx, scorecardTab, questions.length]);
@@ -1372,14 +1411,20 @@ export default function LiveCbtSimulatorPage() {
                   returnToScorecardRef.current = null;
                   setScorecardTab(ret.tab);
                   setShowScorecardModal(true);
-                  if (typeof ret.scrollIdx === "number") {
-                    const targetIdx = ret.scrollIdx;
+                  const targetIdx = typeof solutionIdx === "number" ? solutionIdx : ret.scrollIdx;
+                  if (typeof targetIdx === "number") {
                     window.setTimeout(() => {
                       document
                         .getElementById(`sol-list-item-${targetIdx}`)
                         ?.scrollIntoView({ behavior: "smooth", block: "center" });
                     }, 120);
                   }
+                  try {
+                    if (typeof window !== "undefined" && window.history.state?.ecaSolQuestionView) {
+                      suppressNextPopRef.current = true;
+                      window.history.back();
+                    }
+                  } catch {}
                   return;
                 }
                 handleExitFromSolutions();
@@ -2208,6 +2253,11 @@ export default function LiveCbtSimulatorPage() {
                               type="button"
                               onClick={() => {
                                 returnToScorecardRef.current = { tab: "solutions", scrollIdx: idx };
+                                try {
+                                  if (typeof window !== "undefined" && !window.history.state?.ecaSolQuestionView) {
+                                    window.history.pushState({ ecaSolQuestionView: true }, "", window.location.href);
+                                  }
+                                } catch {}
                                 setReviewFilter("all");
                                 setSolutionIdx(idx);
                                 setShowScorecardModal(false);
@@ -2400,7 +2450,12 @@ export default function LiveCbtSimulatorPage() {
                             key={q.id}
                             type="button"
                             onClick={() => {
-                              returnToScorecardRef.current = { tab: scorecardTab };
+                              returnToScorecardRef.current = { tab: scorecardTab, scrollIdx: idx };
+                              try {
+                                if (typeof window !== "undefined" && !window.history.state?.ecaSolQuestionView) {
+                                  window.history.pushState({ ecaSolQuestionView: true }, "", window.location.href);
+                                }
+                              } catch {}
                               setShowScorecardDrawer(false);
                               setReviewFilter("all");
                               setSolutionIdx(idx);
@@ -2749,7 +2804,7 @@ export default function LiveCbtSimulatorPage() {
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0 self-end translate-y-[2px]">
           <button
             type="button"
             onClick={toggleExamFullscreen}
@@ -2759,27 +2814,48 @@ export default function LiveCbtSimulatorPage() {
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
+          <div className="inline-flex items-center rounded-lg border border-white/25 bg-white/10 overflow-hidden" title="Adjust Font Size">
+            <button
+              type="button"
+              disabled={cbtFontScale === 0}
+              onClick={() => stepFontScale(-1)}
+              aria-label="Decrease font size"
+              className="px-1.5 sm:px-2 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-extrabold text-white hover:bg-white/20 disabled:opacity-35 transition"
+            >
+              A-
+            </button>
+            <span className="w-px h-3.5 bg-white/25" />
+            <button
+              type="button"
+              disabled={cbtFontScale === 2}
+              onClick={() => stepFontScale(1)}
+              aria-label="Increase font size"
+              className="px-1.5 sm:px-2 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-extrabold text-white hover:bg-white/20 disabled:opacity-35 transition"
+            >
+              A+
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setConfirmModal("pause")}
-            className="bg-white/10 hover:bg-white/20 border border-white/25 text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
+            className="bg-white/10 hover:bg-white/20 border border-white/25 text-white text-[10px] sm:text-xs font-bold px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition whitespace-nowrap"
           >
             Pause / Exit
           </button>
           <button
             type="button"
             onClick={() => setConfirmModal("submit")}
-            className="bg-[#C81E1E] hover:bg-[#B01818] text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition"
+            className="bg-[#C81E1E] hover:bg-[#B01818] text-white text-[10px] sm:text-xs font-bold px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition whitespace-nowrap"
           >
             Submit
           </button>
-          {/* Far-Right Corner Question Palette Button: Clean Three-Dots ONLY (no question count) */}
+          {/* Far-Right Corner Question Palette Button: Clean Three-Lines ONLY */}
           <button
             type="button"
             onClick={() => setShowPaletteDrawer((v) => !v)}
             aria-label="Open Question Palette"
             title="Question Palette"
-            className="p-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white transition inline-flex items-center justify-center"
+            className="p-1.5 sm:p-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white transition inline-flex items-center justify-center"
           >
             <Menu className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
           </button>
@@ -2826,8 +2902,8 @@ export default function LiveCbtSimulatorPage() {
           </button>
         </div>
 
-        {/* Center: Premium Eternal Civil Academy Brand Emblem (between Save Question icon and Language icon) */}
-        <div className="flex items-center justify-center min-w-0 px-1">
+        {/* Center: Premium Eternal Civil Academy Brand Emblem (nudged slightly right so Save icon is clear & unobstructed) */}
+        <div className="flex items-center justify-center min-w-0 pl-2 sm:pl-4 pr-1">
           <EcaCbtBrandLogo />
         </div>
 
@@ -2871,27 +2947,6 @@ export default function LiveCbtSimulatorPage() {
             </div>
           )}
 
-          <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 overflow-hidden" title="Font Size">
-            <button
-              type="button"
-              disabled={cbtFontScale === 0}
-              onClick={() => stepFontScale(-1)}
-              aria-label="Decrease font size"
-              className="px-1.5 py-1 text-[11px] font-extrabold text-[#0B1B3D] hover:bg-slate-200 disabled:opacity-35 transition"
-            >
-              A-
-            </button>
-            <span className="w-px h-3.5 bg-slate-300" />
-            <button
-              type="button"
-              disabled={cbtFontScale === 2}
-              onClick={() => stepFontScale(1)}
-              aria-label="Increase font size"
-              className="px-1.5 py-1 text-[11px] font-extrabold text-[#0B1B3D] hover:bg-slate-200 disabled:opacity-35 transition"
-            >
-              A+
-            </button>
-          </div>
           {/* Exact Homepage Dark / Light Mode Toggle */}
           <DarkModeToggle />
         </div>
