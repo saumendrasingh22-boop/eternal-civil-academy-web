@@ -1833,7 +1833,7 @@ export default function LiveCbtSimulatorPage() {
             const nextIdx = filteredSolIndices[pos];
             if (typeof nextIdx === "number") setSolutionIdx(nextIdx);
           }}
-          className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
+          className="flex-1 overflow-y-auto [overflow-anchor:none] px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
         >
           <div className="max-w-3xl mx-auto eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 space-y-5">
             <div className="text-[15px] sm:text-lg font-bold text-slate-900 leading-relaxed">
@@ -1847,28 +1847,28 @@ export default function LiveCbtSimulatorPage() {
               const activeUserPick = reattemptMode ? rePick : solUserAns;
               return (
                 <>
-                  {reattemptMode && !rePick && (
-                    <div className="eca-cbt-reattempt-banner rounded-xl bg-blue-50 border border-blue-200 px-3.5 py-2 text-xs font-bold text-[#14347A]">
-                      Re-Attempt Mode ON — Select an option below to check your answer.
-                    </div>
-                  )}
-                  {reattemptMode && Boolean(rePick) && (
-                    <div className="eca-cbt-reattempt-banner rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
-                      <span>Answer locked for this question.</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setReattemptPicks((prev) => {
-                            const copy = { ...prev };
-                            delete copy[solQ.id];
-                            return copy;
-                          })
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#14347A] text-white text-[11px] font-extrabold hover:bg-[#0B1B3D] transition"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>Try Again</span>
-                      </button>
+                  {reattemptMode && (
+                    <div className="eca-cbt-reattempt-banner h-10 rounded-xl bg-blue-50 border border-blue-200 px-3.5 flex items-center justify-between gap-2 text-xs font-bold text-[#14347A]">
+                      <span className="truncate">
+                        {rePick ? "Answer locked for this question." : "Re-Attempt ON — Select an option below."}
+                      </span>
+                      {rePick && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            setReattemptPicks((prev) => {
+                              const copy = { ...prev };
+                              delete copy[solQ.id];
+                              return copy;
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#14347A] text-white text-[11px] font-extrabold hover:bg-[#0B1B3D] shrink-0 transition"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Try Again</span>
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -1892,8 +1892,9 @@ export default function LiveCbtSimulatorPage() {
                           key={key}
                           type="button"
                           disabled={!reattemptMode || Boolean(rePick)}
-                          onClick={() => {
+                          onClick={(e) => {
                             if (!reattemptMode || rePick) return;
+                            e.currentTarget.blur();
                             setReattemptPicks((prev) => ({ ...prev, [solQ.id]: key }));
                           }}
                           className={`w-full text-left p-3.5 sm:p-4 rounded-xl border-2 flex items-start gap-3 transition ${
@@ -1921,18 +1922,37 @@ export default function LiveCbtSimulatorPage() {
                             <span className="text-sm sm:text-base font-medium leading-snug block">
                               {renderInlineBold(optText)}
                             </span>
-                            {isRightOpt && (
-                              <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                                <Check className="w-3.5 h-3.5" />
-                                {activeUserPick === key
-                                  ? "Correct Answer (Your Choice)"
-                                  : "Correct Answer"}
+                            {reattemptMode ? (
+                              <span className="h-[18px] mt-1 flex items-center text-[11px] font-extrabold leading-none">
+                                {isRightOpt ? (
+                                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
+                                    <Check className="w-3.5 h-3.5" />
+                                    {activeUserPick === key ? "Correct Answer (Your Choice)" : "Correct Answer"}
+                                  </span>
+                                ) : isUserWrongOpt ? (
+                                  <span className="inline-flex items-center gap-1 text-[#DC2626] dark:text-red-300">
+                                    ✗ Your Answer (Wrong)
+                                  </span>
+                                ) : (
+                                  <span aria-hidden="true">&nbsp;</span>
+                                )}
                               </span>
-                            )}
-                            {isUserWrongOpt && (
-                              <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-[#DC2626] dark:text-red-300">
-                                ✗ Your Answer (Wrong)
-                              </span>
+                            ) : (
+                              <>
+                                {isRightOpt && (
+                                  <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                    <Check className="w-3.5 h-3.5" />
+                                    {activeUserPick === key
+                                      ? "Correct Answer (Your Choice)"
+                                      : "Correct Answer"}
+                                  </span>
+                                )}
+                                {isUserWrongOpt && (
+                                  <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-[#DC2626] dark:text-red-300">
+                                    ✗ Your Answer (Wrong)
+                                  </span>
+                                )}
+                              </>
                             )}
                           </div>
                         </button>
