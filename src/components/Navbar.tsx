@@ -259,18 +259,17 @@ export default function Navbar() {
                 href={item.href}
                 replace={pathname !== "/"}
                 aria-current={active ? "page" : undefined}
-                className={`px-2.5 py-1.5 rounded-md transition flex items-center gap-1.5 whitespace-nowrap ${
+                className={`eca-desktop-tab px-3 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap select-none transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.94] active:translate-y-[0.5px] ${
                   active
-                    ? "bg-[#0B1B3D] text-white shadow-sm ring-1 ring-[#E60000]/40"
+                    ? "eca-desktop-tab-active bg-slate-100 text-[#0B1B3D] font-extrabold border border-slate-300/80 shadow-[inset_0_1px_2px_rgba(11,27,61,0.06)]"
                     : item.highlight && item.href !== "/batches"
-                    ? "text-[#E60000] bg-red-50/70 hover:bg-red-100"
-                    : "hover:bg-red-50 hover:text-[#E60000]"
+                    ? "text-[#0B1B3D] bg-slate-50/80 border border-transparent hover:bg-slate-100/80 hover:text-[#14347A]"
+                    : "text-slate-700 border border-transparent hover:bg-slate-100/75 hover:text-[#0B1B3D]"
                 }`}
               >
-                {active && <span className="w-1.5 h-1.5 rounded-full bg-[#E60000] shrink-0" />}
                 <span>{item.label}</span>
                 {["Material", "PYQ", "State Special", "Syllabus"].includes(item.label) && (
-                  <ChevronDown className={`w-3 h-3 ${active ? "opacity-90" : "opacity-60"}`} />
+                  <ChevronDown className={`w-3 h-3 ${active ? "opacity-80" : "opacity-55"}`} />
                 )}
               </Link>
             );
