@@ -352,6 +352,123 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Admin authorization required" }, { status: 401 });
     }
 
+    if (action === "admin_list_students") {
+      // Fetch all registered Supabase Auth users (paginated safely up to 10,000)
+      const allAuthUsers: any[] = [];
+      for (let page = 1; page <= 10; page++) {
+        const { data: listData, error: listErr } = await sb.auth.admin.listUsers({
+          page,
+          perPage: 1000,
+        });
+        if (listErr) {
+          return NextResponse.json({ ok: false, error: listErr.message }, { status: 500 });
+        }
+        const batch = Array.isArray(listData?.users) ? listData.users : [];
+        allAuthUsers.push(...batch);
+        if (batch.length < 1000) break;
+      }
+
+      // Fetch student_sync rows + phone index in parallel
+      const [{ data: syncRows }, phoneIndex] = await Promise.all([
+        sb
+          .from("site_cms_state")
+          .select("state_key, state_value, updated_at")
+          .like("state_key", "student_sync:%"),
+        loadPhoneIndex(sb),
+      ]);
+
+      const syncByUid = new Map<string, { val: any; updatedAt: string }>();
+      for (const r of syncRows || []) {
+        const key = String(r?.state_key || "");
+        if (!key.startsWith("student_sync:")) continue;
+        const uid = key.slice("student_sync:".length);
+        syncByUid.set(uid, {
+          val: r?.state_value && typeof r.state_value === "object" ? r.state_value : {},
+          updatedAt: String(r?.updated_at || ""),
+        });
+      }
+
+      const phoneByUid = new Map<string, PhoneIndexEntry>();
+      for (const entry of Object.values(phoneIndex || {})) {
+        if (entry?.userId) phoneByUid.set(entry.userId, entry);
+      }
+
+      const nowMs = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+      let paidCount = 0;
+      let freeCount = 0;
+      let todayCount = 0;
+
+      const students = allAuthUsers.map((u: any) => {
+        const uid = String(u.id || "");
+        const syncEntry = syncByUid.get(uid);
+        const syncVal = syncEntry?.val || {};
+        const phoneEntry = phoneByUid.get(uid);
+        const meta = u.user_metadata || {};
+        const appMeta = u.app_metadata || {};
+
+        const email = String(u.email || syncVal?.profile?.email || phoneEntry?.email || "").trim();
+        const fullName = String(
+          syncVal?.profile?.fullName ||
+            meta.full_name ||
+            meta.name ||
+            phoneEntry?.fullName ||
+            (email ? email.split("@")[0] : "Student")
+        ).trim();
+        const phone = cleanPhone10(
+          syncVal?.profile?.phone || meta.phone || phoneEntry?.phone || ""
+        );
+        const orders = Array.isArray(syncVal.orders) ? syncVal.orders : [];
+        const isPaid = orders.length > 0;
+        const providers: string[] = Array.isArray(appMeta.providers)
+          ? appMeta.providers
+          : appMeta.provider
+          ? [String(appMeta.provider)]
+          : [];
+        const loginMethod = providers.includes("google") ? "Google" : "Mobile + PIN";
+        const createdAt = String(u.created_at || "");
+        const lastSignInAt = String(u.last_sign_in_at || syncEntry?.updatedAt || createdAt);
+
+        if (isPaid) paidCount++;
+        else freeCount++;
+
+        const createdMs = createdAt ? Date.parse(createdAt) : 0;
+        if (createdMs && nowMs - createdMs <= dayMs) {
+          todayCount++;
+        }
+
+        return {
+          userId: uid,
+          fullName,
+          email,
+          phone,
+          loginMethod,
+          createdAt,
+          lastSignInAt,
+          isPaid,
+          orders,
+        };
+      });
+
+      // Sort newest registrations first
+      students.sort((a, b) => {
+        const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
+        const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
+        return tb - ta;
+      });
+
+      return NextResponse.json({
+        ok: true,
+        stats: {
+          total: students.length,
+          paid: paidCount,
+          free: freeCount,
+          today: todayCount,
+        },
+        students,
+      });
+    }
+
     if (action === "admin_lookup") {
       const q = String(body?.query || "").trim().toLowerCase();
       if (!q) return NextResponse.json({ ok: false, error: "Enter mobile number or email" }, { status: 400 });
