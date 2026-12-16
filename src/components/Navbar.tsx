@@ -17,26 +17,36 @@ import {
 } from "@/lib/noCodeCmsStore";
 
 export default function Navbar() {
+  const [refreshingTab, setRefreshingTab] = useState(false);
+
   const handleNavTabClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
     href: string,
     closeDrawer = false
   ) => {
     if (closeDrawer) setMobileMenuOpen(false);
-    const cleanHref = href.split("?")[0] || "/";
+    const norm = (p: string) => (p || "/").replace(/\/+$/, "") || "/";
+    const targetPath = norm(href.split("?")[0] || "/");
+    const targetSearch = href.includes("?") ? `?${href.split("?")[1]}` : "";
+    const curPath = norm(typeof window !== "undefined" ? window.location.pathname : pathname || "/");
     const isSameTab =
-      pathname === cleanHref || (cleanHref !== "/" && pathname.startsWith(cleanHref + "/"));
+      curPath === targetPath || (targetPath !== "/" && curPath.startsWith(targetPath + "/"));
+
     if (isSameTab) {
       e.preventDefault();
-      try {
-        if (window.location.pathname === cleanHref && window.location.search === (href.includes("?") ? `?${href.split("?")[1]}` : "")) {
+      e.stopPropagation();
+      setRefreshingTab(true);
+      window.setTimeout(() => {
+        try {
+          if (curPath === targetPath && window.location.search === targetSearch) {
+            window.location.reload();
+          } else {
+            window.location.assign(href);
+          }
+        } catch {
           window.location.reload();
-        } else {
-          window.location.assign(href);
         }
-      } catch {
-        window.location.reload();
-      }
+      }, 35);
       return;
     }
     try {
@@ -258,6 +268,12 @@ export default function Navbar() {
 
   return (
     <header ref={headerRef} className="sticky top-0 z-40 shadow-md">
+      {refreshingTab && (
+        <div
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 z-[10099] h-[3px] bg-gradient-to-r from-[#FF9933] via-[#E60000] to-[#14347A] animate-pulse"
+        />
+      )}
       {/* Tier 1: Primary Brand Identity Bar */}
       <div className="bg-[#0B1B3D] text-white border-b border-white/10">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 md:h-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -265,7 +281,7 @@ export default function Navbar() {
             <div className="hidden sm:flex items-center shrink-0">
               <StudentAuthButton size="md" enableGlobalModalListener={true} />
             </div>
-            <Link href="/" className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <Link href="/" onClick={(e) => handleNavTabClick(e, "/")} className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
               <img
                 src="/logo.jpg"
                 alt="ETERNAL CIVIL ACADEMY"
@@ -325,6 +341,7 @@ export default function Navbar() {
 
             <Link
               href="/join-us"
+              onClick={(e) => handleNavTabClick(e, "/join-us")}
               className="sm:order-4 hidden md:inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition"
             >
               <span>Join Us</span>
@@ -332,6 +349,7 @@ export default function Navbar() {
 
             <Link
               href="/contact-us"
+              onClick={(e) => handleNavTabClick(e, "/contact-us")}
               className="sm:order-5 hidden md:inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition"
             >
               <span>Contact Us</span>
@@ -339,6 +357,7 @@ export default function Navbar() {
 
             <Link
               href="/admin"
+              onClick={(e) => handleNavTabClick(e, "/admin")}
               className="sm:order-6 hidden sm:inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-yellow-400" />
@@ -487,21 +506,21 @@ export default function Navbar() {
                 })}
                 <Link
                   href="/join-us"
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={(e) => handleNavTabClick(e, "/join-us", true)}
                   className="block py-2.5 px-3 rounded-xl text-sm font-bold text-white hover:bg-white/10 border-b border-white/5"
                 >
                   Join Us
                 </Link>
                 <Link
                   href="/contact-us"
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={(e) => handleNavTabClick(e, "/contact-us", true)}
                   className="block py-2.5 px-3 rounded-xl text-sm font-bold text-white hover:bg-white/10 border-b border-white/5"
                 >
                   Contact Us
                 </Link>
                 <Link
                   href="/admin"
-                  onClick={() => setMobileMenuOpen(false)}
+                  onClick={(e) => handleNavTabClick(e, "/admin", true)}
                   className="block py-2.5 px-3 rounded-xl text-sm font-bold text-yellow-300 hover:bg-white/10"
                 >
                   Admin Panel

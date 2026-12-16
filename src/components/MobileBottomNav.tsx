@@ -39,21 +39,32 @@ export default function MobileBottomNav() {
     { href: "/batches", label: "Batch", icon: GraduationCap },
   ];
 
+  const [refreshing, setRefreshing] = useState(false);
+
   const handleTabClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     setPressedHref(href);
     window.setTimeout(() => setPressedHref((cur) => (cur === href ? null : cur)), 170);
-    const isSameTab = pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
+    const norm = (p: string) => (p || "/").replace(/\/+$/, "") || "/";
+    const curPath = norm(typeof window !== "undefined" ? window.location.pathname : pathname || "/");
+    const targetPath = norm(href.split("?")[0] || "/");
+    const isSameTab =
+      curPath === targetPath || (targetPath !== "/" && curPath.startsWith(targetPath + "/"));
+
     if (isSameTab) {
       e.preventDefault();
-      try {
-        if (window.location.pathname === href && !window.location.search) {
+      e.stopPropagation();
+      setRefreshing(true);
+      window.setTimeout(() => {
+        try {
+          if (curPath === targetPath && !window.location.search) {
+            window.location.reload();
+          } else {
+            window.location.assign(href);
+          }
+        } catch {
           window.location.reload();
-        } else {
-          window.location.assign(href);
         }
-      } catch {
-        window.location.reload();
-      }
+      }, 35);
       return;
     }
     try {
@@ -62,6 +73,13 @@ export default function MobileBottomNav() {
   };
 
   return (
+    <>
+      {refreshing && (
+        <div
+          aria-hidden="true"
+          className="fixed top-0 left-0 right-0 z-[10099] h-[3px] bg-gradient-to-r from-[#FF9933] via-[#E60000] to-[#14347A] animate-pulse"
+        />
+      )}
     <nav
       aria-label="Main Mobile Navigation"
       className="eca-main-bottom-nav lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_14px_rgba(0,0,0,0.08)]"
@@ -88,5 +106,6 @@ export default function MobileBottomNav() {
         })}
       </div>
     </nav>
+    </>
   );
 }
