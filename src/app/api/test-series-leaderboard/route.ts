@@ -37,17 +37,35 @@ function testRowKey(slug: string): string {
   return `${TEST_ROW_PREFIX}${slug}`;
 }
 
+let _legacyCache: { data: LeaderboardMap; expiresAt: number } | null = null;
+
 async function loadLegacyMap(): Promise<LeaderboardMap> {
+  const now = Date.now();
+  if (_legacyCache && _legacyCache.expiresAt > now) {
+    return _legacyCache.data;
+  }
   const sb = getSupabaseAdmin();
   if (!sb) return {};
-  const { data } = await sb
-    .from("site_cms_state")
-    .select("state_value")
-    .eq("state_key", STATE_KEY)
-    .maybeSingle();
-  return data?.state_value && typeof data.state_value === "object"
-    ? (data.state_value as LeaderboardMap)
-    : {};
+  try {
+    const queryPromise = sb
+      .from("site_cms_state")
+      .select("state_value")
+      .eq("state_key", STATE_KEY)
+      .maybeSingle()
+      .then(({ data }) =>
+        data?.state_value && typeof data.state_value === "object"
+          ? (data.state_value as LeaderboardMap)
+          : {}
+      );
+    const timeoutPromise = new Promise<LeaderboardMap>((resolve) =>
+      setTimeout(() => resolve({}), 2500)
+    );
+    const result = await Promise.race([queryPromise, timeoutPromise]);
+    _legacyCache = { data: result, expiresAt: now + 5 * 60 * 1000 };
+    return result;
+  } catch {
+    return {};
+  }
 }
 
 async function loadTestEntries(slug: string): Promise<LeaderboardEntry[]> {

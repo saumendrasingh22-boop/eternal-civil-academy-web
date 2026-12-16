@@ -120,6 +120,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     };
   }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedExamFilter, setSelectedExamFilter] = useState<string>("ALL");
   const [activeSectionTab, setActiveSectionTab] = useState<"sectional" | "full">("sectional");
   const [testStatusFilter, setTestStatusFilter] = useState<"all" | "unattempted" | "paused" | "attempted">("all");
   const [showScheduleModalId, setShowScheduleModalId] = useState<string | null>(null);
@@ -1277,17 +1278,66 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     );
   }
 
-  // MAIN FRONT PAGE: TEST SERIES CARDS WITH INTRO + SCHEDULE BUTTON + VIEW TESTS BUTTON
+  // MAIN FRONT PAGE: TEST SERIES CARDS WITH EXAM FILTER PILLS + INTRO + SCHEDULE + VIEW TESTS
+  const examFilterOptions = (() => {
+    const base = ["ALL", "UPSC", "UPPSC", "RO/ARO", "BPSC", "MPPSC"];
+    const dynamic = programs
+      .map((pr) => {
+        const hay = `${pr.examTag || ""} ${pr.titleEn || ""}`.toUpperCase();
+        if (hay.includes("RO/ARO") || hay.includes("RO ARO")) return "RO/ARO";
+        if (hay.includes("UPSC")) return "UPSC";
+        if (hay.includes("UPPSC") || hay.includes("UPPCS")) return "UPPSC";
+        if (hay.includes("BPSC")) return "BPSC";
+        if (hay.includes("MPPSC")) return "MPPSC";
+        return (pr.examTag || "").trim().toUpperCase();
+      })
+      .filter(Boolean);
+    const merged = Array.from(new Set(["ALL", ...base.filter((b) => b === "ALL" || dynamic.includes(b)), ...dynamic]));
+    return merged;
+  })();
+
+  const visiblePrograms = selectedExamFilter === "ALL"
+    ? programs
+    : programs.filter((pr) => {
+        const hay = `${pr.examTag || ""} ${pr.titleEn || ""} ${pr.titleHi || ""} ${pr.slug || ""}`.toUpperCase();
+        if (selectedExamFilter === "RO/ARO") return hay.includes("RO/ARO") || hay.includes("RO ARO") || hay.includes("RO-ARO");
+        if (selectedExamFilter === "UPPSC") return hay.includes("UPPSC") || hay.includes("UPPCS");
+        return hay.includes(selectedExamFilter);
+      });
+
   return (
-    <div className="space-y-6" data-tick={refreshTick}>
+    <div className="space-y-5" data-tick={refreshTick}>
+      {examFilterOptions.length > 2 && (
+        <div className="flex items-center gap-2 overflow-x-auto eca-no-scrollbar pb-1">
+          {examFilterOptions.map((tag) => {
+            const active = selectedExamFilter === tag;
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setSelectedExamFilter(tag)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap border transition shrink-0 ${
+                  active
+                    ? "bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs"
+                    : "bg-white text-slate-700 border-slate-300 hover:border-[#0B1B3D] hover:text-[#0B1B3D]"
+                }`}
+              >
+                {tag === "ALL" ? (isHi ? "सभी परीक्षाएँ" : "All Exams") : tag}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {programs.map((prog) => {
+        {visiblePrograms.map((prog, progIdx) => {
           const unlockState = getItemUnlockState(prog.id);
           const isUnlocked = unlockState.status === "approved" || prog.priceInr === 0;
+          const liveTestCount = (prog.tests || []).length;
           const demoCount = (prog.tests || []).filter((t) => t.isDemoFree).length;
           const secCount = Number(prog.sectionalTestsCount) || 0;
           const fullCount = Number(prog.fullLengthTestsCount) || 0;
-          const plannedTotal = Number(prog.totalPlannedTests) || (secCount + fullCount) || (prog.tests || []).length;
+          const plannedTotal = Number(prog.totalPlannedTests) || (secCount + fullCount) || liveTestCount;
 
           return (
             <div
@@ -1298,11 +1348,13 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               {prog.bannerUrl && (
                 <div
                   onClick={() => openProgram(prog)}
-                  className="relative w-full aspect-video bg-slate-900 cursor-pointer overflow-hidden border-b border-slate-200"
+                  className="relative w-full aspect-video bg-gradient-to-br from-slate-800 via-slate-900 to-slate-800 cursor-pointer overflow-hidden border-b border-slate-200"
                 >
                   <img
                     src={resolveBannerDisplayUrl(prog.bannerUrl, prog.id)}
                     alt={prog.titleEn}
+                    loading={progIdx < 2 ? "eager" : "lazy"}
+                    decoding="async"
                     className="w-full h-full object-cover hover:scale-[1.02] transition duration-300"
                   />
                 </div>
@@ -1317,11 +1369,15 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                     <span className="bg-slate-100 text-slate-800 text-[11px] font-extrabold px-2.5 py-0.5 rounded-md">
                       {plannedTotal} {isHi ? "कुल टेस्ट" : "Total Tests"}
                     </span>
-                    {demoCount > 0 && (
+                    {liveTestCount === 0 ? (
+                      <span className="bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-extrabold px-2 py-0.5 rounded-md">
+                        {isHi ? "जल्द आ रहा है" : "Coming Soon"}
+                      </span>
+                    ) : demoCount > 0 ? (
                       <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold px-2 py-0.5 rounded-md">
                         {demoCount} {isHi ? "फ्री डेमो" : "Free Demo"}
                       </span>
-                    )}
+                    ) : null}
                   </div>
                   <div className="flex items-baseline gap-1.5">
                     {prog.originalPriceInr && prog.originalPriceInr > prog.priceInr && (

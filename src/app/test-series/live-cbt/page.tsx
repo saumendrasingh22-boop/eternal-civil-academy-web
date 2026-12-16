@@ -1199,7 +1199,7 @@ export default function LiveCbtSimulatorPage() {
     const solQText = lang === "hi" ? solQ.questionHi || solQ.questionEn : solQ.questionEn || solQ.questionHi;
     const solOpts = lang === "hi" ? solQ.optionsHi || solQ.optionsEn : solQ.optionsEn || solQ.optionsHi;
     const solExp = (lang === "hi" ? solQ.explanationHi || solQ.explanationEn : solQ.explanationEn || solQ.explanationHi) || "";
-    const isExpOpen = Boolean(openExplanationMap[solQ.id]);
+    const isExpOpen = openExplanationMap[solQ.id] !== false;
     const solOptionKeys = (isBpscSeries ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
     const solSaved = Boolean(savedQuestions[solQ.id]);
     const solQSec = questionTimes[solQ.id] || 0;
@@ -1342,7 +1342,7 @@ export default function LiveCbtSimulatorPage() {
           })}
         </div>
 
-        <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
+        <div className="eca-cbt-strip bg-white border-b border-slate-200 pl-3 pr-6 sm:pl-5 sm:pr-8 py-2 flex items-center gap-2 overflow-x-auto eca-no-scrollbar shrink-0">
           {filteredSolIndices.length === 0 ? (
             <span className="text-xs font-bold text-slate-500 py-1">
               {lang === "hi" ? "इस फ़िल्टर में कोई प्रश्न नहीं है।" : "No questions in this filter."}
@@ -1584,7 +1584,7 @@ export default function LiveCbtSimulatorPage() {
               <button
                 type="button"
                 onClick={() =>
-                  setOpenExplanationMap((prev) => ({ ...prev, [solQ.id]: !prev[solQ.id] }))
+                  setOpenExplanationMap((prev) => ({ ...prev, [solQ.id]: prev[solQ.id] === false ? true : false }))
                 }
                 className="eca-cbt-sol-exp-btn w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl border-2 border-[#0B1B3D]/25 bg-slate-50 hover:bg-slate-100 text-[#0B1B3D] text-xs sm:text-sm font-extrabold transition"
               >
@@ -1836,9 +1836,39 @@ export default function LiveCbtSimulatorPage() {
                 testTitle={formatCbtSubjectTitle(testTitle, lang)}
                 examTag={`${testTitle || ""} ${getCbtSlugKey()}`}
                 subjectBreakdown={(() => {
+                  const uniqueRaw = new Set(questions.map((q) => (q.subject || "General Studies").trim()));
+                  const singleRaw = uniqueRaw.size === 1 ? Array.from(uniqueRaw)[0] : "";
+                  const isGenericGs =
+                    uniqueRaw.size === 1 &&
+                    questions.length >= 15 &&
+                    /(general studies|सामान्य अध्ययन|gs\s*paper|prelims|full\s*length|mock)/i.test(singleRaw);
+
+                  const inferGsTopic = (q: any): string => {
+                    const text = `${q.questionEn || ""} ${q.questionHi || ""} ${q.explanationEn || ""} ${q.explanationHi || ""}`.toLowerCase();
+                    if (/(constitution|article|parliament|supreme court|president|governor|panchayat|schedule|amendment|fundamental right|संविधान|अनुच्छेद|संसद|न्यायालय|राष्ट्रपति|राज्यपाल|अनुसूची|संशोधन|दल-बदल)/.test(text)) {
+                      return "Indian Polity";
+                    }
+                    if (/(harappa|vedic|maurya|gupta|mughal|british|gandhi|congress|revolt|1857|viceroy|dynasty|inscription|हड़प्पा|वैदिक|मौर्य|गुप्त|मुगल|गांधी|कांग्रेस|1857|विद्रोह|अभिलेख|इतिहास|बौद्ध|जैन)/.test(text)) {
+                      return "History & Culture";
+                    }
+                    if (/(monsoon|river|mountain|plateau|soil|cyclone|latitude|ocean|glacier|tributary|pass|मानसून|नदी|पर्वत|पठार|मिट्टी|चक्रवात|महासागर|हिमनद|दर्रा|भूगोल)/.test(text)) {
+                      return "Geography";
+                    }
+                    if (/(biodiversity|national park|biosphere|ramsar|climate change|cop2|wetland|iucn|ecosystem|pollution|जैव विविधता|राष्ट्रीय उद्यान|रामसर|जलवायु|पर्यावरण|पारिस्थितिकी|प्रदूषण)/.test(text)) {
+                      return "Environment & Ecology";
+                    }
+                    if (/(rbi|gdp|inflation|fiscal|monetary|repo rate|budget|sebi|balance of payments|wto|imf|मुद्रास्फीति|बजट|राजकोषीय|मौद्रिक|अर्थव्यवस्था|आरबीआई)/.test(text)) {
+                      return "Economy";
+                    }
+                    if (/(isro|dna|rna|vaccine|quantum|satellite|enzyme|vitamin|nuclear|ai |semiconductor|इसरो|उपग्रह|विटामिन|एंजाइम|परमाणु|विज्ञान|प्रौद्योगिकी)/.test(text)) {
+                      return "Science & Tech";
+                    }
+                    return "Current Affairs & Misc.";
+                  };
+
                   const map = new Map<string, { total: number; correct: number; wrong: number; skipped: number }>();
                   for (const q of questions) {
-                    const subj = (q.subject || "General Studies").trim();
+                    const subj = isGenericGs ? inferGsTopic(q) : (q.subject || "General Studies").trim();
                     const cur = map.get(subj) || { total: 0, correct: 0, wrong: 0, skipped: 0 };
                     cur.total += 1;
                     const ans = answers[q.id];
@@ -2426,7 +2456,7 @@ export default function LiveCbtSimulatorPage() {
       </CbtSwipeDeck>
 
       {/* 4. Single-Row Premium Bottom Bar: ONLY 3 Bold, Clean Outlined Buttons (Mark Review | Previous | Save & Next) — NO Clear Button */}
-      <footer className="eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
+      <footer className={`eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[320px]" : ""}`}>
         <div className="max-w-4xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 grid grid-cols-3 gap-2 sm:gap-3">
           <button
             type="button"
@@ -2475,14 +2505,14 @@ export default function LiveCbtSimulatorPage() {
         <div className="eca-cbt-footer-strip bg-slate-100 border-t border-slate-200 h-3 sm:h-3.5 pb-[env(safe-area-inset-bottom)]" />
       </footer>
 
-      {/* Half-Screen Right-Side Question Palette Drawer (50% screen so active question stays visible on the left half!) */}
+      {/* Question Palette: Mobile keeps 50% slide-over drawer; Tablet/Laptop (md:+) sits side-by-side without overlapping question/buttons */}
       {showPaletteDrawer && (
         <div
-          className="fixed inset-0 z-[10000] bg-black/15 flex justify-end"
+          className="fixed inset-0 z-[10000] bg-black/15 md:bg-transparent md:pointer-events-none flex justify-end"
           onClick={() => setShowPaletteDrawer(false)}
         >
           <div
-            className="eca-cbt-drawer w-1/2 min-w-[205px] max-w-[320px] bg-white h-full shadow-2xl flex flex-col border-l border-slate-200"
+            className="eca-cbt-drawer pointer-events-auto w-1/2 min-w-[205px] max-w-[320px] md:w-[320px] bg-white h-full shadow-2xl flex flex-col border-l border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="eca-cbt-header bg-[#0B1B3D] text-white px-3.5 py-3 flex items-center justify-between gap-2">
@@ -2495,9 +2525,11 @@ export default function LiveCbtSimulatorPage() {
               <button
                 type="button"
                 onClick={() => setShowPaletteDrawer(false)}
-                className="bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg shrink-0"
+                aria-label="Close Question Palette"
+                title="Close"
+                className="inline-flex items-center justify-center w-8 h-8 bg-white/20 hover:bg-white/30 border border-white/25 text-white rounded-lg shrink-0 transition"
               >
-                ✕
+                <X className="w-4 h-4 text-white stroke-[2.5]" />
               </button>
             </div>
 

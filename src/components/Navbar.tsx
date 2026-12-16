@@ -150,6 +150,26 @@ export default function Navbar() {
     window.addEventListener("mouseup", onUp);
   };
   const [navLinks, setNavLinks] = useState<NavTabItem[]>(DEFAULT_NAV_ITEMS);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onEsc);
+    };
+  }, [moreMenuOpen]);
 
   const pathname = usePathname() || "/";
   const router = useRouter();
@@ -293,21 +313,21 @@ export default function Navbar() {
       {/* Tier 1: Primary Brand Identity Bar */}
       <div className="bg-[#0B1B3D] text-white border-b border-white/10">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 md:h-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+          <div className="flex items-center gap-2 sm:gap-2.5 lg:gap-3 min-w-0 flex-1 overflow-hidden">
             <div className="hidden sm:flex items-center shrink-0">
               <StudentAuthButton size="md" enableGlobalModalListener={true} />
             </div>
-            <Link href="/" onClick={(e) => handleNavTabClick(e, "/")} className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <Link href="/" onClick={(e) => handleNavTabClick(e, "/")} className="flex items-center gap-2 sm:gap-2.5 lg:gap-3 min-w-0 flex-1 overflow-hidden">
               <img
                 src="/logo.jpg"
                 alt="ETERNAL CIVIL ACADEMY"
-                className="h-10 sm:h-11 md:h-14 w-auto shrink-0 rounded-lg border border-white/20 object-contain bg-white"
+                className="h-10 sm:h-10 md:h-12 lg:h-13 w-auto shrink-0 rounded-lg border border-white/20 object-contain bg-white"
               />
-              <div className="min-w-0">
-                <div className="text-[14.5px] sm:text-xl md:text-2xl font-extrabold tracking-normal sm:tracking-wide text-white leading-tight whitespace-nowrap">
+              <div className="min-w-0 overflow-hidden">
+                <div className="text-[14.5px] sm:text-base md:text-lg lg:text-[19px] xl:text-2xl font-extrabold tracking-normal xl:tracking-wide text-white leading-tight truncate">
                   ETERNAL CIVIL ACADEMY
                 </div>
-                <p className="text-[11px] sm:text-xs italic text-slate-300 mt-0.5 tracking-normal font-normal whitespace-nowrap">
+                <p className="text-[11px] sm:text-xs italic text-slate-300 mt-0.5 tracking-normal font-normal truncate">
                   Your Success, Our Commitment
                 </p>
               </div>
@@ -401,34 +421,85 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Tier 2: Desktop Keyword Mega Bar */}
-      <nav className="hidden lg:block bg-white border-b border-slate-200 text-[#0B1B3D]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-11 text-xs font-bold tracking-tight overflow-x-auto">
-          {navLinks.map((item) => {
-            const active = isNavActive(item.href);
-            return (
-              <Link
-                key={item.id || item.href}
-                href={item.href}
-                replace={pathname !== "/"}
-                aria-current={active ? "page" : undefined}
-                onClick={(e) => handleNavTabClick(e, item.href)}
-                className={`eca-desktop-tab px-3 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap select-none transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.94] active:translate-y-[0.5px] ${
-                  active
-                    ? "eca-desktop-tab-active bg-slate-100 text-[#0B1B3D] font-extrabold border border-slate-300/80 shadow-[inset_0_1px_2px_rgba(11,27,61,0.06)]"
-                    : item.highlight && item.href !== "/batches"
-                    ? "text-[#0B1B3D] bg-slate-50/80 border border-transparent hover:bg-slate-100/80 hover:text-[#14347A]"
-                    : "text-slate-700 border border-transparent hover:bg-slate-100/75 hover:text-[#0B1B3D]"
-                }`}
-              >
-                <span>{item.label}</span>
-                {["Material", "PYQ", "State Special", "Syllabus"].includes(item.label) && (
-                  <ChevronDown className={`w-3 h-3 ${active ? "opacity-80" : "opacity-55"}`} />
-                )}
-              </Link>
-            );
-          })}
-        </div>
+      {/* Tier 2: Desktop Keyword Mega Bar (Zero Scrollbars — Primary Tabs + Clean More Dropdown) */}
+      <nav className="hidden lg:block bg-white border-b border-slate-200 text-[#0B1B3D] relative z-30">
+        {(() => {
+          const MAX_PRIMARY = 8;
+          const primaryItems = navLinks.slice(0, MAX_PRIMARY);
+          const overflowItems = navLinks.slice(MAX_PRIMARY);
+          const overflowActive = overflowItems.some((it) => isNavActive(it.href));
+          return (
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-1 h-11 text-xs font-bold tracking-tight">
+              <div className="flex items-center gap-1 xl:gap-1.5 min-w-0 flex-1 justify-between">
+                {primaryItems.map((item) => {
+                  const active = isNavActive(item.href);
+                  return (
+                    <Link
+                      key={item.id || item.href}
+                      href={item.href}
+                      replace={pathname !== "/"}
+                      aria-current={active ? "page" : undefined}
+                      onClick={(e) => handleNavTabClick(e, item.href)}
+                      className={`eca-desktop-tab px-2.5 xl:px-3 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap select-none transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.94] active:translate-y-[0.5px] ${
+                        active
+                          ? "eca-desktop-tab-active bg-slate-100 text-[#0B1B3D] font-extrabold border border-slate-300/80 shadow-[inset_0_1px_2px_rgba(11,27,61,0.06)]"
+                          : item.highlight && item.href !== "/batches"
+                          ? "text-[#0B1B3D] bg-slate-50/80 border border-transparent hover:bg-slate-100/80 hover:text-[#14347A]"
+                          : "text-slate-700 border border-transparent hover:bg-slate-100/75 hover:text-[#0B1B3D]"
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+
+              {overflowItems.length > 0 && (
+                <div ref={moreMenuRef} className="relative shrink-0 ml-1">
+                  <button
+                    type="button"
+                    onClick={() => setMoreMenuOpen((v) => !v)}
+                    aria-expanded={moreMenuOpen}
+                    className={`eca-desktop-tab px-3 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap select-none transition ${
+                      overflowActive || moreMenuOpen
+                        ? "eca-desktop-tab-active bg-slate-100 text-[#0B1B3D] font-extrabold border border-slate-300/80"
+                        : "text-slate-700 border border-transparent hover:bg-slate-100/75 hover:text-[#0B1B3D]"
+                    }`}
+                  >
+                    <span>More</span>
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${moreMenuOpen ? "rotate-180" : ""}`} />
+                  </button>
+                  {moreMenuOpen && (
+                    <div className="absolute right-0 top-full mt-1.5 w-56 rounded-xl bg-white border border-slate-200 shadow-xl py-1.5 z-50">
+                      {overflowItems.map((item) => {
+                        const active = isNavActive(item.href);
+                        return (
+                          <Link
+                            key={item.id || item.href}
+                            href={item.href}
+                            replace={pathname !== "/"}
+                            onClick={(e) => {
+                              setMoreMenuOpen(false);
+                              handleNavTabClick(e, item.href);
+                            }}
+                            className={`flex items-center justify-between px-3.5 py-2 text-xs transition ${
+                              active
+                                ? "bg-slate-100 text-[#0B1B3D] font-extrabold"
+                                : "text-slate-700 font-semibold hover:bg-slate-50 hover:text-[#0B1B3D]"
+                            }`}
+                          >
+                            <span>{item.label}</span>
+                            {active && <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </nav>
 
       {/* Smooth Right Slide-In Menu Drawer (Swipe / Drag Right to Close) */}

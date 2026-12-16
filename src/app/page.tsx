@@ -59,26 +59,34 @@ export default function HomePage() {
       }
     } catch {}
 
-    fetch("/api/current-affairs")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (Array.isArray(d?.articles) && d.articles.length > 0) {
-          setLiveCa(d.articles);
-          try { window.sessionStorage.setItem("eca_home_ca_v1", JSON.stringify(d.articles.slice(0, 12))); } catch {}
-        }
-      })
-      .catch(() => {});
+    const fetchHomeLiveData = (bust = false) => {
+      const qs = bust ? `&_t=${Date.now()}` : "";
+      fetch(`/api/current-affairs?limit=12${qs}`, bust ? { cache: "no-store" } : undefined)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.articles) && d.articles.length > 0) {
+            setLiveCa(d.articles);
+            try { window.sessionStorage.setItem("eca_home_ca_v1", JSON.stringify(d.articles.slice(0, 12))); } catch {}
+          }
+        })
+        .catch(() => {});
 
-    fetch("/api/test-series-programs")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (Array.isArray(d?.programs)) {
-          setTestSeriesPrograms(d.programs);
-          try { window.sessionStorage.setItem("eca_home_ts_v1", JSON.stringify(d.programs)); } catch {}
-        }
-      })
-      .catch(() => {})
-      .finally(() => setTestSeriesLoading(false));
+      fetch(`/api/test-series-programs${bust ? `?_t=${Date.now()}` : ""}`, bust ? { cache: "no-store" } : undefined)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (Array.isArray(d?.programs)) {
+            setTestSeriesPrograms(d.programs);
+            try { window.sessionStorage.setItem("eca_home_ts_v1", JSON.stringify(d.programs)); } catch {}
+          }
+        })
+        .catch(() => {})
+        .finally(() => setTestSeriesLoading(false));
+    };
+
+    fetchHomeLiveData(false);
+    const onAppRefresh = () => fetchHomeLiveData(true);
+    window.addEventListener("eca-app-refresh-data", onAppRefresh);
+    return () => window.removeEventListener("eca-app-refresh-data", onAppRefresh);
   }, []);
 
   const [premiumBooks, setPremiumBooks] = useState(PREMIUM_BOOK_COVERS);

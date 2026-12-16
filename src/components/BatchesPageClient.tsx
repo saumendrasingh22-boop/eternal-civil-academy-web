@@ -452,7 +452,13 @@ export default function BatchesPageClient() {
 
       {/* Batches Grid */}
       {loading && batches.length === 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className={
+          filteredBatches.length === 1
+            ? "grid grid-cols-1 md:max-w-xl gap-6"
+            : filteredBatches.length === 2
+            ? "grid grid-cols-1 md:grid-cols-2 lg:max-w-4xl gap-6"
+            : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+        }>
           {[1, 2, 3].map((n) => (
             <div key={n} className="h-80 rounded-2xl bg-slate-100 animate-pulse border border-slate-200" />
           ))}
@@ -501,29 +507,31 @@ export default function BatchesPageClient() {
                         <GraduationCap className="w-12 h-12 text-white/25" />
                       </div>
                     )}
-                    <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
-                      <span className="bg-[#E60000] text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow">
-                        {batch.examTag}
-                      </span>
-                      <span className="bg-white/95 text-[#0B1B3D] text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow">
-                        {batch.batchType}
-                      </span>
-                    </div>
-                    <span
-                      className={`absolute top-2.5 right-2.5 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow ${
-                        batch.status === "Live Now"
-                          ? "bg-emerald-600 text-white"
-                          : batch.status === "Admissions Open"
-                          ? "bg-amber-400 text-[#0B1B3D]"
-                          : "bg-slate-800 text-white"
-                      }`}
-                    >
-                      {batch.status}
-                    </span>
                   </button>
 
                   {/* Body */}
                   <div className="p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        <span className="bg-[#E60000] text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
+                          {batch.examTag}
+                        </span>
+                        <span className="bg-slate-100 text-[#0B1B3D] border border-slate-200 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">
+                          {batch.batchType}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${
+                          batch.status === "Live Now"
+                            ? "bg-emerald-600 text-white"
+                            : batch.status === "Admissions Open"
+                            ? "bg-amber-400 text-[#0B1B3D]"
+                            : "bg-slate-800 text-white"
+                        }`}
+                      >
+                        {batch.status}
+                      </span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => openBatchDetail(batch.slug || batch.id)}
@@ -545,7 +553,7 @@ export default function BatchesPageClient() {
                       </div>
                       <div className="col-span-2 flex items-center gap-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg">
                         <Globe className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                        <span className="truncate">
+                        <span className="leading-snug line-clamp-2">
                           {batch.medium} • {batch.mode}
                         </span>
                       </div>

@@ -343,14 +343,15 @@ export default function CbtLeaderboardCard({
   }, [compareMetric, score, accuracy, correct, wrong, attemptedQs, timeTakenSec, topperStats, avgStats, maxMarks]);
 
   // Live Marks vs Rank prediction using actual leaderboard distribution
+  const hasCohortData = hasUnlockedRank && allScores.length > 0 && totalParticipants >= 1;
   const simulatedRank = useMemo(() => {
-    if (allScores.length === 0) return rank || 1;
+    if (!hasCohortData) return null;
     let ahead = 0;
-    for (const s of allScores) {
-      if (s > simMarks) ahead++;
+    for (const sc of allScores) {
+      if (sc > simMarks) ahead++;
     }
     return Math.min(Math.max(1, totalParticipants), ahead + 1);
-  }, [allScores, simMarks, rank, totalParticipants]);
+  }, [hasCohortData, allScores, simMarks, totalParticipants]);
 
   const filteredSubjects = useMemo(() => {
     return subjectBreakdown.filter((s) => {
@@ -680,7 +681,21 @@ export default function CbtLeaderboardCard({
               ))}
             </div>
 
-            {/* Vertical 3-Bar Chart */}
+            {/* Vertical 3-Bar Chart (guarded when rank not unlocked or cohort empty) */}
+            {!hasCohortData ? (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-5 text-center space-y-1">
+                <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">
+                  {isHi
+                    ? "Topper और Average से तुलना देखने के लिए ऊपर अपनी रैंक अनलॉक करें"
+                    : "Unlock your All-India Rank above to compare with Topper & Average"}
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  {isHi
+                    ? `आपका स्कोर: ${formatNum(score)} / ${maxMarks} • सटीकता: ${accuracy}%`
+                    : `Your Score: ${formatNum(score)} / ${maxMarks} • Accuracy: ${accuracy}%`}
+                </p>
+              </div>
+            ) : (
             <div className="pt-4 pb-1 px-2 sm:px-6">
               <div className="h-44 flex items-end justify-around gap-4 border-b border-slate-200 pb-2">
                 {[
@@ -720,6 +735,7 @@ export default function CbtLeaderboardCard({
                 <span className="w-20 sm:w-24 text-center">Average</span>
               </div>
             </div>
+            )}
           </div>
 
           {/* 6. MARKS VS RANK INTERACTIVE SIMULATOR SLIDER */}
@@ -732,8 +748,12 @@ export default function CbtLeaderboardCard({
                 </h3>
               </div>
               <div className="bg-[#0B1B3D] text-white px-3 py-1 rounded-xl text-center">
-                <div className="text-sm sm:text-base font-black leading-none tabular-nums">#{simulatedRank}</div>
-                <div className="text-[9px] font-bold text-slate-300 uppercase">Predicted Rank</div>
+                <div className="text-sm sm:text-base font-black leading-none tabular-nums">
+                  {simulatedRank !== null ? `#${simulatedRank}` : "—"}
+                </div>
+                <div className="text-[9px] font-bold text-slate-300 uppercase">
+                  {simulatedRank !== null ? "Predicted Rank" : isHi ? "रैंक अनलॉक करें" : "Unlock Rank"}
+                </div>
               </div>
             </div>
 

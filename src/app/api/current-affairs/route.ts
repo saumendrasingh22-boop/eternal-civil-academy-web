@@ -9,6 +9,8 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const state = searchParams.get("state");
   const section = searchParams.get("section");
+  const rawLimit = Number(searchParams.get("limit") || 0);
+  const queryLimit = rawLimit >= 1 && rawLimit <= 60 ? Math.floor(rawLimit) : 60;
 
   let liveArticles: BilingualCurrentAffairItem[] = [];
 
@@ -23,7 +25,7 @@ export async function GET(req: NextRequest) {
         .from("current_affairs")
         .select("*")
         .order("created_at", { ascending: false })
-        .limit(60);
+        .limit(queryLimit);
 
       if (state) query = query.eq("state_name", state);
       if (section) query = query.eq("section_type", section);

@@ -17,6 +17,7 @@ export interface QuestionReportItem {
   note?: string;
   lang: "en" | "hi";
   reportedAt: string;
+  status?: "open" | "resolved";
 }
 
 function getSupabaseAdmin() {
@@ -106,5 +107,52 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, id: entry.id });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || "Failed to submit report" }, { status: 500 });
+  }
+}
+
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const isAdmin = await verifyAdminRequest(req);
+    if (!isAdmin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const body = await req.json();
+    const id = String(body?.id || "").trim();
+    const status = body?.status === "resolved" ? "resolved" : "open";
+    if (!id) return NextResponse.json({ error: "Report id required" }, { status: 400 });
+    const sb = getSupabaseAdmin();
+    if (!sb) return NextResponse.json({ ok: true });
+    const { data } = await sb.from("site_cms_state").select("state_value").eq("state_key", STATE_KEY).maybeSingle();
+    const list: QuestionReportItem[] = Array.isArray(data?.state_value) ? data.state_value : [];
+    const next = list.map((r) => (r.id === id ? { ...r, status } : r));
+    const { error } = await sb.from("site_cms_state").upsert(
+      { state_key: STATE_KEY, state_value: next, updated_at: new Date().toISOString() },
+      { onConflict: "state_key" }
+    );
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Failed" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const isAdmin = await verifyAdminRequest(req);
+    if (!isAdmin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const id = String(new URL(req.url).searchParams.get("id") || "").trim();
+    if (!id) return NextResponse.json({ error: "Report id required" }, { status: 400 });
+    const sb = getSupabaseAdmin();
+    if (!sb) return NextResponse.json({ ok: true });
+    const { data } = await sb.from("site_cms_state").select("state_value").eq("state_key", STATE_KEY).maybeSingle();
+    const list: QuestionReportItem[] = Array.isArray(data?.state_value) ? data.state_value : [];
+    const next = list.filter((r) => r.id !== id);
+    const { error } = await sb.from("site_cms_state").upsert(
+      { state_key: STATE_KEY, state_value: next, updated_at: new Date().toISOString() },
+      { onConflict: "state_key" }
+    );
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || "Failed" }, { status: 500 });
   }
 }

@@ -1,6 +1,6 @@
 import dynamic from "next/dynamic";
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import MobileBottomNav from "@/components/MobileBottomNav";
@@ -13,7 +13,8 @@ const IosInstallBanner = dynamic(() => import("@/components/IosInstallBanner"), 
 const SiteAnalyticsBeacon = dynamic(() => import("@/components/SiteAnalyticsBeacon"), { ssr: false });
 import GlobalBackGuard from "@/components/GlobalBackGuard";
 
-const inter = Inter({ subsets: ["latin"] });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const notoDevanagari = Noto_Sans_Devanagari({ subsets: ["devanagari"], weight: ["400", "500", "600", "700", "800"], variable: "--font-devanagari", display: "swap" });
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
 
 export const metadata: Metadata = {
@@ -117,7 +118,7 @@ export default function RootLayout({
   };
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${inter.variable} ${notoDevanagari.variable}`} suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -127,7 +128,7 @@ export default function RootLayout({
         <link rel="preload" as="image" href="/hero/aspirant-circle.webp" />
         <link rel="preload" as="image" href="/logo.jpg" />
       </head>
-      <body className={`${inter.className} bg-[#F2F4F7] text-[#162238] antialiased pb-16 lg:pb-0`}>
+      <body className={`${inter.className} ${notoDevanagari.variable} bg-[#F2F4F7] text-[#162238] antialiased pb-16 lg:pb-0`}>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}

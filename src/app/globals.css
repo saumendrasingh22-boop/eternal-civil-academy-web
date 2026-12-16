@@ -958,3 +958,34 @@ html.eca-dark .eca-desktop-tab-active {
 html, body {
   overscroll-behavior-y: contain;
 }
+
+
+/* === ECA v115: Devanagari Font, No-Scrollbar & Dark Contrast Polish === */
+body {
+  font-family: var(--font-inter), var(--font-devanagari), "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+}
+
+.eca-no-scrollbar {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.eca-no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Dark mode: brighten dark-red text accents on dark backgrounds (20 Min, Details ->, Countdown pills) */
+html.dark .text-\[\#E60000\]:not(.bg-white):not([class*="bg-red-50"]):not([class*="bg-amber-"]):not([class*="bg-yellow-"]),
+html.dark .text-red-600:not(.bg-white):not([class*="bg-red-50"]),
+html.dark .text-red-700:not(.bg-white):not([class*="bg-red-50"]),
+html.dark .text-\[\#C81E1E\]:not(.bg-white) {
+  color: #f87171 !important;
+}
+
+/* Dark mode CBT: crisp visibility for unselected option circles (A, B, C, D) */
+.eca-cbt-dark .eca-cbt-opt-badge {
+  background-color: #243249 !important;
+  border-color: #4b6184 !important;
+  color: #e2e8f0 !important;
+}

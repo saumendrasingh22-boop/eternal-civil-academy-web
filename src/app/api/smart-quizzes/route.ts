@@ -151,10 +151,18 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const includeFull = searchParams.get("full") === "1" || searchParams.get("includeQuestions") === "1";
     const all = sb ? await loadAllMergedQuizzes(sb) : [];
     const filtered = target ? all.filter((q) => q.targetSection === target) : all;
+    const payload = includeFull
+      ? filtered
+      : filtered.map((q) => ({
+          ...q,
+          questionCount: Array.isArray(q.questions) ? q.questions.length : Number((q as any).questionCount || 0),
+          questions: [],
+        }));
     return NextResponse.json(
-      { quizzes: filtered },
+      { quizzes: payload },
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" } }
     );
   } catch (err: any) {

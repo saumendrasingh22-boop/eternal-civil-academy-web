@@ -37,7 +37,7 @@ export default function StudentInquiryWidget() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-[72px] lg:bottom-6 right-3 lg:right-5 z-40 inline-flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-[#E60000] text-white w-9 h-9 sm:w-auto sm:h-auto sm:px-3.5 sm:py-2.5 rounded-full shadow-lg border border-white/25 transition"
+        className="fixed bottom-[72px] lg:bottom-14 right-3 lg:right-5 z-40 inline-flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-[#E60000] text-white w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-2 rounded-full shadow-lg border border-white/25 transition"
         aria-label="Request Callback"
         title="Ask / Callback"
       >
