@@ -7,28 +7,85 @@ const CACHE_TTL_MS = 3 * 60 * 1000; // 3-minute warm server cache
 const CA_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // Rolling 12-month (365-day) retention
 const CA_PRUNE_INTERVAL_MS = 12 * 60 * 60 * 1000;  // Background prune at most once every 12 hours
 let _lastCaPruneAt = 0;
-const _caCache = new Map<
-  string,
-  { expiresAt: number; articles: BilingualCurrentAffairItem[]; hasMore: boolean }
->();
+
+interface PoolCacheEntry {
+  expiresAt: number;
+  articles: BilingualCurrentAffairItem[];
+  dbFetchedRows: number;
+  exhaustedDb: boolean;
+}
+
+const _caPoolCache = new Map<string, PoolCacheEntry>();
+
+const _STOP_WORDS = new Set([
+  "the", "and", "for", "with", "from", "into", "that", "this", "india", "indias",
+  "scheme", "yojana", "news", "update", "state", "pradesh", "madhya", "uttar",
+  "bihar", "rajasthan", "haryana", "jharkhand", "uttarakhand", "first", "new",
+  "govt", "government", "union", "national", "central", "2024", "2025", "2026", "2027",
+]);
+
+function _kwSet(t: string): Set<string> {
+  return new Set(
+    String(t || "")
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3 && !_STOP_WORDS.has(w))
+  );
+}
+
+function dedupeByTopic(list: BilingualCurrentAffairItem[]): BilingualCurrentAffairItem[] {
+  const out: BilingualCurrentAffairItem[] = [];
+  const seenKws: Set<string>[] = [];
+  for (const art of list) {
+    const k = _kwSet(art.title || art.slug);
+    let isDup = false;
+    if (k.size >= 2) {
+      for (const ex of seenKws) {
+        let inter = 0;
+        k.forEach((w) => {
+          if (ex.has(w)) inter++;
+        });
+        const denom = Math.min(k.size, ex.size);
+        if (denom >= 2 && (inter / denom >= 0.6 || inter >= 3)) {
+          isDup = true;
+          break;
+        }
+      }
+    }
+    if (!isDup) {
+      out.push(art);
+      if (k.size >= 2) seenKws.push(k);
+    }
+  }
+  return out;
+}
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const state = searchParams.get("state") || "";
   const section = searchParams.get("section") || "";
   const rawLimit = Number(searchParams.get("limit") || 0);
-  const queryLimit = rawLimit >= 1 && rawLimit <= 200 ? Math.floor(rawLimit) : 24;
+  const queryLimit = rawLimit >= 1 && rawLimit <= 200 ? Math.floor(rawLimit) : 20;
+  const rawOffset = Number(searchParams.get("offset") || 0);
+  const queryOffset = rawOffset >= 0 && rawOffset <= 2000 ? Math.floor(rawOffset) : 0;
   const bypassCache = Boolean(searchParams.get("_t"));
 
-  const cacheKey = `${section}|${state}|${queryLimit}`;
+  const neededCleanCount = queryOffset + queryLimit + 1;
+  const poolKey = `${section}|${state}`;
+
+  // 1. Check warm server pool cache first (makes background prefetch offset=20, 40, 60 respond in ~2ms!)
   if (!bypassCache) {
-    const hit = _caCache.get(cacheKey);
-    if (hit && hit.expiresAt > Date.now()) {
+    const hit = _caPoolCache.get(poolKey);
+    if (hit && hit.expiresAt > Date.now() && (hit.articles.length >= neededCleanCount || hit.exhaustedDb)) {
+      const pageSlice = hit.articles.slice(queryOffset, queryOffset + queryLimit);
+      const hasMore = hit.articles.length > queryOffset + queryLimit || !hit.exhaustedDb;
       return NextResponse.json(
         {
           source: "supabase_live",
-          articles: hit.articles,
-          hasMore: hit.hasMore,
+          articles: pageSlice,
+          offset: queryOffset,
+          nextOffset: queryOffset + pageSlice.length,
+          hasMore,
         },
         {
           headers: {
@@ -41,7 +98,8 @@ export async function GET(req: NextRequest) {
 
   let liveArticles: BilingualCurrentAffairItem[] = [];
   let rawFetchedCount = 0;
-  const dbFetchLimit = Math.min(350, Math.max(60, queryLimit * 2));
+  // Fetch enough buffer rows (at least 80, scaling smoothly with offset) so bilingual + dedupe never starves a page
+  const dbFetchLimit = Math.min(800, Math.max(80, neededCleanCount * 2));
 
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     try {
@@ -68,7 +126,6 @@ export async function GET(req: NextRequest) {
         } catch {}
       }
 
-      // Fetch extra buffer rows within the rolling 12-month window before bilingual + topic deduplication
       let query = supabase
         .from("current_affairs")
         .select("*")
@@ -84,7 +141,6 @@ export async function GET(req: NextRequest) {
       }
 
       let { data } = await query;
-      // Fallback: if daily_ca filter returned 0 rows (e.g. different section_type naming in DB), fetch latest non-state rows
       if ((!data || data.length === 0) && section === "daily_ca" && !state) {
         const fb = await supabase
           .from("current_affairs")
@@ -98,6 +154,7 @@ export async function GET(req: NextRequest) {
           );
         }
       }
+
       if (data && data.length > 0) {
         rawFetchedCount = data.length;
         const hasHi = (v: unknown) => /[\u0900-\u097F]/.test(String(v || ""));
@@ -140,66 +197,32 @@ export async function GET(req: NextRequest) {
     } catch {}
   }
 
-  const _STOP_WORDS = new Set([
-    "the", "and", "for", "with", "from", "into", "that", "this", "india", "indias",
-    "scheme", "yojana", "news", "update", "state", "pradesh", "madhya", "uttar",
-    "bihar", "rajasthan", "haryana", "jharkhand", "uttarakhand", "first", "new",
-    "govt", "government", "union", "national", "central", "2024", "2025", "2026", "2027",
-  ]);
-  const _kwSet = (t: string) =>
-    new Set(
-      String(t || "")
-        .toLowerCase()
-        .split(/[^a-z0-9]+/)
-        .filter((w) => w.length >= 3 && !_STOP_WORDS.has(w))
-    );
-  const dedupeByTopic = (list: typeof liveArticles) => {
-    const out: typeof liveArticles = [];
-    const seenKws: Set<string>[] = [];
-    for (const art of list) {
-      const k = _kwSet(art.title || art.slug);
-      let isDup = false;
-      if (k.size >= 2) {
-        for (const ex of seenKws) {
-          let inter = 0;
-          k.forEach((w) => {
-            if (ex.has(w)) inter++;
-          });
-          const denom = Math.min(k.size, ex.size);
-          if (denom >= 2 && (inter / denom >= 0.6 || inter >= 3)) {
-            isDup = true;
-            break;
-          }
-        }
-      }
-      if (!isDup) {
-        out.push(art);
-        if (k.size >= 2) seenKws.push(k);
-      }
-    }
-    return out;
-  };
   const allDeduped = dedupeByTopic(liveArticles);
-  const dedupedLive = allDeduped.slice(0, queryLimit);
-  const hasMore = (allDeduped.length > queryLimit || rawFetchedCount >= dbFetchLimit) && queryLimit < 200;
+  const exhaustedDb = rawFetchedCount < dbFetchLimit || dbFetchLimit >= 800;
 
-  if (dedupedLive.length > 0) {
-    _caCache.set(cacheKey, {
+  if (allDeduped.length > 0) {
+    _caPoolCache.set(poolKey, {
       expiresAt: Date.now() + CACHE_TTL_MS,
-      articles: dedupedLive,
-      hasMore,
+      articles: allDeduped,
+      dbFetchedRows: rawFetchedCount,
+      exhaustedDb,
     });
   }
+
+  const pageSlice = allDeduped.slice(queryOffset, queryOffset + queryLimit);
+  const hasMore = allDeduped.length > queryOffset + queryLimit || !exhaustedDb;
 
   return NextResponse.json(
     {
       source: "supabase_live",
-      articles: dedupedLive,
+      articles: pageSlice,
+      offset: queryOffset,
+      nextOffset: queryOffset + pageSlice.length,
       hasMore,
     },
     {
       headers:
-        bypassCache || dedupedLive.length === 0
+        bypassCache || pageSlice.length === 0
           ? { "Cache-Control": "no-store" }
           : { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" },
     }

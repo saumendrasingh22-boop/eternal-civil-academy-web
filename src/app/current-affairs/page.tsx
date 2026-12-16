@@ -1,15 +1,23 @@
 "use client";
 import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { BilingualCurrentAffairItem, getLocalizedCa } from "@/lib/bilingualCaMap";
 import RichText from "@/components/RichText";
 import DualPdfButton from "@/components/DualPdfButton";
 import { Star, Languages, FileText, Loader2 } from "lucide-react";
 
-const CA_LOCAL_CACHE_KEY = "eca_daily_ca_cache_v2";
+const CA_LOCAL_CACHE_KEY = "eca_daily_ca_cache_v3";
 const CA_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000; // 12 hours instant-display cache
+const CA_PAGE_SIZE = 20;
+
+interface PrefetchedBatch {
+  offset: number;
+  articles: BilingualCurrentAffairItem[];
+  nextOffset: number;
+  hasMore: boolean;
+}
 
 export default function CurrentAffairsPage() {
   const [lang, setLang] = useState<"en" | "hi">("hi");
@@ -20,6 +28,41 @@ export default function CurrentAffairsPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadedAll, setLoadedAll] = useState(false);
 
+  // Double-buffer predictive background prefetch refs (next 20 always pre-loading silently)
+  const prefetchedRef = useRef<PrefetchedBatch | null>(null);
+  const inflightPrefetchRef = useRef<{ offset: number; promise: Promise<PrefetchedBatch | null> } | null>(null);
+  const nextOffsetRef = useRef<number>(CA_PAGE_SIZE);
+
+  const startBackgroundPrefetch = useCallback((offsetToFetch: number) => {
+    if (offsetToFetch <= 0) return;
+    if (prefetchedRef.current && prefetchedRef.current.offset === offsetToFetch) return;
+    if (inflightPrefetchRef.current && inflightPrefetchRef.current.offset === offsetToFetch) return;
+
+    const promise: Promise<PrefetchedBatch | null> = fetch(
+      `/api/current-affairs?section=daily_ca&offset=${offsetToFetch}&limit=${CA_PAGE_SIZE}`
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d || !Array.isArray(d.articles)) return null;
+        const batch: PrefetchedBatch = {
+          offset: offsetToFetch,
+          articles: d.articles,
+          nextOffset: typeof d.nextOffset === "number" ? d.nextOffset : offsetToFetch + d.articles.length,
+          hasMore: Boolean(d.hasMore) && d.articles.length > 0,
+        };
+        prefetchedRef.current = batch;
+        return batch;
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (inflightPrefetchRef.current?.offset === offsetToFetch) {
+          inflightPrefetchRef.current = null;
+        }
+      });
+
+    inflightPrefetchRef.current = { offset: offsetToFetch, promise };
+  }, []);
+
   useEffect(() => {
     try {
       const sl =
@@ -28,7 +71,7 @@ export default function CurrentAffairsPage() {
       if (sl === "hi" || sl === "en") setLang(sl);
     } catch {}
 
-    // 1. Instant local cache display (zero spinner flash when revisiting or pressing Back)
+    // 1. Instant local cache display (first 20 articles, zero spinner flash)
     let hadCached = false;
     try {
       const raw = window.localStorage.getItem(CA_LOCAL_CACHE_KEY);
@@ -42,19 +85,26 @@ export default function CurrentAffairsPage() {
         ) {
           setAllArticles(parsed.articles);
           setHasMore(Boolean(parsed.hasMore));
+          nextOffsetRef.current = parsed.articles.length;
           setLoading(false);
           hadCached = true;
+          if (parsed.hasMore) {
+            startBackgroundPrefetch(parsed.articles.length);
+          }
         }
       }
     } catch {}
 
-    // 2. Fast Vercel Edge CDN fetch (latest 20 articles, 3-min s-maxage cache)
-    fetch("/api/current-affairs?section=daily_ca&limit=24")
+    // 2. Fetch fresh first 20 articles, then immediately prefetch next 20 (21-40) silently in background
+    fetch(`/api/current-affairs?section=daily_ca&offset=0&limit=${CA_PAGE_SIZE}`)
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.articles) && (d.articles.length > 0 || !hadCached)) {
           setAllArticles(d.articles);
-          setHasMore(Boolean(d.hasMore));
+          const more = Boolean(d.hasMore);
+          setHasMore(more);
+          const nOff = typeof d.nextOffset === "number" ? d.nextOffset : d.articles.length;
+          nextOffsetRef.current = nOff;
           if (d.articles.length > 0) {
             try {
               window.localStorage.setItem(
@@ -62,10 +112,13 @@ export default function CurrentAffairsPage() {
                 JSON.stringify({
                   ts: Date.now(),
                   articles: d.articles,
-                  hasMore: Boolean(d.hasMore),
+                  hasMore: more,
                 })
               );
             } catch {}
+            if (more) {
+              startBackgroundPrefetch(nOff);
+            }
           }
         }
       })
@@ -73,24 +126,52 @@ export default function CurrentAffairsPage() {
       .finally(() => {
         if (!hadCached) setLoading(false);
       });
-  }, []);
+  }, [startBackgroundPrefetch]);
 
   const handleLoadMore = async () => {
     if (loadingMore || loadedAll) return;
-    setLoadingMore(true);
-    try {
-      const nextLimit = allArticles.length < 70 ? 80 : 200;
-      const res = await fetch(`/api/current-affairs?section=daily_ca&limit=${nextLimit}`);
-      const d = await res.json();
-      if (Array.isArray(d?.articles) && d.articles.length > 0) {
-        setAllArticles(d.articles);
-        const stillMore = Boolean(d.hasMore) && nextLimit < 200;
-        setHasMore(stillMore);
-        if (!stillMore) setLoadedAll(true);
+
+    const appendBatch = (batch: PrefetchedBatch | null) => {
+      if (!batch || batch.articles.length === 0) {
+        setHasMore(false);
+        setLoadedAll(true);
+        return;
+      }
+      setAllArticles((prev) => {
+        const seen = new Set(prev.map((a) => a.id || a.slug));
+        const fresh = batch.articles.filter((a) => !seen.has(a.id || a.slug));
+        return fresh.length > 0 ? [...prev, ...fresh] : prev;
+      });
+      nextOffsetRef.current = batch.nextOffset;
+      prefetchedRef.current = null;
+
+      if (batch.hasMore) {
+        setHasMore(true);
+        // Immediately kick off silent background prefetch for the NEXT 20 articles
+        startBackgroundPrefetch(batch.nextOffset);
       } else {
         setHasMore(false);
         setLoadedAll(true);
       }
+    };
+
+    // Instant 0ms path: next 20 articles are already preloaded & ready in RAM!
+    if (prefetchedRef.current && prefetchedRef.current.offset === nextOffsetRef.current) {
+      appendBatch(prefetchedRef.current);
+      return;
+    }
+
+    // Fallback: user clicked See More very fast while background prefetch is still finishing
+    setLoadingMore(true);
+    try {
+      let batch: PrefetchedBatch | null = null;
+      if (inflightPrefetchRef.current && inflightPrefetchRef.current.offset === nextOffsetRef.current) {
+        batch = await inflightPrefetchRef.current.promise;
+      } else {
+        startBackgroundPrefetch(nextOffsetRef.current);
+        batch = inflightPrefetchRef.current ? await inflightPrefetchRef.current.promise : null;
+      }
+      appendBatch(batch);
     } catch {
     } finally {
       setLoadingMore(false);
@@ -261,13 +342,7 @@ export default function CurrentAffairsPage() {
               >
                 {loadingMore ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 <span>
-                  {loadingMore
-                    ? lang === "hi"
-                      ? "पुराने आर्टिकल लोड हो रहे हैं..."
-                      : "Loading older articles..."
-                    : lang === "hi"
-                    ? "और पुराने आर्टिकल देखें"
-                    : "Load Older Articles"}
+                  {loadingMore ? "Loading..." : "See More"}
                 </span>
               </button>
             </div>
