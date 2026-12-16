@@ -410,44 +410,30 @@ export default function BatchesPageClient() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8" data-tick={refreshTick}>
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-[#08132B] via-[#0B1B3D] to-[#162F66] text-white rounded-2xl p-6 sm:p-8 mb-6 border-b-4 border-[#E60000] shadow">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <span className="inline-flex items-center gap-1.5 bg-[#E60000] text-white text-[11px] font-extrabold px-3 py-1 rounded-full uppercase">
-              <Sparkles className="w-3.5 h-3.5" /> New Batches &amp; Courses
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold mt-2">
-              ETERNAL CIVIL ACADEMY — Batches
-            </h1>
-            <p className="text-xs sm:text-sm italic text-yellow-300 mt-0.5">
-              Your Success, Our Commitment
-            </p>
-          </div>
-          <Link
-            href="/test-series"
-            className="bg-white text-[#0B1B3D] hover:bg-slate-100 text-xs font-extrabold px-4 py-2.5 rounded-xl transition shadow"
-          >
-            Explore Test Series →
-          </Link>
+      {/* Top Bar: Exam Filter Pills + Explore Test Series Button */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="flex flex-wrap gap-2">
+          {examFilters.map((exam) => (
+            <button
+              key={exam}
+              onClick={() => setExamFilter(exam)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
+                examFilter === exam
+                  ? "bg-[#E60000] text-white border-[#E60000]"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
+              }`}
+            >
+              {exam === "ALL" ? "All Batches" : exam}
+            </button>
+          ))}
         </div>
-      </div>
 
-      {/* Exam Filter Pills */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        {examFilters.map((exam) => (
-          <button
-            key={exam}
-            onClick={() => setExamFilter(exam)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition ${
-              examFilter === exam
-                ? "bg-[#E60000] text-white border-[#E60000]"
-                : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
-            }`}
-          >
-            {exam === "ALL" ? "All Batches" : exam}
-          </button>
-        ))}
+        <Link
+          href="/test-series"
+          className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#14347A] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition shadow-xs shrink-0"
+        >
+          <span>Explore Test Series →</span>
+        </Link>
       </div>
 
       {/* Batches Grid */}
