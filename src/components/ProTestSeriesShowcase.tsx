@@ -203,6 +203,14 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const [enrollmentGateTest, setEnrollmentGateTest] = useState<ScheduledSeriesTest | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [refreshTick, setRefreshTick] = useState(0);
+  const [lockedHint, setLockedHint] = useState<string>("");
+  const lockedHintTimerRef = useRef<number | null>(null);
+
+  const showLockedHint = (msg: string) => {
+    setLockedHint(msg);
+    if (lockedHintTimerRef.current) window.clearTimeout(lockedHintTimerRef.current);
+    lockedHintTimerRef.current = window.setTimeout(() => setLockedHint(""), 2600);
+  };
 
   const isHi = lang === "hi";
 
@@ -945,9 +953,15 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                             ) : (
                               <button
                                 type="button"
-                                disabled
                                 aria-disabled="true"
-                                title={isHi ? "सॉल्यूशन देखने के लिए पहले टेस्ट अटेम्प्ट करें" : "Attempt the test first to unlock Solutions"}
+                                onClick={() =>
+                                  showLockedHint(
+                                    isHi
+                                      ? "सॉल्यूशन देखने के लिए पहले टेस्ट सबमिट करें।"
+                                      : "Submit the test first to unlock Solutions."
+                                  )
+                                }
+                                title={isHi ? "सॉल्यूशन देखने के लिए पहले टेस्ट सबमिट करें" : "Submit the test first to unlock Solutions"}
                                 className="eca-sol-btn-locked inline-flex items-center justify-center gap-1 bg-slate-200 text-slate-400 border border-slate-300 text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl cursor-not-allowed opacity-80 select-none whitespace-nowrap"
                               >
                                 <Lock className="w-3.5 h-3.5 shrink-0" />
@@ -969,9 +983,15 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                             ) : (
                               <button
                                 type="button"
-                                disabled
                                 aria-disabled="true"
-                                title={isHi ? "स्कोरकार्ड और एनालिटिक्स देखने के लिए पहले टेस्ट अटेम्प्ट करें" : "Attempt the test first to unlock Scorecard"}
+                                onClick={() =>
+                                  showLockedHint(
+                                    isHi
+                                      ? "स्कोरकार्ड देखने के लिए पहले टेस्ट सबमिट करें।"
+                                      : "Submit the test first to unlock Scorecard."
+                                  )
+                                }
+                                title={isHi ? "स्कोरकार्ड देखने के लिए पहले टेस्ट सबमिट करें" : "Submit the test first to unlock Scorecard"}
                                 className="eca-sol-btn-locked inline-flex items-center justify-center gap-1 bg-slate-200 text-slate-400 border border-slate-300 text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl cursor-not-allowed opacity-80 select-none whitespace-nowrap"
                               >
                                 <Lock className="w-3.5 h-3.5 shrink-0" />
@@ -1002,7 +1022,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                     <span>{!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Q. Paper PDF" : "Q-PDF (EN)"}</span>
                                   </button>
                                 ) : (
-                                  <button type="button" disabled aria-disabled="true" title={lockedTip} className={lockedCls}>
+                                  <button type="button" aria-disabled="true" onClick={() => showLockedHint(lockedTip)} title={lockedTip} className={lockedCls}>
                                     <Lock className="w-3 h-3 shrink-0" />
                                     <span>{!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Q. Paper PDF" : "Q-PDF (EN)"}</span>
                                   </button>
@@ -1019,7 +1039,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                     <span>प्रश्न PDF (HI)</span>
                                   </button>
                                 ) : (
-                                  <button type="button" disabled aria-disabled="true" title={lockedTip} className={lockedCls}>
+                                  <button type="button" aria-disabled="true" onClick={() => showLockedHint(lockedTip)} title={lockedTip} className={lockedCls}>
                                     <Lock className="w-3 h-3 shrink-0" />
                                     <span>प्रश्न PDF (HI)</span>
                                   </button>
@@ -1036,7 +1056,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                     <span>व्याख्या PDF (HI)</span>
                                   </button>
                                 ) : (
-                                  <button type="button" disabled aria-disabled="true" title={lockedTip} className={lockedCls}>
+                                  <button type="button" aria-disabled="true" onClick={() => showLockedHint(lockedTip)} title={lockedTip} className={lockedCls}>
                                     <Lock className="w-3 h-3 shrink-0" />
                                     <span>व्याख्या PDF (HI)</span>
                                   </button>
@@ -1053,7 +1073,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                     <span>Sol-PDF (EN)</span>
                                   </button>
                                 ) : (
-                                  <button type="button" disabled aria-disabled="true" title={lockedTip} className={lockedCls}>
+                                  <button type="button" aria-disabled="true" onClick={() => showLockedHint(lockedTip)} title={lockedTip} className={lockedCls}>
                                     <Lock className="w-3 h-3 shrink-0" />
                                     <span>Sol-PDF (EN)</span>
                                   </button>
@@ -1158,6 +1178,19 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           }
           lang={lang}
         />
+
+        {lockedHint && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[10020] max-w-[92vw] pointer-events-none"
+          >
+            <div className="inline-flex items-center gap-2 bg-[#0B1B3D]/95 text-white border border-white/15 px-3.5 py-2 rounded-full shadow-lg text-xs font-semibold backdrop-blur-sm">
+              <Lock className="w-3.5 h-3.5 text-[#FF9933] shrink-0" />
+              <span>{lockedHint}</span>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
