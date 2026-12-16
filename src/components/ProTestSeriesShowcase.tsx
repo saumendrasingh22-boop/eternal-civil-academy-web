@@ -691,8 +691,6 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   className={`eca-card-perf relative bg-white rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col gap-3.5 transition ${
                     isSharedTarget
                       ? "border-[#FF9933] ring-2 ring-[#FF9933]/70 bg-amber-50/50"
-                      : isFreeDemo && timeOpen
-                      ? "border-emerald-300 bg-emerald-50/20"
                       : canAccess
                       ? "border-slate-200"
                       : "border-slate-200 bg-slate-50/50"
@@ -787,7 +785,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           : "bg-gradient-to-r from-[#E60000] to-rose-500";
                       return (
                         <div className="pt-1.5 flex items-center gap-3">
-                          <div className="eca-score-track relative flex-1 h-3 bg-slate-200 rounded-full overflow-hidden border border-slate-300/60">
+                          <div className="eca-score-track relative flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all duration-300 ${bottleBg}`}
                               style={{ width: `${Math.max(4, scorePct)}%` }}
@@ -846,34 +844,34 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       </div>
                     ) : (
                       <>
-                        {/* Row 1: Primary Live Test Button + Solutions Button right beside it */}
+                        {/* Row 1: 3-Button Action Strip: [Attempt/Resume/Re-Attempt] + [Solutions] + [Scorecard] */}
                         {slugKey && (
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-nowrap sm:items-center sm:gap-2">
                             <Link
                               href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}`}
                               onPointerDown={() => prewarmSmartQuiz(slugKey)}
                               onTouchStart={() => prewarmSmartQuiz(slugKey)}
                               onClick={saveCbtNavMeta}
-                              className={`inline-flex items-center gap-1.5 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition ${
+                              className={`inline-flex items-center justify-center gap-1 text-white text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl shadow transition whitespace-nowrap ${
                                 isPaused
                                   ? "bg-amber-600 hover:bg-amber-700"
-                                  : isAttempted
-                                  ? "bg-indigo-700 hover:bg-indigo-800"
                                   : "bg-[#E60000] hover:bg-red-700"
                               }`}
                             >
-                              <Play className="w-3.5 h-3.5" />
-                              {isPaused
-                                ? isHi
-                                  ? "रिज़्यूम करें (Resume)"
-                                  : "Resume Test"
-                                : isAttempted
-                                ? isHi
-                                  ? "री-अटेम्प्ट करें"
-                                  : "Re-Attempt Test"
-                                : isHi
-                                ? "लाइव टेस्ट दें"
-                                : "Attempt Live Test"}
+                              <Play className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {isPaused
+                                  ? isHi
+                                    ? "रिज़्यूम"
+                                    : "Resume"
+                                  : isAttempted
+                                  ? isHi
+                                    ? "री-अटेम्प्ट"
+                                    : "Re-Attempt"
+                                  : isHi
+                                  ? "टेस्ट दें"
+                                  : "Attempt"}
+                              </span>
                             </Link>
 
                             {isAttempted ? (
@@ -882,10 +880,10 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                 onPointerDown={() => prewarmSmartQuiz(slugKey)}
                                 onTouchStart={() => prewarmSmartQuiz(slugKey)}
                                 onClick={saveCbtNavMeta}
-                                className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                                className="inline-flex items-center justify-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl shadow transition whitespace-nowrap"
                               >
-                                <BookOpen className="w-3.5 h-3.5" />
-                                {isHi ? "सॉल्यूशन (Solutions)" : "Solutions"}
+                                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isHi ? "सॉल्यूशन" : "Solutions"}</span>
                               </Link>
                             ) : (
                               <button
@@ -893,52 +891,80 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                 disabled
                                 aria-disabled="true"
                                 title={isHi ? "सॉल्यूशन देखने के लिए पहले टेस्ट अटेम्प्ट करें" : "Attempt the test first to unlock Solutions"}
-                                className="eca-sol-btn-locked inline-flex items-center gap-1.5 bg-slate-200 text-slate-400 border border-slate-300 text-xs font-extrabold px-4 py-2.5 rounded-xl cursor-not-allowed opacity-80 select-none"
+                                className="eca-sol-btn-locked inline-flex items-center justify-center gap-1 bg-slate-200 text-slate-400 border border-slate-300 text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl cursor-not-allowed opacity-80 select-none whitespace-nowrap"
                               >
-                                <Lock className="w-3.5 h-3.5" />
-                                {isHi ? "सॉल्यूशन (Solutions)" : "Solutions"}
+                                <Lock className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isHi ? "सॉल्यूशन" : "Solutions"}</span>
+                              </button>
+                            )}
+
+                            {isAttempted ? (
+                              <Link
+                                href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}&mode=scorecard`}
+                                onPointerDown={() => prewarmSmartQuiz(slugKey)}
+                                onTouchStart={() => prewarmSmartQuiz(slugKey)}
+                                onClick={saveCbtNavMeta}
+                                className="inline-flex items-center justify-center gap-1 bg-[#14347A] hover:bg-[#0B1B3D] text-white text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl shadow transition whitespace-nowrap"
+                              >
+                                <Award className="w-3.5 h-3.5 shrink-0 text-[#FF9933]" />
+                                <span>{isHi ? "स्कोरकार्ड" : "Scorecard"}</span>
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled
+                                aria-disabled="true"
+                                title={isHi ? "स्कोरकार्ड और एनालिटिक्स देखने के लिए पहले टेस्ट अटेम्प्ट करें" : "Attempt the test first to unlock Scorecard"}
+                                className="eca-sol-btn-locked inline-flex items-center justify-center gap-1 bg-slate-200 text-slate-400 border border-slate-300 text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl cursor-not-allowed opacity-80 select-none whitespace-nowrap"
+                              >
+                                <Lock className="w-3.5 h-3.5 shrink-0" />
+                                <span>{isHi ? "स्कोरकार्ड" : "Scorecard"}</span>
                               </button>
                             )}
                           </div>
                         )}
 
-                        {/* Row 2 (Below Row 1): Question Paper PDF -> व्याख्या PDF (HI) -> Sol-PDF (EN) */}
+                        {/* Row 2 (Single Line): Q. Paper PDF -> व्याख्या PDF (HI) -> Sol-PDF (EN) */}
                         {hasAnyPdf && (
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar">
                             {(t.hasQuestionPdfEn || t.questionPdfEnUrl) && (
                               <button
                                 type="button"
                                 onClick={() => downloadTestPdf(activeProgram.id, t.id, "qEn", unlockState.utr)}
-                                className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[11px] font-extrabold px-3 py-2 rounded-xl transition"
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                               >
-                                <Download className="w-3.5 h-3.5" /> {!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Question Paper PDF" : "Q-PDF (EN)"}
+                                <Download className="w-3 h-3 shrink-0" />
+                                <span>{!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Q. Paper PDF" : "Q-PDF (EN)"}</span>
                               </button>
                             )}
                             {(t.hasQuestionPdfHi || t.questionPdfHiUrl) && (
                               <button
                                 type="button"
                                 onClick={() => downloadTestPdf(activeProgram.id, t.id, "qHi", unlockState.utr)}
-                                className="inline-flex items-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[11px] font-extrabold px-3 py-2 rounded-xl transition"
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                               >
-                                <Download className="w-3.5 h-3.5" /> प्रश्न PDF (HI)
+                                <Download className="w-3 h-3 shrink-0" />
+                                <span>प्रश्न PDF (HI)</span>
                               </button>
                             )}
                             {(t.hasSolutionPdfHi || t.solutionPdfHiUrl) && (
                               <button
                                 type="button"
                                 onClick={() => downloadTestPdf(activeProgram.id, t.id, "sHi", unlockState.utr)}
-                                className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl transition"
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                               >
-                                <FileText className="w-3.5 h-3.5" /> व्याख्या PDF (HI)
+                                <FileText className="w-3 h-3 shrink-0" />
+                                <span>व्याख्या PDF (HI)</span>
                               </button>
                             )}
                             {(t.hasSolutionPdfEn || t.solutionPdfEnUrl) && (
                               <button
                                 type="button"
                                 onClick={() => downloadTestPdf(activeProgram.id, t.id, "sEn", unlockState.utr)}
-                                className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-2 rounded-xl transition"
+                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                               >
-                                <FileText className="w-3.5 h-3.5" /> Sol-PDF (EN)
+                                <FileText className="w-3 h-3 shrink-0" />
+                                <span>Sol-PDF (EN)</span>
                               </button>
                             )}
                           </div>

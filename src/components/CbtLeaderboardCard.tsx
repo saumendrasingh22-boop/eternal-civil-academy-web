@@ -495,7 +495,7 @@ export default function CbtLeaderboardCard({
 
               {/* Liquid Bottle Capsule Bar with Cut-off Pin */}
               <div className="relative pt-1 pb-1">
-                <div className="eca-score-track relative h-5 w-full rounded-full bg-slate-200 overflow-hidden border border-slate-300/80 shadow-inner">
+                <div className="eca-score-track relative h-3 w-full rounded-full bg-slate-200 overflow-hidden border border-slate-300/70">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${bottleFillClass}`}
                     style={{ width: `${scoreFillPct}%` }}

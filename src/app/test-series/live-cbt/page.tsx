@@ -170,7 +170,8 @@ export default function LiveCbtSimulatorPage() {
       resumedOnceRef.current = true;
       const safeFullDur = fullDurSec > 0 ? fullDurSec : Math.max(600, qList.length * 60);
       setQuizDurationSec(safeFullDur);
-      const isSolMode = (new URLSearchParams(window.location.search).get("mode") || "").toLowerCase() === "solutions";
+      const modeParam = (new URLSearchParams(window.location.search).get("mode") || "").toLowerCase();
+      const isSolMode = modeParam === "solutions" || modeParam === "scorecard";
       if (isSolMode) {
         let hasCompletedAttempt = false;
         try {
@@ -190,6 +191,9 @@ export default function LiveCbtSimulatorPage() {
           setSolutionIdx(0);
           setOpenExplanationMap({});
           setSubmitted(true);
+          if (modeParam === "scorecard") {
+            setShowScorecardModal(true);
+          }
           setIsHydrated(true);
           return;
         }
