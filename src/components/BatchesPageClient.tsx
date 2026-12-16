@@ -117,14 +117,6 @@ export default function BatchesPageClient() {
 
     return (
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6" data-tick={refreshTick}>
-        <button
-          type="button"
-          onClick={closeBatchDetail}
-          className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition"
-        >
-          <ArrowLeft className="w-4 h-4" /> Back to All Batches
-        </button>
-
         {/* Hero Banner (Matching Test Series Detail Header) */}
         <div className="bg-gradient-to-r from-[#08132B] via-[#0B1B3D] to-[#162F66] text-white rounded-2xl overflow-hidden border-b-4 border-[#E60000] shadow-md">
           <div className="p-5 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">

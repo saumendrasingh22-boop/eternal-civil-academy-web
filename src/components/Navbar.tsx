@@ -213,11 +213,31 @@ export default function Navbar() {
   const handleHeaderBack = () => {
     try {
       const sp = new URLSearchParams(window.location.search || "");
+      // Inside an opened Batch (?batch=...) -> step strictly 1 step back to All Batches (/batches)
+      if (pathname === "/batches" && sp.get("batch")) {
+        if (window.history.state?.ecaBatchSlug) {
+          window.history.back();
+        } else {
+          window.history.replaceState({}, "", "/batches");
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        }
+        return;
+      }
+      // Inside a direct /batches/<slug> route -> step 1 step back to /batches
+      if (pathname.startsWith("/batches/")) {
+        router.replace("/batches");
+        return;
+      }
+
       const isTabMain =
         pathname !== "/" &&
         ((pathname === "/test-series" && !sp.get("series") && !sp.get("test")) ||
           (pathname === "/material" && !sp.get("tab") && !sp.get("date")) ||
-          (pathname !== "/test-series" && pathname !== "/material" && pathname.split("/").filter(Boolean).length === 1));
+          (pathname === "/batches" && !sp.get("batch")) ||
+          (pathname !== "/test-series" &&
+            pathname !== "/material" &&
+            pathname !== "/batches" &&
+            pathname.split("/").filter(Boolean).length === 1));
       if (isTabMain) {
         router.replace("/");
         return;
