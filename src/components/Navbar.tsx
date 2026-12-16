@@ -17,12 +17,30 @@ import {
 } from "@/lib/noCodeCmsStore";
 
 export default function Navbar() {
-  const triggerTabReset = (href: string) => {
+  const handleNavTabClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+    closeDrawer = false
+  ) => {
+    if (closeDrawer) setMobileMenuOpen(false);
+    const cleanHref = href.split("?")[0] || "/";
+    const isSameTab =
+      pathname === cleanHref || (cleanHref !== "/" && pathname.startsWith(cleanHref + "/"));
+    if (isSameTab) {
+      e.preventDefault();
+      try {
+        if (window.location.pathname === cleanHref && window.location.search === (href.includes("?") ? `?${href.split("?")[1]}` : "")) {
+          window.location.reload();
+        } else {
+          window.location.assign(href);
+        }
+      } catch {
+        window.location.reload();
+      }
+      return;
+    }
     try {
       window.dispatchEvent(new CustomEvent("eca-tab-reset", { detail: { href } }));
-      if (window.location.pathname === href) {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
     } catch {}
   };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -359,6 +377,7 @@ export default function Navbar() {
                 href={item.href}
                 replace={pathname !== "/"}
                 aria-current={active ? "page" : undefined}
+                onClick={(e) => handleNavTabClick(e, item.href)}
                 className={`eca-desktop-tab px-3 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap select-none transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.94] active:translate-y-[0.5px] ${
                   active
                     ? "eca-desktop-tab-active bg-slate-100 text-[#0B1B3D] font-extrabold border border-slate-300/80 shadow-[inset_0_1px_2px_rgba(11,27,61,0.06)]"
@@ -454,7 +473,7 @@ export default function Navbar() {
                       href={item.href}
                       replace={pathname !== "/"}
                       aria-current={active ? "page" : undefined}
-                      onClick={() => setMobileMenuOpen(false)}
+                      onClick={(e) => handleNavTabClick(e, item.href, true)}
                       className={`flex items-center justify-between py-2.5 px-3 rounded-xl text-sm border-b border-white/5 transition ${
                         active
                           ? "bg-white/15 text-white font-extrabold border-l-4 border-l-[#E60000]"

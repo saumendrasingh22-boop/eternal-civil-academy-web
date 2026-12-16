@@ -39,14 +39,25 @@ export default function MobileBottomNav() {
     { href: "/batches", label: "Batch", icon: GraduationCap },
   ];
 
-  const handleTabClick = (href: string) => {
+  const handleTabClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     setPressedHref(href);
     window.setTimeout(() => setPressedHref((cur) => (cur === href ? null : cur)), 170);
+    const isSameTab = pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
+    if (isSameTab) {
+      e.preventDefault();
+      try {
+        if (window.location.pathname === href && !window.location.search) {
+          window.location.reload();
+        } else {
+          window.location.assign(href);
+        }
+      } catch {
+        window.location.reload();
+      }
+      return;
+    }
     try {
       window.dispatchEvent(new CustomEvent("eca-tab-reset", { detail: { href } }));
-      if (pathname === href) {
-        window.scrollTo({ top: 0, behavior: "auto" });
-      }
     } catch {}
   };
 
@@ -65,7 +76,7 @@ export default function MobileBottomNav() {
               key={item.href}
               href={item.href}
               replace={pathname !== "/"}
-              onClick={() => handleTabClick(item.href)}
+              onClick={(e) => handleTabClick(e, item.href)}
               className={`eca-main-tab ${isPressed ? "eca-tab-pressed" : ""} flex flex-col items-center justify-center py-1.5 my-0.5 rounded-xl text-[10px] font-bold select-none ${
                 active ? "text-[#E60000]" : "text-slate-600 hover:text-[#0B1B3D]"
               }`}

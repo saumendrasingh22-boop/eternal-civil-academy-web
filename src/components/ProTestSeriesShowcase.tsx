@@ -597,6 +597,13 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                     path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}`}
                     title={isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
                     subtitle={`${activeProgram.examTag} Test Series`}
+                    details={[
+                      `${Math.max(activeProgram.tests.length, activeProgram.totalPlannedTests || 0)} Tests • Bilingual CBT`,
+                      "Instant Scorecard, Solutions & PDFs",
+                      Number(activeProgram.priceInr) > 0 ? `Fee: ₹${activeProgram.priceInr}` : "100% Free",
+                    ]}
+                    ctaLabel="Click here to visit"
+                    tone="dark"
                   />
                 </div>
               </div>
@@ -802,6 +809,12 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                         path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&test=${encodeURIComponent(t.id)}`}
                         title={isHi ? t.titleHi || t.titleEn : t.titleEn}
                         subtitle={isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
+                        details={[
+                          `${t.totalQuestions} MCQs • ${t.durationMinutes} Mins`,
+                          t.syllabus ? `${t.syllabus} • Bilingual (EN + HI)` : "Bilingual CBT • Instant Solutions & PDFs",
+                          isFreeDemo || Number(activeProgram.priceInr) <= 0 ? "Free Demo Test" : `${activeProgram.examTag} Test Series`,
+                        ]}
+                        ctaLabel="Click here to visit"
                       />
                     </div>
                   </div>
@@ -1387,6 +1400,12 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   path={`/test-series?series=${encodeURIComponent(prog.slug || prog.id)}`}
                   title={isHi ? prog.titleHi || prog.titleEn : prog.titleEn}
                   subtitle={`${prog.examTag} Test Series`}
+                  details={[
+                    `${Math.max(prog.tests.length, prog.totalPlannedTests || 0)} Tests • Bilingual CBT`,
+                    "Instant Scorecard, Solutions & PDFs",
+                    Number(prog.priceInr) > 0 ? `Fee: ₹${prog.priceInr}` : "100% Free",
+                  ]}
+                  ctaLabel="Click here to visit"
                   className="h-9 px-2.5 rounded-xl"
                 />
               </div>

@@ -34,51 +34,162 @@ export async function generateMetadata({
   searchParams?: { series?: string; test?: string };
 }): Promise<Metadata> {
   const seriesParam = (searchParams?.series || "").trim();
+  const testParam = (searchParams?.test || "").trim();
+
   if (!seriesParam) {
+    const ogDefault = `${SITE_URL}/api/og-share?${new URLSearchParams({
+      type: "series",
+      badge: "UPSC & STATE PCS TEST SERIES",
+      title: "Live Bilingual CBT Test Series",
+      sub: "Instant Scorecard, All-India Rank, Detailed Solutions & Downloadable PDFs.",
+      meta: "Bilingual (EN + HI)|Instant Solutions|Scorecard & Rank|Downloadable PDFs",
+      cta: "Click Here to Visit →",
+    }).toString()}`;
+
     return {
       title: "Test Series (UPSC & State PCS)",
       description:
-        "Attempt Bilingual Live CBT Test Series with Instant Scorecard, Rank, Solutions & Downloadable PDFs on Eternal Civil Academy.",
+        "Attempt Bilingual Live CBT Test Series with Instant Scorecard, Rank, Solutions & Downloadable PDFs.",
+      openGraph: {
+        title: "Live Bilingual CBT Test Series",
+        description:
+          "Attempt Bilingual Live CBT Test Series with Instant Scorecard, Rank, Solutions & Downloadable PDFs.",
+        url: `${SITE_URL}/test-series`,
+        images: [{ url: ogDefault, width: 1200, height: 630, alt: "Test Series" }],
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: "Live Bilingual CBT Test Series",
+        description:
+          "Attempt Bilingual Live CBT Test Series with Instant Scorecard, Rank, Solutions & Downloadable PDFs.",
+        images: [ogDefault],
+      },
     };
   }
 
   const prog = await findSeriesForMeta(seriesParam);
   if (!prog) {
+    const ogFallback = `${SITE_URL}/api/og-share?${new URLSearchParams({
+      type: "series",
+      badge: "TEST SERIES",
+      title: "UPSC & State PCS Test Series",
+      sub: "Bilingual Live CBT with Instant Scorecard, Solutions & PDFs.",
+      cta: "Click Here to Visit →",
+    }).toString()}`;
     return {
-      title: "Test Series | ETERNAL CIVIL ACADEMY",
+      title: "Test Series",
       description: "UPSC, UPPSC, BPSC & State PCS Bilingual CBT Test Series.",
+      openGraph: {
+        title: "Test Series",
+        description: "UPSC, UPPSC, BPSC & State PCS Bilingual CBT Test Series.",
+        images: [{ url: ogFallback, width: 1200, height: 630 }],
+      },
     };
   }
 
-  const title = prog.titleEn || prog.titleHi || "Test Series";
-  const priceTag = Number(prog.priceInr) > 0 ? `₹${prog.priceInr}` : "Free";
-  const totalTests = Array.isArray(prog.tests) ? prog.tests.length : 0;
-  const desc =
-    prog.introEn ||
-    `${title} (${priceTag}) — ${totalTests} Bilingual CBT Tests with Solutions & PDFs on Eternal Civil Academy.`;
+  const seriesTitle = String(prog.titleEn || prog.titleHi || "Test Series").trim();
+  const examTag = String(prog.examTag || "UPSC / PCS").trim();
+  const priceTag = Number(prog.priceInr) > 0 ? `₹${prog.priceInr}` : "FREE";
+  const testsList = Array.isArray(prog.tests) ? prog.tests : [];
+  const totalTests = Math.max(testsList.length, Number(prog.totalPlannedTests || 0));
 
-  let ogImg = `${SITE_URL}/logo.jpg`;
-  const rawBanner = String(prog.bannerUrl || "").trim();
-  if (/^https?:\/\//i.test(rawBanner)) {
-    ogImg = rawBanner;
-  } else if (rawBanner.startsWith("/")) {
-    ogImg = `${SITE_URL}${rawBanner}`;
+  // Case 1: Specific Individual Test Shared (?series=...&test=...)
+  if (testParam) {
+    const tq = testParam.toLowerCase();
+    const matchedTest = testsList.find(
+      (t: any) =>
+        String(t?.id || "").toLowerCase() === tq ||
+        String(t?.linkedSmartQuizSlug || "").toLowerCase() === tq
+    );
+    if (matchedTest) {
+      const testTitle = String(matchedTest.titleEn || matchedTest.titleHi || "Mock Test").trim();
+      const qCount = Number(matchedTest.totalQuestions || 0);
+      const mins = Number(matchedTest.durationMinutes || 0);
+      const testType = String(matchedTest.syllabus || "").trim();
+      const testPrice = (matchedTest.isFree || matchedTest.isFreeDemo) || Number(prog.priceInr) <= 0 ? "FREE DEMO" : priceTag;
+
+      const metaPills = [
+        qCount > 0 ? `${qCount} MCQs` : "Bilingual MCQs",
+        mins > 0 ? `${mins} Mins` : "Timed CBT",
+        testType ? testType.slice(0, 28) : "Bilingual (EN + HI)",
+        "Instant Solutions & PDFs",
+      ];
+
+      const testDesc = `${seriesTitle} • ${metaPills.slice(0, 3).join(" • ")}. Click here to attempt live test.`;
+      const ogTestImg = `${SITE_URL}/api/og-share?${new URLSearchParams({
+        type: "test",
+        badge: `${examTag} • MOCK TEST`,
+        title: testTitle,
+        sub: seriesTitle,
+        meta: metaPills.join("|"),
+        price: testPrice,
+        cta: "Click Here to Visit →",
+      }).toString()}`;
+
+      const canonicalUrl = `${SITE_URL}/test-series?series=${encodeURIComponent(
+        prog.slug || prog.id
+      )}&test=${encodeURIComponent(matchedTest.id)}`;
+
+      return {
+        title: `${testTitle} — ${seriesTitle}`,
+        description: testDesc.slice(0, 220),
+        openGraph: {
+          title: testTitle,
+          description: testDesc.slice(0, 220),
+          url: canonicalUrl,
+          images: [{ url: ogTestImg, width: 1200, height: 630, alt: testTitle }],
+        },
+        twitter: {
+          card: "summary_large_image",
+          title: testTitle,
+          description: testDesc.slice(0, 220),
+          images: [ogTestImg],
+        },
+      };
+    }
   }
 
+  // Case 2: Whole Test Series Shared (?series=...)
+  const seriesIntro = String(prog.introEn || prog.introHi || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const shortIntro =
+    seriesIntro.slice(0, 140) ||
+    `${totalTests > 0 ? `${totalTests} Bilingual CBT Tests` : "Bilingual CBT Tests"} with Instant Rank, Solutions & PDFs.`;
+
+  const seriesPills = [
+    totalTests > 0 ? `${totalTests} Tests` : "Full-Length & Sectional",
+    "Bilingual (EN + HI)",
+    "Instant Scorecard & Solutions",
+    "Downloadable PDFs",
+  ];
+
+  const ogSeriesImg = `${SITE_URL}/api/og-share?${new URLSearchParams({
+    type: "series",
+    badge: `${examTag} • TEST SERIES`,
+    title: seriesTitle,
+    sub: shortIntro,
+    meta: seriesPills.join("|"),
+    price: priceTag,
+    cta: "Click Here to Visit →",
+  }).toString()}`;
+
+  const canonicalUrl = `${SITE_URL}/test-series?series=${encodeURIComponent(prog.slug || prog.id)}`;
+
   return {
-    title,
-    description: desc.slice(0, 220),
+    title: seriesTitle,
+    description: shortIntro.slice(0, 220),
     openGraph: {
-      title: `${title} (${priceTag}) | ETERNAL CIVIL ACADEMY`,
-      description: desc.slice(0, 220),
-      url: `${SITE_URL}/test-series?series=${encodeURIComponent(prog.slug || prog.id)}`,
-      images: [{ url: ogImg, width: 1200, height: 630, alt: title }],
+      title: `${seriesTitle} (${priceTag})`,
+      description: shortIntro.slice(0, 220),
+      url: canonicalUrl,
+      images: [{ url: ogSeriesImg, width: 1200, height: 630, alt: seriesTitle }],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${title} (${priceTag}) | ETERNAL CIVIL ACADEMY`,
-      description: desc.slice(0, 220),
-      images: [ogImg],
+      title: `${seriesTitle} (${priceTag})`,
+      description: shortIntro.slice(0, 220),
+      images: [ogSeriesImg],
     },
   };
 }
