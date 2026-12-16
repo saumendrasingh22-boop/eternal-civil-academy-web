@@ -76,7 +76,7 @@ export default function Navbar() {
     const sp = new URLSearchParams(searchStr || "");
     if (pathname === "/") return true;
     if (pathname === "/current-affairs") return true;
-    if (pathname === "/batches") return true;
+    if (pathname === "/batches") return !sp.get("batch");
     if (pathname === "/test-series") return !sp.get("series") && !sp.get("test");
     if (pathname === "/material") return !sp.get("tab") && !sp.get("date");
     return false;

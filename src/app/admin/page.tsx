@@ -1,5 +1,6 @@
 "use client";
 import AdminTestSeriesManager from "@/components/AdminTestSeriesManager";
+import AdminBatchesManager from "@/components/AdminBatchesManager";
 import AdminSmartQuizStudio from "@/components/AdminSmartQuizStudio";
 
 import React, { useState, useEffect } from "react";
@@ -1116,258 +1117,29 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* BOTH SUPER ADMIN & ADMIN: BATCHES MANAGEMENT */}
+      {/* BOTH SUPER ADMIN & ADMIN: BATCHES MANAGEMENT (Test-Series-Style Full Cloud Manager) */}
       {canManageBatches && (
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <h2 className="text-base font-extrabold text-[#0B1B3D] mb-4 flex items-center gap-2">
-              <GraduationCap className="w-5 h-5 text-[#E60000]" /> Launch New Batch
-            </h2>
-            <form onSubmit={handleAddBatch} className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Batch Title</label>
-                <input
-                  type="text"
-                  value={batchTitle}
-                  onChange={(e) => setBatchTitle(e.target.value)}
-                  placeholder="e.g. UPSC CSE 2027 Foundation Batch"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm"
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Exam</label>
-                  <input type="text" list="eca-exam-list" placeholder="Select or type exam..."
-                    value={batchExam}
-                    onChange={(e) => setBatchExam(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold" /><datalist id="eca-exam-list">
-                    {["UPSC", "UPPSC", "BPSC", "RPSC", "MPPSC", "HPSC", "JPSC", "UPSC / State PCS"].map(
-                      (ex) => (
-                        <option key={ex}>{ex}</option>
-                      )
-                    )}
-                  </datalist>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Type</label>
-                  <input type="text" list="eca-type-list" placeholder="Select or type batch type..."
-                    value={batchType}
-                    onChange={(e) => setBatchType(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold" /><datalist id="eca-type-list">
-                    <option>Foundation</option>
-                    <option>Prelims Target</option>
-                    <option>Mains Mentorship</option>
-                    <option>Optional</option>
-                    <option>Crash Course</option>
-                  </datalist>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Start Date</label>
-                  <input
-                    type="text"
-                    value={batchStartDate}
-                    onChange={(e) => setBatchStartDate(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Duration</label>
-                  <input
-                    type="text"
-                    value={batchDuration}
-                    onChange={(e) => setBatchDuration(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Fee INR (0 = Free)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={batchPrice}
-                    onChange={(e) => setBatchPrice(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">MRP INR</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={batchMrp}
-                    onChange={(e) => setBatchMrp(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Medium</label>
-                  <select
-                    value={batchMedium}
-                    onChange={(e) => setBatchMedium(e.target.value as BatchItem["medium"])}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
-                  >
-                    <option>Bilingual (English & Hindi)</option>
-                    <option>English Medium</option>
-                    <option>Hindi Medium</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
-                  <input type="text" list="eca-status-list" placeholder="Select or type status..."
-                    value={batchStatus}
-                    onChange={(e) => setBatchStatus(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold" /><datalist id="eca-status-list">
-                    <option>Admissions Open</option>
-                    <option>Upcoming</option>
-                    <option>Live Now</option>
-                  </datalist>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Faculty</label>
-                  <input
-                    type="text"
-                    value={batchFaculty}
-                    onChange={(e) => setBatchFaculty(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Cover Image</label>
-                  <input type="text" list="eca-cover-list" placeholder="/covers/... or https://..."
-                    value={batchCover}
-                    onChange={(e) => setBatchCover(e.target.value)}
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs" /><datalist id="eca-cover-list">
-                    {COVER_OPTIONS.map((c) => (
-                      <option key={c} value={c}>
-                        {c.replace("/covers/", "")}
-                      </option>
-                    ))}
-                  </datalist>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Key Highlights (one per line)
-                </label>
-                <textarea
-                  rows={3}
-                  value={batchHighlightsText}
-                  onChange={(e) => setBatchHighlightsText(e.target.value)}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
-                />
-              </div>
-
-              {canManageCoverPage && (
-                <label className="flex items-center gap-2 text-xs font-bold text-[#0B1B3D] bg-red-50/70 border border-red-200 px-3 py-2 rounded-xl cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={batchPinToCover}
-                    onChange={(e) => setBatchPinToCover(e.target.checked)}
-                  />
-                  <span>Also pin this new batch to the Home Cover Page</span>
-                </label>
-              )}
-
-              <button
-                type="submit"
-                className="w-full bg-[#0B1B3D] hover:bg-[#E60000] text-white font-bold py-2.5 rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"
-              >
-                <Plus className="w-4 h-4" /> Publish Batch
-              </button>
-            </form>
-          </div>
-
-          <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <h2 className="text-base font-extrabold text-[#0B1B3D] mb-4">
-              Active Batches ({batches.length})
-            </h2>
-            <div className="divide-y divide-slate-100">
-              {(showAllBatchesList ? batches : batches.slice(0, 4)).map((b) => {
-                const canDeleteBatch =
-                  canLockContent || (b.uploadedBy === activeAccount.id && !b.isLocked);
-                return (
-                  <div key={b.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                        <span className="bg-[#E60000] text-white font-extrabold px-2 py-0.5 rounded">
-                          {b.examTag}
-                        </span>
-                        <span className="bg-slate-100 text-slate-700 font-bold px-2 py-0.5 rounded">
-                          {b.status}
-                        </span>
-                        <span className="bg-emerald-50 text-emerald-800 font-extrabold px-2 py-0.5 rounded">
-                          {b.isPaid ? `₹${b.priceInr}` : "FREE"}
-                        </span>
-                      </div>
-                      <p className="text-sm font-bold text-[#0B1B3D] mt-1">{b.title}</p>
-                      <p className="text-[11px] text-slate-500">
-                        Starts: {b.startDate} • {b.duration} • {b.medium}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {canManageCoverPage && (
-                        <button
-                          onClick={() =>
-                            pinSlideToCover({
-                              id: `slide-${b.id}`,
-                              sourceType: "batch",
-                              sourceId: b.id,
-                              badge: `NEW BATCH • ${b.examTag}`,
-                              title: b.title,
-                              tagline: "Your Success, Our Commitment",
-                              highlights: b.highlights.slice(0, 4),
-                              ctaPrimary: { label: "View Batch", href: `/batches/${b.slug}` },
-                              ctaSecondary: { label: "All Batches", href: "/batches" },
-                              books: [b.coverImage, "/covers/indian-polity.jpg", "/covers/modern-history.jpg"],
-                              active: true,
-                              isLocked: false,
-                              pinnedBy: activeAccount.id,
-                            })
-                          }
-                          className="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-[#E60000] text-[11px] font-bold flex items-center gap-1"
-                          title="Pin to Cover Page"
-                        >
-                          <Pin className="w-3 h-3" /> Cover
-                        </button>
-                      )}
-                      {canDeleteBatch && (
-                        <button
-                          onClick={() => {
-                            const updated = batches.filter((x) => x.id !== b.id);
-                            setBatches(updated);
-                            saveBatches(updated);
-                          }}
-                          className="p-2 rounded-lg bg-red-50 text-[#E60000] hover:bg-red-100"
-                          title="Delete Batch"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <AdminListToggleBar totalCount={batches.length} initialCount={4} expanded={showAllBatchesList} onToggle={() => setShowAllBatchesList((v) => !v)} label="batches" />
-          </div>
+        <div className="mt-6">
+          <AdminBatchesManager
+            canPinToCover={canManageCoverPage}
+            onPinToCover={(b) =>
+              pinSlideToCover({
+                id: `slide-${b.id}`,
+                sourceType: "batch",
+                sourceId: b.id,
+                badge: `NEW BATCH • ${b.examTag}`,
+                title: b.title,
+                tagline: "Your Success, Our Commitment",
+                highlights: (b.highlights || []).slice(0, 4),
+                ctaPrimary: { label: "View Batch", href: `/batches?batch=${b.slug}` },
+                ctaSecondary: { label: "All Batches", href: "/batches" },
+                books: [b.coverImage || "/covers/indian-polity.jpg", "/covers/important-articles.jpg", "/covers/modern-history.jpg"],
+                active: true,
+                isLocked: false,
+                pinnedBy: activeAccount.id,
+              })
+            }
+          />
         </div>
       )}
 

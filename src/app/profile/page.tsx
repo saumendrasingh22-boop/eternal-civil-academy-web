@@ -191,17 +191,35 @@ export default function StudentProfilePage() {
       }
     } catch {}
 
-    // Live refresh from Test Series & Smart Quizzes APIs
+    // Live refresh from Test Series, Smart Quizzes & Batches APIs
     Promise.allSettled([
       fetch("/api/test-series-programs", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/smart-quizzes", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
-    ]).then(([progRes, quizRes]) => {
+      fetch("/api/batches", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+    ]).then(([progRes, quizRes, batchRes]) => {
       if (!active) return;
       if (progRes.status === "fulfilled" && Array.isArray(progRes.value?.programs)) {
         indexPrograms(progRes.value.programs);
       }
       if (quizRes.status === "fulfilled" && Array.isArray(quizRes.value?.quizzes)) {
         indexQuizzes(quizRes.value.quizzes);
+      }
+      if (batchRes.status === "fulfilled" && Array.isArray(batchRes.value?.batches)) {
+        for (const b of batchRes.value.batches) {
+          const bTitle = String(b?.title || "").trim();
+          const bTitleHi = String(b?.titleHi || bTitle).trim();
+          const bSlug = String(b?.slug || b?.id || "").trim();
+          if (!bTitle) continue;
+          const entry = { title: bTitle, titleHi: bTitleHi, seriesSlug: `batch:${bSlug}` };
+          if (b?.id) {
+            cMap[String(b.id)] = entry;
+            cMap[String(b.id).toLowerCase()] = entry;
+          }
+          if (b?.slug) {
+            cMap[String(b.slug)] = entry;
+            cMap[String(b.slug).toLowerCase()] = entry;
+          }
+        }
       }
       setTestTitleMap({ ...tMap });
       setCourseTitleMap({ ...cMap });
@@ -251,9 +269,15 @@ export default function StudentProfilePage() {
       (idKey ? testTitleMap[idKey] || testTitleMap[idKey.toLowerCase()] : undefined) ||
       (titleKey ? testTitleMap[titleKey] || testTitleMap[titleKey.toLowerCase()] : undefined);
     if (hit?.title) {
+      const slugVal = hit.seriesSlug || "";
+      const href = slugVal.startsWith("batch:")
+        ? `/batches?batch=${encodeURIComponent(slugVal.slice(6))}`
+        : slugVal
+        ? `/test-series?series=${encodeURIComponent(slugVal)}`
+        : "/test-series";
       return {
         title: (isHi && hit.titleHi ? hit.titleHi : hit.title).trim(),
-        href: hit.seriesSlug ? `/test-series?series=${encodeURIComponent(hit.seriesSlug)}` : "/test-series",
+        href,
       };
     }
     const looksLikeId = !titleKey || (/^[a-z0-9_-]+$/i.test(titleKey) && !titleKey.includes(" "));

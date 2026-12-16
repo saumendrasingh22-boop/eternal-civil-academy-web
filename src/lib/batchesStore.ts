@@ -1,8 +1,23 @@
-import { getAdminAuthHeaders, syncCmsKeyToCloud } from "@/lib/adminTokenHelper";
+import { syncCmsKeyToCloud } from "@/lib/adminTokenHelper";
+
+export interface BatchModuleItem {
+  id: string;
+  order: number;
+  titleEn: string;
+  titleHi?: string;
+  moduleType: "Live Class" | "Recorded Class" | "Notes PDF" | "Practice Set" | "Mentorship";
+  scheduledDate?: string;
+  videoUrl?: string;
+  pdfUrl?: string;
+  isDemoFree?: boolean;
+  description?: string;
+}
+
 export interface BatchItem {
   id: string;
   slug: string;
   title: string;
+  titleHi?: string;
   examTag: string;
   batchType: string;
   startDate: string;
@@ -12,6 +27,7 @@ export interface BatchItem {
   faculty: string;
   highlights: string[];
   description: string;
+  descriptionHi?: string;
   coverImage: string;
   isPaid: boolean;
   priceInr: number;
@@ -19,9 +35,13 @@ export interface BatchItem {
   status: string;
   syllabusPdfUrl: string;
   telegramGroupUrl: string;
+  customPaymentUrl?: string;
+  isPublished?: boolean;
+  modules?: BatchModuleItem[];
   uploadedBy: string;
   isLocked: boolean;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export const DEFAULT_BATCHES: BatchItem[] = [];
@@ -40,9 +60,24 @@ export function loadBatches(): BatchItem[] {
   }
 }
 
-export function saveBatches(batches: BatchItem[]) {
+export function saveBatches(batches: BatchItem[], skipCloudSync = false) {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(batches));
   window.dispatchEvent(new Event("eca-batches-updated"));
-  syncCmsKeyToCloud("batches", batches, 150);
+  if (!skipCloudSync) {
+    syncCmsKeyToCloud("batches", batches, 150);
+  }
+}
+
+export async function fetchBatchesLive(): Promise<BatchItem[]> {
+  try {
+    const res = await fetch("/api/batches?_t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return loadBatches();
+    const data = await res.json();
+    if (Array.isArray(data?.batches)) {
+      saveBatches(data.batches, true);
+      return data.batches;
+    }
+  } catch {}
+  return loadBatches();
 }
