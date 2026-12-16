@@ -1247,45 +1247,28 @@ export default function LiveCbtSimulatorPage() {
                 accuracy={res.accuracy}
                 timeTakenSec={Math.max(1, (quizDurationSec || 7200) - timeLeft)}
                 lang={lang}
+                testTitle={formatCbtSubjectTitle(testTitle, lang)}
+                examTag={`${testTitle || ""} ${getCbtSlugKey()}`}
+                subjectBreakdown={(() => {
+                  const map = new Map<string, { total: number; correct: number; wrong: number; skipped: number }>();
+                  for (const q of questions) {
+                    const subj = (q.subject || "General Studies").trim();
+                    const cur = map.get(subj) || { total: 0, correct: 0, wrong: 0, skipped: 0 };
+                    cur.total += 1;
+                    const ans = answers[q.id];
+                    if (!ans) cur.skipped += 1;
+                    else if (ans === q.correct) cur.correct += 1;
+                    else cur.wrong += 1;
+                    map.set(subj, cur);
+                  }
+                  return Array.from(map.entries()).map(([subject, s]) => ({
+                    subject,
+                    ...s,
+                    pct: s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0,
+                  }));
+                })()}
+                onOpenSolutions={() => setShowScorecardModal(false)}
               />
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl text-center">
-                  <div className="text-xl font-extrabold text-emerald-700">{res.correct}</div>
-                  <div className="text-xs font-bold text-emerald-800">Correct</div>
-                </div>
-                <div className="bg-red-50 border border-red-200 p-3 rounded-xl text-center">
-                  <div className="text-xl font-extrabold text-[#E60000]">{res.wrong}</div>
-                  <div className="text-xs font-bold text-red-800">Wrong</div>
-                </div>
-                <div className="bg-slate-100 border border-slate-200 p-3 rounded-xl text-center">
-                  <div className="text-xl font-extrabold text-slate-700">{res.skipped}</div>
-                  <div className="text-xs font-bold text-slate-600">Skipped</div>
-                </div>
-                <div className="bg-blue-50 border border-blue-200 p-3 rounded-xl text-center">
-                  <div className="text-xl font-extrabold text-[#0B1B3D]">{res.accuracy}%</div>
-                  <div className="text-xs font-bold text-blue-900">Accuracy</div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
-                  <h3 className="text-xs font-extrabold uppercase text-emerald-800 flex items-center gap-1.5">
-                    <TrendingUp className="w-4 h-4" /> Strong Areas
-                  </h3>
-                  <p className="text-sm font-bold text-slate-900 mt-1">
-                    {res.strongSubjects.length > 0 ? res.strongSubjects.join(", ") : "Attempt more questions accurately"}
-                  </p>
-                </div>
-                <div className="bg-red-50/70 border border-red-200 rounded-xl p-3.5">
-                  <h3 className="text-xs font-extrabold uppercase text-[#E60000] flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4" /> Weak Points
-                  </h3>
-                  <p className="text-sm font-bold text-slate-900 mt-1">
-                    {res.weakSubjects.length > 0 ? res.weakSubjects.join(", ") : "No weak areas detected"}
-                  </p>
-                </div>
-              </div>
 
               {/* PDF Downloads Hub */}
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">

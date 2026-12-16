@@ -16,6 +16,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
+import { computeExamCutoff } from "@/lib/examCutoffEngine";
 import {
   readLocalStudentSnapshot,
   pushStudentCloudNow,
@@ -405,7 +406,14 @@ export default function StudentProfilePage() {
                     <div className="flex items-center gap-2.5">
                       <div className="eca-score-track flex-1 max-w-xs h-2 bg-slate-200 rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full ${pct >= 60 ? "bg-emerald-600" : pct >= 33 ? "bg-amber-500" : "bg-[#E60000]"}`}
+                          className={`h-full rounded-full ${(() => {
+                            const c = computeExamCutoff({ score: sc, maxMarks: mx, examHint: slug });
+                            return c.bottleStatus === "green"
+                              ? "bg-emerald-500"
+                              : c.bottleStatus === "yellow"
+                              ? "bg-amber-400"
+                              : "bg-[#E60000]";
+                          })()}`}
                           style={{ width: `${pct}%` }}
                         />
                       </div>

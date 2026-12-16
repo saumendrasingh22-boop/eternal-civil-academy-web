@@ -1,7 +1,27 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Trophy, Clock, Users, Target, Award, Lock } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Trophy,
+  Clock,
+  Target,
+  Award,
+  Lock,
+  Flag,
+  UserCheck,
+  ClipboardList,
+  CheckCircle2,
+  XCircle,
+  HelpCircle,
+  Share2,
+  BarChart3,
+  SlidersHorizontal,
+  BookOpen,
+} from "lucide-react";
+import {
+  computeExamCutoff,
+  type CutoffCategory,
+} from "@/lib/examCutoffEngine";
 
 interface RankedEntry {
   rank: number;
@@ -17,6 +37,24 @@ interface RankedEntry {
   submittedAt: string;
 }
 
+interface CohortStats {
+  score: number;
+  accuracy: number;
+  correct: number;
+  wrong: number;
+  attempted: number;
+  timeTakenSec: number;
+}
+
+export interface SubjectPerfItem {
+  subject: string;
+  total: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  pct: number;
+}
+
 interface CbtLeaderboardCardProps {
   slug: string;
   score: number;
@@ -27,16 +65,30 @@ interface CbtLeaderboardCardProps {
   accuracy: number;
   timeTakenSec: number;
   lang?: "en" | "hi";
+  testTitle?: string;
+  examTag?: string;
+  subjectBreakdown?: SubjectPerfItem[];
+  onOpenSolutions?: () => void;
 }
+
+type CompareMetric = "score" | "accuracy" | "attempted" | "correct" | "wrong" | "time";
+type StrengthFilter = "all" | "weak" | "average" | "strong";
+
+const CATEGORIES: CutoffCategory[] = ["General", "OBC / EWS", "SC", "ST"];
 
 function formatDuration(sec: number): string {
   const s = Math.max(1, Math.round(sec));
   const hrs = Math.floor(s / 3600);
   const mins = Math.floor((s % 3600) / 60);
   const rem = s % 60;
-  if (hrs > 0) return `${hrs}h ${mins}m ${rem}s`;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
   if (mins > 0) return `${mins}m ${rem}s`;
   return `${rem}s`;
+}
+
+function formatNum(n: number): string {
+  if (!Number.isFinite(n)) return "0";
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, "");
 }
 
 function getOrCreateStudentKey(): string {
@@ -46,6 +98,9 @@ function getOrCreateStudentKey(): string {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed?.studentKey) return String(parsed.studentKey);
+      const key = `stu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      window.localStorage.setItem("eca_student_profile_v1", JSON.stringify({ ...parsed, studentKey: key }));
+      return key;
     }
     const key = `stu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     window.localStorage.setItem("eca_student_profile_v1", JSON.stringify({ studentKey: key, studentName: "" }));
@@ -65,8 +120,21 @@ export default function CbtLeaderboardCard({
   accuracy,
   timeTakenSec,
   lang = "en",
+  testTitle = "",
+  examTag = "",
+  subjectBreakdown = [],
+  onOpenSolutions,
 }: CbtLeaderboardCardProps) {
   const isHi = lang === "hi";
+  const totalQs = Math.max(1, correct + wrong + skipped);
+  const attemptedQs = correct + wrong;
+
+  const [activeTab, setActiveTab] = useState<"analysis" | "leaderboard">("analysis");
+  const [category, setCategory] = useState<CutoffCategory>("General");
+  const [compareMetric, setCompareMetric] = useState<CompareMetric>("score");
+  const [strengthFilter, setStrengthFilter] = useState<StrengthFilter>("all");
+  const [simMarks, setSimMarks] = useState<number>(Math.max(0, Math.min(maxMarks, score)));
+
   const [studentKey, setStudentKey] = useState("");
   const [studentName, setStudentName] = useState("");
   const [nameInput, setNameInput] = useState("");
@@ -74,11 +142,21 @@ export default function CbtLeaderboardCard({
   const [loading, setLoading] = useState(false);
   const [savingName, setSavingName] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+
   const [rank, setRank] = useState<number | null>(null);
   const [totalParticipants, setTotalParticipants] = useState<number>(0);
   const [percentile, setPercentile] = useState<number | null>(null);
+  const [avgScore, setAvgScore] = useState<number | null>(null);
+  const [bestScore, setBestScore] = useState<number | null>(null);
+  const [topperStats, setTopperStats] = useState<CohortStats | null>(null);
+  const [avgStats, setAvgStats] = useState<CohortStats | null>(null);
+  const [allScores, setAllScores] = useState<number[]>([]);
   const [top20, setTop20] = useState<RankedEntry[]>([]);
   const [myEntry, setMyEntry] = useState<RankedEntry | null>(null);
+
+  useEffect(() => {
+    setSimMarks(Math.max(0, Math.min(maxMarks, score)));
+  }, [score, maxMarks]);
 
   const submitAndLoad = async (sKey: string, sName: string) => {
     if (!slug || !sName.trim()) {
@@ -94,23 +172,23 @@ export default function CbtLeaderboardCard({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-          slug,
-          studentKey: sKey,
-          studentName: sName.trim(),
-          score,
-          maxMarks,
-          correct,
-          wrong,
-          skipped,
-          accuracy,
-          timeTakenSec,
-        }),
-      });
+            slug,
+            studentKey: sKey,
+            studentName: sName.trim(),
+            score,
+            maxMarks,
+            correct,
+            wrong,
+            skipped,
+            accuracy,
+            timeTakenSec,
+          }),
+        });
       let res: Response;
       try {
         res = await postOnce();
       } catch {
-        await new Promise((r) => setTimeout(r, 1500));
+        await new Promise((r) => setTimeout(r, 1400));
         res = await postOnce();
       }
       const d = await res.json();
@@ -118,6 +196,11 @@ export default function CbtLeaderboardCard({
         setRank(d.rank);
         setTotalParticipants(d.totalParticipants || 0);
         setPercentile(d.percentile);
+        setAvgScore(typeof d.avgScore === "number" ? d.avgScore : null);
+        setBestScore(typeof d.bestScore === "number" ? d.bestScore : null);
+        setTopperStats(d.topperStats || null);
+        setAvgStats(d.avgStats || null);
+        setAllScores(Array.isArray(d.allScores) ? d.allScores : []);
         setTop20(Array.isArray(d.top20) ? d.top20 : []);
         setMyEntry(d.myEntry || null);
         setHasUnlockedRank(true);
@@ -141,7 +224,7 @@ export default function CbtLeaderboardCard({
       const raw = window.localStorage.getItem("eca_student_profile_v1");
       if (raw) {
         const parsed = JSON.parse(raw);
-        savedName = String(parsed?.studentName || "").trim();
+        savedName = String(parsed?.fullName || parsed?.studentName || "").trim();
       }
     } catch {}
     if (savedName) {
@@ -149,7 +232,6 @@ export default function CbtLeaderboardCard({
       setNameInput(savedName);
       submitAndLoad(key, savedName);
     }
-    // Intentionally do NOT fetch leaderboard or participant count if studentName is not submitted yet
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
@@ -160,245 +242,726 @@ export default function CbtLeaderboardCard({
     const key = studentKey || getOrCreateStudentKey();
     setStudentName(cleaned);
     try {
+      const raw = window.localStorage.getItem("eca_student_profile_v1");
+      const prev = raw ? JSON.parse(raw) : {};
       window.localStorage.setItem(
         "eca_student_profile_v1",
-        JSON.stringify({ studentKey: key, studentName: cleaned })
+        JSON.stringify({ ...prev, studentKey: key, studentName: cleaned, fullName: prev.fullName || cleaned })
       );
     } catch {}
     await submitAndLoad(key, cleaned);
   };
 
+  // Exam-calibrated dynamic Cut-off + 3-Color Bottle Logic
+  const cutoff = useMemo(
+    () =>
+      computeExamCutoff({
+        score,
+        maxMarks,
+        examHint: `${examTag} ${testTitle} ${slug}`,
+        avgScore,
+        totalParticipants,
+        category,
+      }),
+    [score, maxMarks, examTag, testTitle, slug, avgScore, totalParticipants, category]
+  );
+
+  // Fill percentage for the Cut-off Bottle Meter (clamped 4%..100% so color is clearly visible even at 0)
+  const scoreFillPct = Math.max(4, Math.min(100, (Math.max(0, score) / Math.max(1, maxMarks)) * 100));
+  const bottleFillClass =
+    cutoff.bottleStatus === "green"
+      ? "bg-gradient-to-r from-emerald-500 to-green-500"
+      : cutoff.bottleStatus === "yellow"
+      ? "bg-gradient-to-r from-amber-400 to-yellow-400"
+      : "bg-gradient-to-r from-[#E60000] to-rose-500";
+
+  const bottleBadgeClass =
+    cutoff.bottleStatus === "green"
+      ? "bg-emerald-500/15 text-emerald-700 border-emerald-300"
+      : cutoff.bottleStatus === "yellow"
+      ? "bg-amber-400/20 text-amber-800 border-amber-300"
+      : "bg-red-500/15 text-[#E60000] border-red-300";
+
+  const bottleStatusText =
+    cutoff.bottleStatus === "green"
+      ? isHi
+        ? `Cut-off पार! (+${formatNum(cutoff.gapMarks)} अंक ऊपर)`
+        : `Cut-off Cleared! (+${formatNum(cutoff.gapMarks)} above)`
+      : cutoff.bottleStatus === "yellow"
+      ? isHi
+        ? `Cut-off के बहुत पास! सिर्फ़ ${formatNum(Math.abs(cutoff.gapMarks))} अंक पीछे`
+        : `Very Close! Just ${formatNum(Math.abs(cutoff.gapMarks))} marks behind Cut-off`
+      : isHi
+      ? `Cut-off से ${formatNum(Math.abs(cutoff.gapMarks))} अंक पीछे`
+      : `${formatNum(Math.abs(cutoff.gapMarks))} marks behind Cut-off`;
+
+  // Compare chart values: You vs Topper vs Average
+  const compareData = useMemo(() => {
+    const youStats: CohortStats = {
+      score: Math.max(0, score),
+      accuracy,
+      correct,
+      wrong,
+      attempted: attemptedQs,
+      timeTakenSec,
+    };
+    const top: CohortStats = topperStats || youStats;
+    const avg: CohortStats = avgStats || youStats;
+
+    const getVal = (st: CohortStats) => {
+      switch (compareMetric) {
+        case "score":
+          return Math.max(0, st.score);
+        case "accuracy":
+          return st.accuracy;
+        case "attempted":
+          return st.attempted;
+        case "correct":
+          return st.correct;
+        case "wrong":
+          return st.wrong;
+        case "time":
+          return Math.round(st.timeTakenSec / 60); // minutes
+      }
+    };
+
+    const youV = getVal(youStats);
+    const topV = getVal(top);
+    const avgV = getVal(avg);
+    const unit =
+      compareMetric === "accuracy" ? "%" : compareMetric === "time" ? "m" : "";
+    const maxScale = Math.max(
+      1,
+      compareMetric === "score"
+        ? maxMarks
+        : compareMetric === "accuracy"
+        ? 100
+        : Math.max(youV, topV, avgV) * 1.15
+    );
+
+    return { youV, topV, avgV, maxScale, unit };
+  }, [compareMetric, score, accuracy, correct, wrong, attemptedQs, timeTakenSec, topperStats, avgStats, maxMarks]);
+
+  // Live Marks vs Rank prediction using actual leaderboard distribution
+  const simulatedRank = useMemo(() => {
+    if (allScores.length === 0) return rank || 1;
+    let ahead = 0;
+    for (const s of allScores) {
+      if (s > simMarks) ahead++;
+    }
+    return Math.min(Math.max(1, totalParticipants), ahead + 1);
+  }, [allScores, simMarks, rank, totalParticipants]);
+
+  const filteredSubjects = useMemo(() => {
+    return subjectBreakdown.filter((s) => {
+      if (strengthFilter === "weak") return s.pct < 45;
+      if (strengthFilter === "average") return s.pct >= 45 && s.pct < 70;
+      if (strengthFilter === "strong") return s.pct >= 70;
+      return true;
+    });
+  }, [subjectBreakdown, strengthFilter]);
+
+  const handleChallengeWhatsApp = () => {
+    const shareUrl =
+      typeof window !== "undefined" ? `${window.location.origin}/test-series` : "https://www.eternalcivilacademy.com/test-series";
+    const text = `🏆 I scored ${formatNum(score)}/${maxMarks} (${accuracy}% Accuracy)${
+      rank ? ` — Rank #${rank}` : ""
+    } in ${testTitle || "Live Mock Test"} on Eternal Civil Academy!\n\nCan you beat my score? Attempt now:\n${shareUrl}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  };
+
   const isMyRowInTop20 = Boolean(myEntry && top20.some((e) => e.studentKey === myEntry.studentKey));
 
-  // STRICT GATE: Until candidate submits their name, hide rank, total students count, percentile, and Top 20 list
-  if (!studentName || !hasUnlockedRank) {
-    return (
-      <div className="mt-6 space-y-4">
-        {/* Personal-only metrics (Time & Accuracy only — zero rank or participant count shown) */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
-              <Clock className="w-3.5 h-3.5 text-amber-600" />
-              {isHi ? "लिया गया समय" : "Time Taken"}
-            </div>
-            <div className="text-xl font-black text-amber-950 mt-1">
-              {formatDuration(timeTakenSec)}
-            </div>
-          </div>
+  return (
+    <div className="space-y-5">
+      {/* Top Testbook-style 3-Tab Switcher: Analysis | Solutions | Leaderboard */}
+      <div className="flex items-center border-b border-slate-200 bg-slate-50/70 rounded-t-xl px-1 pt-1">
+        <button
+          type="button"
+          onClick={() => setActiveTab("analysis")}
+          className={`flex-1 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 transition ${
+            activeTab === "analysis"
+              ? "border-[#14347A] text-[#0B1B3D]"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          {isHi ? "एनालिसिस (Analysis)" : "Analysis"}
+        </button>
 
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
-              <Target className="w-3.5 h-3.5 text-emerald-600" />
-              {isHi ? "सटीकता (Accuracy)" : "Accuracy"}
+        {onOpenSolutions && (
+          <button
+            type="button"
+            onClick={onOpenSolutions}
+            className="flex-1 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 border-transparent text-slate-500 hover:text-[#0B1B3D] transition"
+          >
+            {isHi ? "व्याख्या (Solutions)" : "Solutions"}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("leaderboard")}
+          className={`flex-1 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 transition ${
+            activeTab === "leaderboard"
+              ? "border-[#14347A] text-[#0B1B3D]"
+              : "border-transparent text-slate-500 hover:text-slate-800"
+          }`}
+        >
+          {isHi ? "लीडरबोर्ड (Leaderboard)" : "Leaderboard"}
+        </button>
+      </div>
+
+      {/* Inline Name Gate if candidate hasn't submitted name yet (Rank & Leaderboard unlock) */}
+      {(!studentName || !hasUnlockedRank) && (
+        <div className="rounded-2xl border-2 border-amber-300 bg-amber-50/70 p-4 space-y-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-[#0B1B3D] text-[#FF9933] flex items-center justify-center shrink-0">
+              <Lock className="w-4 h-4" />
             </div>
-            <div className="text-xl font-black text-emerald-950 mt-1">{accuracy}%</div>
+            <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">
+              {isHi
+                ? "अपनी रैंक, पर्सेंटाइल और लीडरबोर्ड अनलॉक करने के लिए नाम दर्ज करें"
+                : "Enter your Name to unlock Live Rank, Percentile & Leaderboard"}
+            </div>
           </div>
+          <form onSubmit={handleSaveName} className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={60}
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              placeholder={isHi ? "अपना पूरा नाम लिखें..." : "Enter your Full Name..."}
+              className="flex-1 rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-bold text-[#0B1B3D]"
+            />
+            <button
+              type="submit"
+              disabled={savingName || nameInput.trim().length < 2}
+              className="bg-[#E60000] hover:bg-red-700 disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold px-4 py-2 rounded-xl transition shrink-0"
+            >
+              {savingName ? "..." : isHi ? "रैंक देखें →" : "Unlock Rank →"}
+            </button>
+          </form>
+          {errorMsg && <div className="text-xs font-bold text-[#E60000]">{errorMsg}</div>}
         </div>
+      )}
 
-        {/* Name Gate Card */}
-        <div className="rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-white p-5 shadow-xs space-y-3">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#0B1B3D] text-amber-400 flex items-center justify-center shrink-0">
-              <Lock className="w-5 h-5" />
+      {/* ==================== TAB 1: ANALYSIS ==================== */}
+      {activeTab === "analysis" && (
+        <div className="space-y-5">
+          {/* QUICK SUMMARY HEADER + CATEGORY PICKER + CUT-OFF */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h3 className="text-xs sm:text-sm font-black tracking-wider uppercase text-slate-600">
+                QUICK SUMMARY
+              </h3>
+              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600">
+                {cutoff.difficulty} Paper
+              </span>
             </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value as CutoffCategory)}
+                aria-label="Select Category for Cut-off"
+                className="text-xs font-extrabold px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[#14347A] focus:outline-none"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs font-extrabold text-[#0B1B3D] bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg tabular-nums">
+                Cut off: {formatNum(cutoff.cutoffLow)}–{formatNum(cutoff.cutoffHigh)}
+              </span>
+            </div>
+          </div>
+
+          {/* 1. SCORE CARD WITH 3-COLOR CUT-OFF BOTTLE ON TOP */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
+            {/* Cut-Off Bottle Meter right above Score */}
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-slate-600">
+                  {isHi ? "कट-ऑफ स्कोर मीटर" : "Cut-off Score Meter"} ({cutoff.category})
+                </span>
+                <span className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${bottleBadgeClass}`}>
+                  {bottleStatusText}
+                </span>
+              </div>
+
+              {/* Liquid Bottle Capsule Bar with Cut-off Pin */}
+              <div className="relative pt-1 pb-1">
+                <div className="eca-score-track relative h-5 w-full rounded-full bg-slate-200 overflow-hidden border border-slate-300/80 shadow-inner">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${bottleFillClass}`}
+                    style={{ width: `${scoreFillPct}%` }}
+                  />
+                  {/* Exact Cut-off Marker Line */}
+                  <div
+                    className="absolute top-0 bottom-0 w-0.5 bg-[#0B1B3D] z-10"
+                    style={{ left: `${Math.min(96, Math.max(8, cutoff.cutoffPct))}%` }}
+                    title={`Cut-off: ${formatNum(cutoff.cutoffLow)}`}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 mt-1">
+                  <span>0</span>
+                  <span className="font-extrabold text-[#0B1B3D]">
+                    ▲ Cut-off: {formatNum(cutoff.cutoffLow)}–{formatNum(cutoff.cutoffHigh)}
+                  </span>
+                  <span>{maxMarks}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                  <Trophy className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-slate-500">Score</div>
+                  <div className="text-[11px] font-semibold text-slate-500 mt-0.5">
+                    Average Score: <strong className="text-[#0B1B3D]">{avgScore !== null ? formatNum(avgScore) : "--"}</strong>
+                    {"  |  "}
+                    Best Score: <strong className="text-[#0B1B3D]">{bestScore !== null ? formatNum(bestScore) : "--"}</strong>
+                  </div>
+                </div>
+              </div>
+              <div className="text-right tabular-nums">
+                <span className="text-2xl sm:text-3xl font-black text-[#0B1B3D]">{formatNum(score)}</span>
+                <span className="text-sm font-bold text-slate-400">/{maxMarks}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* 2. RANK CARD */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 text-[#E60000] flex items-center justify-center shrink-0">
+                <Flag className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-extrabold text-[#0B1B3D]">Rank</div>
+                <div className="text-[11px] font-semibold text-slate-500">
+                  {hasUnlockedRank
+                    ? isHi
+                      ? "ऑल-इंडिया लाइव रैंक"
+                      : "All-India Live Rank"
+                    : isHi
+                    ? "ऊपर नाम दर्ज करके अनलॉक करें"
+                    : "Enter name above to unlock"}
+                </div>
+              </div>
+            </div>
+            <div className="text-right tabular-nums">
+              {hasUnlockedRank && rank ? (
+                <>
+                  <span className="text-2xl font-black text-[#0B1B3D]">{rank}</span>
+                  <span className="text-sm font-bold text-slate-400">/{totalParticipants}</span>
+                </>
+              ) : (
+                <span className="text-sm font-extrabold text-slate-400">--</span>
+              )}
+            </div>
+          </div>
+
+          {/* 3. PERCENTILE + ACCURACY + QS ATTEMPTED CARD */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-fuchsia-100 text-fuchsia-700 flex items-center justify-center shrink-0">
+                  <UserCheck className="w-4 h-4" />
+                </div>
+                <span className="text-sm font-extrabold text-[#0B1B3D]">Percentile</span>
+              </div>
+              <span className="text-lg font-black text-[#0B1B3D] tabular-nums">
+                {hasUnlockedRank && percentile !== null ? `${percentile}%` : "--"}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <Target className="w-4 h-4" />
+                </div>
+                <span className="text-sm font-extrabold text-[#0B1B3D]">Accuracy</span>
+              </div>
+              <span className="text-lg font-black text-[#0B1B3D] tabular-nums">{accuracy}%</span>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-blue-100 text-[#14347A] flex items-center justify-center shrink-0">
+                  <ClipboardList className="w-4 h-4" />
+                </div>
+                <span className="text-sm font-extrabold text-[#0B1B3D]">Qs. Attempted</span>
+              </div>
+              <span className="text-lg font-black text-[#0B1B3D] tabular-nums">
+                {attemptedQs}
+                <span className="text-xs font-bold text-slate-400">/{totalQs}</span>
+              </span>
+            </div>
+
+            {/* Correct / Incorrect / Unattempted 3 Pills */}
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 py-2 px-2 text-xs font-extrabold text-emerald-800">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Correct: {correct}</span>
+              </div>
+              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-red-50 border border-red-200 py-2 px-2 text-xs font-extrabold text-red-800">
+                <XCircle className="w-3.5 h-3.5 text-[#E60000] shrink-0" />
+                <span>Wrong: {wrong}</span>
+              </div>
+              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 border border-slate-200 py-2 px-2 text-xs font-extrabold text-slate-700">
+                <HelpCircle className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <span>Left: {skipped}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. CHALLENGE YOUR FRIENDS (WhatsApp Card) */}
+          <div className="rounded-2xl bg-gradient-to-r from-[#0B1B3D] via-[#102552] to-[#14347A] text-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
             <div>
-              <h2 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
+              <h4 className="text-sm sm:text-base font-black">
+                {isHi ? "अपने दोस्तों को चैलेंज करें!" : "Challenge your Friends!"}
+              </h4>
+              <p className="text-xs text-slate-300 mt-0.5">
                 {isHi
-                  ? "अपनी रैंक और Top 20 लीडरबोर्ड देखने के लिए नाम सबमिट करें"
-                  : "Submit Your Name to View Your Rank & Top 20 Leaderboard"}
-              </h2>
-              <p className="text-xs text-slate-600 font-semibold mt-0.5">
-                {isHi
-                  ? "नाम सबमिट करने के बाद ही आपकी रैंक, कुल परीक्षार्थियों की संख्या और Top 20 लिस्ट अनलॉक होगी।"
-                  : "Your Rank, total aspirants count, Percentile, and Top 20 Leaderboard will unlock only after you submit your name."}
+                  ? "अपना स्कोर शेयर करें और देखें कि क्या वे आपका रिकॉर्ड तोड़ सकते हैं।"
+                  : "Invite friends to take this mock test & compare scores live!"}
               </p>
             </div>
-          </div>
-
-          {loading && studentName ? (
-            <div className="text-xs font-bold text-indigo-800 py-2">
-              {isHi ? "आपकी रैंक तैयार हो रही है..." : "Calculating your Rank & loading Top 20 Leaderboard..."}
-            </div>
-          ) : (
-            <form
-              onSubmit={handleSaveName}
-              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1"
+            <button
+              type="button"
+              onClick={handleChallengeWhatsApp}
+              className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-black px-4 py-2.5 rounded-xl shadow transition shrink-0"
             >
-              <input
-                type="text"
-                required
-                minLength={2}
-                maxLength={60}
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder={
-                  isHi ? "अपना पूरा नाम लिखें (जैसे: राहुल शर्मा)" : "Enter your Full Name (e.g., Rahul Sharma)"
-                }
-                className="flex-1 rounded-xl border border-amber-300 bg-white px-3.5 py-2.5 text-xs sm:text-sm font-bold text-[#0B1B3D] focus:outline-none focus:ring-2 focus:ring-[#0B1B3D]/20"
-              />
-              <button
-                type="submit"
-                disabled={savingName || nameInput.trim().length < 2}
-                className="bg-[#E60000] hover:bg-red-700 disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold px-5 py-2.5 rounded-xl shadow transition shrink-0"
-              >
-                {savingName
-                  ? isHi
-                    ? "सबमिट हो रहा है..."
-                    : "Submitting..."
-                  : isHi
-                  ? "नाम सबमिट करें और रैंक देखें →"
-                  : "Submit Name & View Rank →"}
-              </button>
-            </form>
-          )}
+              <Share2 className="w-4 h-4" />
+              <span>WhatsApp Challenge</span>
+            </button>
+          </div>
 
-          {errorMsg && <div className="text-xs font-bold text-red-700">{errorMsg}</div>}
-        </div>
-      </div>
-    );
-  }
+          {/* 5. COMPARE: YOU vs TOPPER vs AVERAGE (Interactive Bar Chart) */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-4">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-[#14347A]" />
+              <h3 className="text-xs sm:text-sm font-black tracking-wider uppercase text-slate-600">
+                COMPARE (YOU vs TOPPER vs AVERAGE)
+              </h3>
+            </div>
 
-  return (
-    <div className="mt-6 space-y-5">
-      {/* Testbook-style 4-KPI Rank & Time Strip (Visible ONLY after name submission) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-xl bg-[#0B1B3D] text-white p-3.5 shadow-xs">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
-            <Trophy className="w-3.5 h-3.5 text-amber-400" />
-            {isHi ? "आपकी रैंक" : "Your Rank"}
-          </div>
-          <div className="text-xl font-black mt-1">
-            {rank ? `#${rank}` : "—"}
-            <span className="text-xs font-bold text-slate-300 ml-1">
-              / {totalParticipants || 1}
-            </span>
-          </div>
-        </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["score", "Score"],
+                  ["accuracy", "Accuracy"],
+                  ["attempted", "Attempt"],
+                  ["correct", "Correct"],
+                  ["wrong", "Incorrect"],
+                  ["time", "Time (min)"],
+                ] as Array<[CompareMetric, string]>
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setCompareMetric(k)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${
+                    compareMetric === k
+                      ? "bg-[#14347A] text-white border-[#14347A]"
+                      : "bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
 
-        <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-800">
-            <Award className="w-3.5 h-3.5 text-indigo-600" />
-            {isHi ? "पर्सेंटाइल" : "Percentile"}
-          </div>
-          <div className="text-xl font-black text-indigo-950 mt-1">
-            {percentile !== null ? `${percentile}%` : "—"}
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
-            <Clock className="w-3.5 h-3.5 text-amber-600" />
-            {isHi ? "लिया गया समय" : "Time Taken"}
-          </div>
-          <div className="text-xl font-black text-amber-950 mt-1">
-            {formatDuration(myEntry?.timeTakenSec || timeTakenSec)}
-          </div>
-        </div>
-
-        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
-            <Target className="w-3.5 h-3.5 text-emerald-600" />
-            {isHi ? "सटीकता (Accuracy)" : "Accuracy"}
-          </div>
-          <div className="text-xl font-black text-emerald-950 mt-1">{accuracy}%</div>
-        </div>
-      </div>
-
-      {/* Testbook-Style Top 20 Rankers Leaderboard Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
-        <div className="bg-[#0B1B3D] text-white px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-amber-400" />
-            <h2 className="text-sm sm:text-base font-extrabold">
-              {isHi ? "Top 20 रैंकर्स लीडरबोर्ड" : "Top 20 Rankers Leaderboard"}
-            </h2>
-          </div>
-          <span className="inline-flex items-center gap-1.5 bg-white/15 text-xs font-bold px-3 py-1 rounded-full">
-            <Users className="w-3.5 h-3.5 text-amber-300" />
-            {totalParticipants} {isHi ? "विद्यार्थियों ने टेस्ट दिया" : "Aspirants Attempted"}
-          </span>
-        </div>
-
-        {loading ? (
-          <div className="p-6 text-center text-xs font-bold text-slate-500">
-            {isHi ? "लीडरबोर्ड लोड हो रहा है..." : "Loading Top 20 Leaderboard..."}
-          </div>
-        ) : top20.length === 0 ? (
-          <div className="p-6 text-center text-xs font-bold text-slate-500">
-            {isHi ? "अभी तक कोई एंट्री नहीं है।" : "No entries yet."}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px] font-extrabold">
-                  <th className="py-2.5 px-3 sm:px-4">Rank</th>
-                  <th className="py-2.5 px-3 sm:px-4">Candidate Name</th>
-                  <th className="py-2.5 px-3 sm:px-4 text-right">Marks</th>
-                  <th className="py-2.5 px-3 sm:px-4 text-right">Time Taken</th>
-                  <th className="py-2.5 px-3 sm:px-4 text-right">Accuracy</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {top20.map((row) => {
-                  const isMe = row.studentKey === studentKey;
-                  const medal =
-                    row.rank === 1 ? "🥇" : row.rank === 2 ? "🥈" : row.rank === 3 ? "🥉" : `#${row.rank}`;
+            {/* Vertical 3-Bar Chart */}
+            <div className="pt-4 pb-1 px-2 sm:px-6">
+              <div className="h-44 flex items-end justify-around gap-4 border-b border-slate-200 pb-2">
+                {[
+                  {
+                    label: "You",
+                    val: compareData.youV,
+                    color:
+                      cutoff.bottleStatus === "green"
+                        ? "bg-emerald-500"
+                        : cutoff.bottleStatus === "yellow"
+                        ? "bg-amber-400"
+                        : "bg-[#E60000]",
+                  },
+                  { label: "Topper", val: compareData.topV, color: "bg-violet-500" },
+                  { label: "Average", val: compareData.avgV, color: "bg-[#14347A]" },
+                ].map((bar) => {
+                  const hPct = Math.max(6, Math.min(100, (bar.val / compareData.maxScale) * 100));
                   return (
-                    <tr
-                      key={row.studentKey}
-                      className={isMe ? "bg-emerald-50/80 font-extrabold" : "hover:bg-slate-50"}
-                    >
-                      <td className="py-2.5 px-3 sm:px-4 font-extrabold text-[#0B1B3D] whitespace-nowrap">
-                        {medal}
-                      </td>
-                      <td className="py-2.5 px-3 sm:px-4 font-bold text-slate-900">
-                        {row.studentName}
-                        {isMe && (
-                          <span className="ml-2 inline-block bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">
-                            You
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 sm:px-4 text-right font-extrabold text-[#0B1B3D] whitespace-nowrap">
-                        {Number(row.score).toFixed(2)}{" "}
-                        <span className="text-[10px] font-semibold text-slate-500">/ {row.maxMarks}</span>
-                      </td>
-                      <td className="py-2.5 px-3 sm:px-4 text-right font-bold text-slate-700 whitespace-nowrap">
-                        {formatDuration(row.timeTakenSec)}
-                      </td>
-                      <td className="py-2.5 px-3 sm:px-4 text-right font-bold text-emerald-700 whitespace-nowrap">
-                        {row.accuracy}%
-                      </td>
-                    </tr>
+                    <div key={bar.label} className="flex flex-col items-center gap-1.5 w-20 sm:w-24 h-full justify-end">
+                      <span className="text-xs font-black text-[#0B1B3D] tabular-nums">
+                        {formatNum(bar.val)}
+                        {compareData.unit}
+                      </span>
+                      <div className="w-11 sm:w-14 flex-1 flex items-end">
+                        <div
+                          className={`w-full rounded-t-xl transition-all duration-300 ${bar.color}`}
+                          style={{ height: `${hPct}%` }}
+                        />
+                      </div>
+                    </div>
                   );
                 })}
-
-                {myEntry && !isMyRowInTop20 && (
-                  <tr className="bg-emerald-50 border-t-2 border-emerald-300 font-extrabold">
-                    <td className="py-2.5 px-3 sm:px-4 text-[#0B1B3D]">#{myEntry.rank}</td>
-                    <td className="py-2.5 px-3 sm:px-4 text-slate-900">
-                      {myEntry.studentName}{" "}
-                      <span className="ml-1 inline-block bg-emerald-600 text-white text-[10px] px-2 py-0.5 rounded-full">
-                        You
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 sm:px-4 text-right text-[#0B1B3D]">
-                      {Number(myEntry.score).toFixed(2)} / {myEntry.maxMarks}
-                    </td>
-                    <td className="py-2.5 px-3 sm:px-4 text-right text-slate-700">
-                      {formatDuration(myEntry.timeTakenSec)}
-                    </td>
-                    <td className="py-2.5 px-3 sm:px-4 text-right text-emerald-700">
-                      {myEntry.accuracy}%
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+              </div>
+              <div className="flex items-center justify-around gap-4 pt-2 text-xs font-extrabold text-slate-600">
+                <span className="w-20 sm:w-24 text-center">You</span>
+                <span className="w-20 sm:w-24 text-center">Topper</span>
+                <span className="w-20 sm:w-24 text-center">Average</span>
+              </div>
+            </div>
           </div>
-        )}
-      </div>
+
+          {/* 6. MARKS VS RANK INTERACTIVE SIMULATOR SLIDER */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-[#14347A]" />
+                <h3 className="text-xs sm:text-sm font-black tracking-wider uppercase text-slate-600">
+                  MARKS VS RANK SIMULATOR
+                </h3>
+              </div>
+              <div className="bg-[#0B1B3D] text-white px-3 py-1 rounded-xl text-center">
+                <div className="text-sm sm:text-base font-black leading-none tabular-nums">#{simulatedRank}</div>
+                <div className="text-[9px] font-bold text-slate-300 uppercase">Predicted Rank</div>
+              </div>
+            </div>
+
+            <input
+              type="range"
+              min={0}
+              max={maxMarks}
+              step={maxMarks >= 50 ? 1 : 0.5}
+              value={simMarks}
+              onChange={(e) => setSimMarks(Number(e.target.value))}
+              aria-label="Simulate Marks vs Rank"
+              className="w-full accent-[#14347A] cursor-pointer"
+            />
+
+            <div className="flex items-center justify-between text-xs font-extrabold text-slate-600">
+              <span>Marks: {formatNum(simMarks)} / {maxMarks}</span>
+              <span className="text-[#14347A]">
+                {simMarks >= cutoff.cutoffLow
+                  ? isHi
+                    ? "✓ Cut-off से ऊपर"
+                    : "✓ Above Cut-off"
+                  : isHi
+                  ? `Cut-off के लिए +${formatNum(cutoff.cutoffLow - simMarks)} अंक`
+                  : `+${formatNum(cutoff.cutoffLow - simMarks)} for Cut-off`}
+              </span>
+            </div>
+          </div>
+
+          {/* 7. STRENGTHS AND WEAKNESSES (Subject/Topic Breakdown) */}
+          {subjectBreakdown.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-[#14347A]" />
+                  <h3 className="text-xs sm:text-sm font-black tracking-wider uppercase text-slate-600">
+                    STRENGTHS &amp; WEAKNESSES
+                  </h3>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ["all", "All"],
+                      ["weak", "Weak"],
+                      ["average", "Average"],
+                      ["strong", "Strong"],
+                    ] as Array<[StrengthFilter, string]>
+                  ).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setStrengthFilter(k)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-extrabold border transition ${
+                        strengthFilter === k
+                          ? k === "weak"
+                            ? "bg-[#E60000] text-white border-[#E60000]"
+                            : k === "strong"
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                          : "bg-slate-50 text-slate-600 border-slate-200"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredSubjects.length === 0 ? (
+                <div className="text-xs font-semibold text-slate-500 py-3 text-center">
+                  {isHi ? "इस श्रेणी में कोई विषय नहीं है।" : "No topics in this filter."}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {filteredSubjects.map((sub) => {
+                    const barColor =
+                      sub.pct >= 70 ? "bg-emerald-500" : sub.pct >= 45 ? "bg-amber-400" : "bg-[#E60000]";
+                    return (
+                      <div
+                        key={sub.subject}
+                        className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold text-[#0B1B3D]">
+                          <span className="truncate">{sub.subject}</span>
+                          <span className="tabular-nums shrink-0">
+                            {sub.correct}/{sub.total} ({sub.pct}%)
+                          </span>
+                        </div>
+                        <div className="eca-score-track h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+                          <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.max(4, sub.pct)}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ==================== TAB 2: PRO LEADERBOARD ==================== */}
+      {activeTab === "leaderboard" && (
+        <div className="space-y-4">
+          {!hasUnlockedRank ? (
+            <div className="text-center py-8 text-xs sm:text-sm font-bold text-slate-500">
+              {isHi
+                ? "लीडरबोर्ड देखने के लिए ऊपर अपना नाम सबमिट करें।"
+                : "Submit your name above to view the Live Top-20 Leaderboard."}
+            </div>
+          ) : loading ? (
+            <div className="text-center py-8 text-xs font-bold text-slate-500">Loading Leaderboard...</div>
+          ) : (
+            <>
+              {/* Top 3 Podium */}
+              {top20.length > 0 && (
+                <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-2">
+                  {[top20[1], top20[0], top20[2]].map((entry, slot) => {
+                    if (!entry) return <div key={slot} />;
+                    const isFirst = entry.rank === 1;
+                    const medal = entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : "🥉";
+                    return (
+                      <div
+                        key={entry.studentKey}
+                        className={`rounded-2xl border p-3 text-center flex flex-col items-center justify-end ${
+                          isFirst
+                            ? "bg-gradient-to-b from-amber-50 to-white border-amber-300 shadow-sm -mt-2"
+                            : "bg-slate-50/80 border-slate-200 mt-2"
+                        }`}
+                      >
+                        <div className="text-xl mb-1">{medal}</div>
+                        <div
+                          className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm mb-1.5 ${
+                            isFirst ? "bg-[#FF9933] text-[#0B1B3D]" : "bg-[#0B1B3D] text-white"
+                          }`}
+                        >
+                          {entry.studentName.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="text-xs font-extrabold text-[#0B1B3D] truncate w-full">
+                          {entry.studentName}
+                        </div>
+                        <div className="text-xs font-black text-[#E60000] mt-0.5 tabular-nums">
+                          {formatNum(entry.score)}/{entry.maxMarks}
+                        </div>
+                        <div className="text-[10px] font-bold text-slate-500 tabular-nums">
+                          {entry.accuracy}% • {formatDuration(entry.timeTakenSec)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Full Top 20 Table */}
+              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+                <div className="bg-[#0B1B3D] text-white px-4 py-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold">
+                    <Award className="w-4 h-4 text-[#FF9933]" />
+                    <span>{isHi ? "टॉप 20 ऑल-इंडिया लीडरबोर्ड" : "Top 20 All-India Leaderboard"}</span>
+                  </div>
+                  <span className="text-[11px] font-bold text-slate-300">{totalParticipants} Aspirants</span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase">
+                        <th className="py-2.5 px-3">Rank</th>
+                        <th className="py-2.5 px-3">Student</th>
+                        <th className="py-2.5 px-3 text-right">Score</th>
+                        <th className="py-2.5 px-3 text-right">Accuracy</th>
+                        <th className="py-2.5 px-3 text-right">Time</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+                      {top20.map((entry) => {
+                        const isMe = entry.studentKey === studentKey;
+                        return (
+                          <tr key={entry.studentKey} className={isMe ? "bg-amber-50/80 font-extrabold" : "hover:bg-slate-50/70"}>
+                            <td className="py-2.5 px-3 font-black text-[#0B1B3D] tabular-nums">#{entry.rank}</td>
+                            <td className="py-2.5 px-3 font-bold text-slate-800">
+                              <span className="truncate">{entry.studentName}</span>
+                              {isMe && (
+                                <span className="ml-1.5 text-[10px] font-black bg-[#0B1B3D] text-white px-1.5 py-0.5 rounded">
+                                  YOU
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-black text-[#E60000] tabular-nums">
+                              {formatNum(entry.score)}/{entry.maxMarks}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-bold text-emerald-700 tabular-nums">
+                              {entry.accuracy}%
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-semibold text-slate-500 tabular-nums">
+                              {formatDuration(entry.timeTakenSec)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+
+                      {myEntry && !isMyRowInTop20 && (
+                        <tr className="bg-amber-50 border-t-2 border-amber-300 font-extrabold">
+                          <td className="py-2.5 px-3 font-black text-[#0B1B3D] tabular-nums">#{myEntry.rank}</td>
+                          <td className="py-2.5 px-3 text-[#0B1B3D]">
+                            {myEntry.studentName}{" "}
+                            <span className="ml-1 text-[10px] font-black bg-[#0B1B3D] text-white px-1.5 py-0.5 rounded">
+                              YOU
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-black text-[#E60000] tabular-nums">
+                            {formatNum(myEntry.score)}/{myEntry.maxMarks}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-bold text-emerald-700 tabular-nums">
+                            {myEntry.accuracy}%
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-semibold text-slate-600 tabular-nums">
+                            {formatDuration(myEntry.timeTakenSec)}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -28,6 +28,7 @@ import {
   type TestSeriesProgram,
 } from "@/lib/testSeriesProgramsTypes";
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
+import { computeExamCutoff } from "@/lib/examCutoffEngine";
 import RazorpayPayButton from "@/components/RazorpayPayButton";
 import SeriesOverallLeaderboard from "@/components/SeriesOverallLeaderboard";
 import DeepShareButton from "@/components/DeepShareButton";
@@ -771,22 +772,38 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       </span>
                     </div>
 
-                    {/* Proportional Score Progress Line (replaces Attempted 1x/2x/Official Score badge) */}
-                    {canAccess && isAttempted && (
-                      <div className="pt-1.5 flex items-center gap-3">
-                        <div className="eca-score-track flex-1 h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              scorePct >= 60 ? "bg-emerald-600" : scorePct >= 33 ? "bg-amber-500" : "bg-[#E60000]"
-                            }`}
-                            style={{ width: `${scorePct}%` }}
-                          />
+                    {/* Cut-off Calibrated 3-Color Score Bottle (Green >= Cut-off, Yellow within 3 marks, Red below) */}
+                    {canAccess && isAttempted && (() => {
+                      const cardCutoff = computeExamCutoff({
+                        score: rawScoreVal,
+                        maxMarks: safeMaxVal,
+                        examHint: `${activeProgram.examTag || ""} ${activeProgram.titleEn || ""} ${t.titleEn || ""}`,
+                      });
+                      const bottleBg =
+                        cardCutoff.bottleStatus === "green"
+                          ? "bg-gradient-to-r from-emerald-500 to-green-500"
+                          : cardCutoff.bottleStatus === "yellow"
+                          ? "bg-gradient-to-r from-amber-400 to-yellow-400"
+                          : "bg-gradient-to-r from-[#E60000] to-rose-500";
+                      return (
+                        <div className="pt-1.5 flex items-center gap-3">
+                          <div className="eca-score-track relative flex-1 h-3 bg-slate-200 rounded-full overflow-hidden border border-slate-300/60">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${bottleBg}`}
+                              style={{ width: `${Math.max(4, scorePct)}%` }}
+                            />
+                            <div
+                              className="absolute top-0 bottom-0 w-0.5 bg-[#0B1B3D]/80"
+                              style={{ left: `${Math.min(96, Math.max(8, cardCutoff.cutoffPct))}%` }}
+                              title={`Cut-off: ${cardCutoff.cutoffLow}–${cardCutoff.cutoffHigh}`}
+                            />
+                          </div>
+                          <span className="text-xs font-extrabold text-[#0B1B3D] whitespace-nowrap tabular-nums">
+                            {formattedScoreVal} / {safeMaxVal}
+                          </span>
                         </div>
-                        <span className="text-xs font-extrabold text-[#0B1B3D] whitespace-nowrap tabular-nums">
-                          {formattedScoreVal} / {safeMaxVal}
-                        </span>
-                      </div>
-                    )}
+                      );
+                    })()}
                   </div>
 
                   {/* Action Rows: Row 1 = [Resume/Attempt] + [Solutions] | Row 2 = [Question Paper PDF] + [व्याख्या PDF (HI)] + [Sol-PDF (EN)] */}

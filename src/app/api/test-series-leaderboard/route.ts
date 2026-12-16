@@ -126,14 +126,57 @@ function buildResponse(list: LeaderboardEntry[], studentKey: string) {
   const rank = myIndex >= 0 ? myIndex + 1 : null;
   const percentile =
     rank && totalParticipants > 0
-      ? Number((((totalParticipants - rank + 1) / totalParticipants) * 100).toFixed(1))
+      ? Number((((totalParticipants - rank + 1) / totalParticipants) * 100).toFixed(2))
       : null;
+
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const avgScore =
+    totalParticipants > 0
+      ? round2(sorted.reduce((a, e) => a + Number(e.score || 0), 0) / totalParticipants)
+      : 0;
+  const bestScore = totalParticipants > 0 ? round2(Number(sorted[0].score || 0)) : 0;
+
+  const topper = totalParticipants > 0 ? sorted[0] : null;
+  const topperStats = topper
+    ? {
+        score: round2(Number(topper.score || 0)),
+        accuracy: round2(Number(topper.accuracy || 0)),
+        correct: Number(topper.correct || 0),
+        wrong: Number(topper.wrong || 0),
+        attempted: Number(topper.correct || 0) + Number(topper.wrong || 0),
+        timeTakenSec: Number(topper.timeTakenSec || 0),
+      }
+    : null;
+
+  const avgStats =
+    totalParticipants > 0
+      ? {
+          score: avgScore,
+          accuracy: round2(sorted.reduce((a, e) => a + Number(e.accuracy || 0), 0) / totalParticipants),
+          correct: round2(sorted.reduce((a, e) => a + Number(e.correct || 0), 0) / totalParticipants),
+          wrong: round2(sorted.reduce((a, e) => a + Number(e.wrong || 0), 0) / totalParticipants),
+          attempted: round2(
+            sorted.reduce((a, e) => a + Number(e.correct || 0) + Number(e.wrong || 0), 0) / totalParticipants
+          ),
+          timeTakenSec: Math.round(
+            sorted.reduce((a, e) => a + Number(e.timeTakenSec || 0), 0) / totalParticipants
+          ),
+        }
+      : null;
+
+  // Compact sorted score list for live Marks-vs-Rank simulator
+  const allScores = sorted.slice(0, 500).map((e) => round2(Number(e.score || 0)));
 
   return {
     ok: true,
     rank,
     totalParticipants,
     percentile,
+    avgScore,
+    bestScore,
+    topperStats,
+    avgStats,
+    allScores,
     top20: sorted.slice(0, 20).map((e, idx) => ({ ...e, rank: idx + 1 })),
     myEntry: myIndex >= 0 ? { ...sorted[myIndex], rank: myIndex + 1 } : null,
   };
