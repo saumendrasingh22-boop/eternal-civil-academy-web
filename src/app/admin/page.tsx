@@ -76,6 +76,7 @@ import { getAdminAuthHeaders } from "@/lib/adminTokenHelper";
 import AdminAuthGate, { clearAdminSession } from "@/components/AdminAuthGate";
 import AdminNoCodeModules from "@/components/AdminNoCodeModules";
 import AdminQuestionReportsInbox from "@/components/AdminQuestionReportsInbox";
+import AdminStudentSupportDesk from "@/components/AdminStudentSupportDesk";
 import AdminMasterSyncBar from "@/components/AdminMasterSyncBar";
 import AdminUploadChooser from "@/components/AdminUploadChooser";
 import { syncCmsKeyToCloud } from "@/lib/adminTokenHelper";
@@ -1825,6 +1826,7 @@ export default function AdminDashboardPage() {
       )}
 
       {/* 7 No-Code Future-Proof Controls (Navigation Order, Ticker/Popup, Custom Pages, UPI/Coupons, Dynamic States/MCQs, Inquiries, Passcode) */}
+      {canManageContent && <AdminStudentSupportDesk />}
       {canManageContent && <AdminQuestionReportsInbox />}
       <AdminNoCodeModules
         isPermanentOwner={isPermanentOwner}

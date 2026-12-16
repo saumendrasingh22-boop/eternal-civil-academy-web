@@ -110,6 +110,7 @@ export default function LiveCbtSimulatorPage() {
   const [isGuestUser, setIsGuestUser] = useState<boolean>(false);
   const [dismissedGuestBanner, setDismissedGuestBanner] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string>("");
+  const [cbtLockedSeries, setCbtLockedSeries] = useState<{ slug: string; title: string } | null>(null);
   const [solutionIdx, setSolutionIdx] = useState<number>(0);
   const [openExplanationMap, setOpenExplanationMap] = useState<Record<number, boolean>>({});
   const [showScorecardModal, setShowScorecardModal] = useState<boolean>(false);
@@ -343,6 +344,17 @@ export default function LiveCbtSimulatorPage() {
             const match = (prog?.tests || []).find((t: any) => t?.linkedSmartQuizSlug === slug);
             if (match) {
               const unlockSt = getItemUnlockState(prog.id);
+              const isFreeSeries = Number(prog.priceInr || 0) <= 0;
+              const isPublicOpen = Boolean(match.isDemoFree || match.manualOverride === "force_unlocked");
+              if (!isFreeSeries && !isPublicOpen && unlockSt.status !== "approved") {
+                setCbtLockedSeries({
+                  slug: prog.slug || prog.id,
+                  title: prog.titleEn || prog.titleHi || "Paid Test Series",
+                });
+                setLoadError("This is a paid mock test. Please enroll & unlock the Test Series to attempt it.");
+                setQuestions([]);
+                return;
+              }
               const makeSafeDl = (variant: "qEn" | "sEn" | "sHi") => {
                 const qp = new URLSearchParams({ programId: prog.id, testId: match.id, variant });
                 if (unlockSt.utr) qp.set("utr", unlockSt.utr);

@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Lock, Loader2, Tag, CheckCircle2, X, Gift, ShieldCheck } from "lucide-react";
 import { submitUpiOrder } from "@/lib/paymentOrdersStore";
+import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
+import { readLocalStudentSnapshot } from "@/lib/studentCloudSync";
 
 declare global {
   interface Window {
@@ -184,7 +186,26 @@ export default function RazorpayPayButton({
     }
   };
 
+  const getAuthSession = async () => {
+    try {
+      const sb = getSupabaseBrowserClient();
+      if (!sb) return null;
+      const { data } = await sb.auth.getSession();
+      return data?.session || null;
+    } catch {
+      return null;
+    }
+  };
+
   const startRazorpay = async () => {
+    const session = await getAuthSession();
+    if (!session?.access_token) {
+      setErrMsg("Please login first so your purchased course stays saved across devices.");
+      try {
+        window.dispatchEvent(new CustomEvent("eca-open-login-modal"));
+      } catch {}
+      return;
+    }
     if (appliedCoupon?.isFree) {
       await handleUnlockFreeWithCoupon();
       return;
@@ -194,15 +215,26 @@ export default function RazorpayPayButton({
     try {
       const res = await fetch("/api/razorpay/create-order", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: JSON.stringify({
           itemId,
+          itemType,
           itemTitle,
           priceInr,
           couponCode: appliedCoupon?.code || "",
         }),
       });
       const data = await res.json();
+      if (res.status === 401 || data?.loginRequired) {
+        setErrMsg("Please login first before making a payment.");
+        try {
+          window.dispatchEvent(new CustomEvent("eca-open-login-modal"));
+        } catch {}
+        return;
+      }
       if (res.status === 503 || data?.configured === false) {
         setErrMsg("Payment gateway is activating. Please try again in a moment.");
         return;
@@ -228,11 +260,24 @@ export default function RazorpayPayButton({
         description: itemTitle.slice(0, 120),
         image: "https://www.eternalcivilacademy.com/icons/icon-192.png",
         order_id: data.orderId,
+        prefill: (() => {
+          const snap = readLocalStudentSnapshot();
+          const u = session?.user;
+          return {
+            name: snap.profile?.fullName || u?.user_metadata?.full_name || "",
+            email: snap.profile?.email || u?.email || "",
+            contact: snap.profile?.phone || u?.user_metadata?.phone || "",
+          };
+        })(),
         theme: { color: "#0B1B3D" },
         handler: async (response: any) => {
+          const curSess = await getAuthSession();
           const vRes = await fetch("/api/razorpay/verify", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...(curSess?.access_token ? { Authorization: `Bearer ${curSess.access_token}` } : {}),
+            },
             body: JSON.stringify({
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
@@ -240,7 +285,7 @@ export default function RazorpayPayButton({
               itemId,
               itemType,
               itemTitle,
-              priceInr: effectivePrice,
+              priceInr: Number(data.finalAmountInr) || effectivePrice,
               couponCode: appliedCoupon?.code || "",
             }),
           });

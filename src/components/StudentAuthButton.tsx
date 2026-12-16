@@ -18,6 +18,9 @@ import {
   Trash2,
   Pencil,
   ChevronRight,
+  Phone,
+  KeyRound,
+  ShieldCheck,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import {
@@ -53,7 +56,18 @@ export default function StudentAuthButton({
   const [modalOpen, setModalOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [authTab, setAuthTab] = useState<"login" | "register" | "forgot">("login");
+  const [fullNameInput, setFullNameInput] = useState("");
+  const [phoneInput, setPhoneInput] = useState("");
   const [email, setEmail] = useState("");
+  const [pinInput, setPinInput] = useState("");
+  const [confirmPinInput, setConfirmPinInput] = useState("");
+  const [forgotIdentifier, setForgotIdentifier] = useState("");
+  const [needsPinSetup, setNeedsPinSetup] = useState(false);
+  const [setupName, setSetupName] = useState("");
+  const [setupPhone, setSetupPhone] = useState("");
+  const [setupPin, setSetupPin] = useState("");
+  const [setupConfirmPin, setSetupConfirmPin] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -110,6 +124,20 @@ export default function StudentAuthButton({
 
       const syncedUser = window.sessionStorage.getItem("eca_cloud_pulled_uid_v2");
       const needsPull = syncedUser !== u.id;
+      const hasPhoneAndPin = Boolean(meta.pin_configured && meta.phone);
+      const checkProfileCompletion = () => {
+        if (!enableGlobalModalListener) return;
+        const snap = readLocalStudentSnapshot();
+        const localOk = Boolean((snap.profile as any)?.pinConfigured && snap.profile?.phone);
+        if (!hasPhoneAndPin && !localOk) {
+          setSetupName(snap.profile?.fullName || summary.name || "");
+          setSetupPhone(snap.profile?.phone || String(meta.phone || ""));
+          setNeedsPinSetup(true);
+        } else {
+          setNeedsPinSetup(false);
+        }
+      };
+
       if (needsPull && session?.access_token) {
         try {
           window.sessionStorage.setItem("eca_cloud_pulled_uid_v2", u.id);
@@ -120,9 +148,13 @@ export default function StudentAuthButton({
           fullName: summary.name,
           avatarUrl: summary.googleAvatarUrl,
           registerDevice,
-        }).then(() => refreshLocalProfile());
+        }).then(() => {
+          refreshLocalProfile();
+          checkProfileCompletion();
+        });
       } else {
         refreshLocalProfile();
+        checkProfileCompletion();
       }
     };
 
@@ -375,11 +407,16 @@ export default function StudentAuthButton({
     }
   };
 
-  const handleSendEmailOtp = async (e: React.FormEvent) => {
+  const handleMobilePinLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      setMsg({ type: "err", text: "Please enter a valid email address." });
+    const cleanPhone = phoneInput.replace(/\D/g, "").slice(-10);
+    const cleanPin = pinInput.replace(/\D/g, "");
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setMsg({ type: "err", text: "Please enter a valid 10-digit mobile number." });
+      return;
+    }
+    if (!/^\d{4}$/.test(cleanPin)) {
+      setMsg({ type: "err", text: "Please enter your 4-digit PIN." });
       return;
     }
     const sb = getSupabaseBrowserClient();
@@ -390,34 +427,145 @@ export default function StudentAuthButton({
     setBusy(true);
     setMsg(null);
     try {
-      const { error } = await sb.auth.signInWithOtp({
-        email: cleanEmail,
-        options: {
-          shouldCreateUser: true,
-          emailRedirectTo: `${window.location.origin}/profile`,
-        },
+      const res = await fetch("/api/student-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "resolve_phone", phone: cleanPhone, pin: cleanPin }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d?.email || !d?.encodedPassword) {
+        setMsg({ type: "err", text: d?.error || "Account not found." });
+        return;
+      }
+      try {
+        window.sessionStorage.setItem("eca_fresh_login_pending", "1");
+      } catch {}
+      const { error } = await sb.auth.signInWithPassword({
+        email: d.email,
+        password: d.encodedPassword,
       });
       if (error) {
-        setMsg({ type: "err", text: error.message });
-      } else {
-        setOtpSent(true);
-        setMsg({
-          type: "ok",
-          text: "Login link & 6-digit code sent to your Email! Enter the code below or tap the link in your inbox.",
-        });
+        setMsg({ type: "err", text: "Incorrect 4-digit PIN. Use Forgot PIN if needed." });
       }
     } catch (err: any) {
-      setMsg({ type: "err", text: err?.message || "Failed to send code." });
+      setMsg({ type: "err", text: err?.message || "Login failed." });
     } finally {
       setBusy(false);
     }
   };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
+  const handleMobileRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    const code = otpCode.trim();
-    if (code.length < 6) {
-      setMsg({ type: "err", text: "Please enter the 6-digit code from your email." });
+    const cleanPhone = phoneInput.replace(/\D/g, "").slice(-10);
+    const cleanPin = pinInput.replace(/\D/g, "");
+    const cleanConfirm = confirmPinInput.replace(/\D/g, "");
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (fullNameInput.trim().length < 2) {
+      setMsg({ type: "err", text: "Please enter your full name." });
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setMsg({ type: "err", text: "Please enter a valid 10-digit mobile number." });
+      return;
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setMsg({ type: "err", text: "Valid Email ID is mandatory for PIN recovery." });
+      return;
+    }
+    if (!/^\d{4}$/.test(cleanPin)) {
+      setMsg({ type: "err", text: "New PIN must be exactly 4 digits." });
+      return;
+    }
+    if (cleanPin !== cleanConfirm) {
+      setMsg({ type: "err", text: "New PIN and Confirm PIN do not match." });
+      return;
+    }
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return;
+
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/student-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "register",
+          fullName: fullNameInput.trim(),
+          phone: cleanPhone,
+          email: cleanEmail,
+          pin: cleanPin,
+          confirmPin: cleanConfirm,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d?.ok) {
+        setMsg({ type: "err", text: d?.error || "Could not create account." });
+        return;
+      }
+      try {
+        window.sessionStorage.setItem("eca_fresh_login_pending", "1");
+      } catch {}
+      const { error } = await sb.auth.signInWithPassword({
+        email: d.email,
+        password: d.encodedPassword,
+      });
+      if (error) {
+        setMsg({ type: "err", text: error.message });
+      }
+    } catch (err: any) {
+      setMsg({ type: "err", text: err?.message || "Registration failed." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleForgotPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!forgotIdentifier.trim()) {
+      setMsg({ type: "err", text: "Enter your registered Mobile Number or Email ID." });
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/student-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "forgot_pin",
+          identifier: forgotIdentifier.trim(),
+          origin: window.location.origin,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d?.ok) {
+        setMsg({ type: "err", text: d?.error || "Could not send reset email." });
+        return;
+      }
+      setMsg({
+        type: "ok",
+        text: `PIN reset link sent to ${d.maskedEmail}! Open your Email and tap the link to set a new 4-digit PIN.`,
+      });
+    } catch (err: any) {
+      setMsg({ type: "err", text: err?.message || "Failed to send reset link." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCompleteGoogleProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanPhone = setupPhone.replace(/\D/g, "").slice(-10);
+    const cleanPin = setupPin.replace(/\D/g, "");
+    const cleanConfirm = setupConfirmPin.replace(/\D/g, "");
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setMsg({ type: "err", text: "Please enter a valid 10-digit mobile number." });
+      return;
+    }
+    if (!/^\d{4}$/.test(cleanPin) || cleanPin !== cleanConfirm) {
+      setMsg({ type: "err", text: "New PIN and Confirm PIN must be matching 4 digits." });
       return;
     }
     const sb = getSupabaseBrowserClient();
@@ -425,19 +573,42 @@ export default function StudentAuthButton({
     setBusy(true);
     setMsg(null);
     try {
-      try {
-        window.sessionStorage.setItem("eca_fresh_login_pending", "1");
-      } catch {}
-      const { error } = await sb.auth.verifyOtp({
-        email: email.trim().toLowerCase(),
-        token: code,
-        type: "email",
-      });
-      if (error) {
-        setMsg({ type: "err", text: error.message });
+      const { data } = await sb.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) {
+        setMsg({ type: "err", text: "Session expired. Please login again." });
+        return;
       }
+      const res = await fetch("/api/student-auth", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: "complete_profile_pin",
+          fullName: setupName.trim(),
+          phone: cleanPhone,
+          pin: cleanPin,
+          confirmPin: cleanConfirm,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d?.ok) {
+        setMsg({ type: "err", text: d?.error || "Could not save profile." });
+        return;
+      }
+      saveStudentProfilePatch({
+        fullName: setupName.trim() || undefined,
+        phone: cleanPhone,
+      });
+      setNeedsPinSetup(false);
+      setSetupPin("");
+      setSetupConfirmPin("");
+      setMsg(null);
+      await sb.auth.refreshSession();
     } catch (err: any) {
-      setMsg({ type: "err", text: err?.message || "Invalid code." });
+      setMsg({ type: "err", text: err?.message || "Save failed." });
     } finally {
       setBusy(false);
     }
@@ -800,22 +971,64 @@ export default function StudentAuthButton({
 
                 <div className="flex items-center gap-3 text-[11px] font-bold text-slate-400">
                   <span className="flex-1 h-px bg-slate-200" />
-                  <span>OR LOGIN WITH EMAIL</span>
+                  <span>OR MOBILE NUMBER + 4-DIGIT PIN</span>
                   <span className="flex-1 h-px bg-slate-200" />
                 </div>
 
-                {!otpSent ? (
-                  <form onSubmit={handleSendEmailOtp} className="space-y-2.5">
+                {/* Login / Register / Forgot Tabs */}
+                <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-extrabold">
+                  <button
+                    type="button"
+                    onClick={() => { setAuthTab("login"); setMsg(null); }}
+                    className={`py-2 rounded-lg transition ${authTab === "login" ? "bg-[#0B1B3D] text-white shadow-xs" : "text-slate-600 hover:text-[#0B1B3D]"}`}
+                  >
+                    Mobile + PIN Login
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setAuthTab("register"); setMsg(null); }}
+                    className={`py-2 rounded-lg transition ${authTab === "register" ? "bg-[#0B1B3D] text-white shadow-xs" : "text-slate-600 hover:text-[#0B1B3D]"}`}
+                  >
+                    New Registration
+                  </button>
+                </div>
+
+                {authTab === "login" ? (
+                  <form onSubmit={handleMobilePinLogin} className="space-y-2.5">
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
-                        type="email"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
                         required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="Enter your Email address"
+                        value={phoneInput}
+                        onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                        placeholder="10-Digit Mobile Number"
                         className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
                       />
+                    </div>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        required
+                        value={pinInput}
+                        onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                        placeholder="4-Digit PIN"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm font-black tracking-[0.35em] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                      />
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => { setAuthTab("forgot"); setMsg(null); }}
+                        className="text-[11px] font-bold text-[#14347A] hover:underline"
+                      >
+                        Forgot 4-Digit PIN?
+                      </button>
                     </div>
                     <button
                       type="submit"
@@ -823,37 +1036,104 @@ export default function StudentAuthButton({
                       className="w-full flex items-center justify-center gap-2 bg-[#0B1B3D] hover:bg-[#14347A] text-white text-sm font-extrabold py-2.5 rounded-xl transition disabled:opacity-60"
                     >
                       {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                      <span>Send Login Code to Email</span>
+                      <span>Login with Mobile &amp; PIN</span>
+                    </button>
+                  </form>
+                ) : authTab === "register" ? (
+                  <form onSubmit={handleMobileRegister} className="space-y-2.5">
+                    <div className="relative">
+                      <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        required
+                        value={fullNameInput}
+                        onChange={(e) => setFullNameInput(e.target.value)}
+                        placeholder="Full Name"
+                        className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                      />
+                    </div>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        required
+                        value={phoneInput}
+                        onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                        placeholder="10-Digit Mobile Number"
+                        className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                      />
+                    </div>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="Email ID (Mandatory for PIN Reset)"
+                        className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        required
+                        value={pinInput}
+                        onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                        placeholder="New 4-Digit PIN"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-center text-sm font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                      />
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        required
+                        value={confirmPinInput}
+                        onChange={(e) => setConfirmPinInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                        placeholder="Confirm PIN"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-center text-sm font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="w-full flex items-center justify-center gap-2 bg-[#E60000] hover:bg-red-700 text-white text-sm font-extrabold py-2.5 rounded-xl transition disabled:opacity-60"
+                    >
+                      {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                      <span>Create Account &amp; Login</span>
                     </button>
                   </form>
                 ) : (
-                  <form onSubmit={handleVerifyOtp} className="space-y-2.5">
+                  <form onSubmit={handleForgotPin} className="space-y-2.5">
+                    <div className="text-xs text-slate-600 font-semibold">
+                      Enter your registered Mobile Number or Email ID to receive a PIN Reset link on your Email:
+                    </div>
                     <input
                       type="text"
-                      inputMode="numeric"
-                      maxLength={8}
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
-                      placeholder="Enter 6-digit code from Email"
-                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-center text-base font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                      required
+                      value={forgotIdentifier}
+                      onChange={(e) => setForgotIdentifier(e.target.value)}
+                      placeholder="10-Digit Mobile or Email ID"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
                     />
                     <div className="flex gap-2">
                       <button
                         type="submit"
                         disabled={busy}
-                        className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-extrabold py-2.5 rounded-xl transition disabled:opacity-60"
+                        className="flex-1 bg-[#0B1B3D] hover:bg-[#14347A] text-white text-sm font-extrabold py-2.5 rounded-xl transition disabled:opacity-60"
                       >
-                        {busy ? "Verifying..." : "Verify & Login"}
+                        {busy ? "Sending..." : "Send Reset Link"}
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setOtpSent(false);
-                          setOtpCode("");
-                        }}
+                        onClick={() => { setAuthTab("login"); setMsg(null); }}
                         className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700"
                       >
-                        Change
+                        Back
                       </button>
                     </div>
                   </form>
@@ -930,6 +1210,89 @@ export default function StudentAuthButton({
                   </button>
                 </div>
               </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {mounted &&
+        user &&
+        needsPinSetup &&
+        enableGlobalModalListener &&
+        createPortal(
+          <div className="fixed inset-0 z-[10055] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+              <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center gap-2.5">
+                <ShieldCheck className="w-5 h-5 text-[#FF9933] shrink-0" />
+                <div>
+                  <h2 className="text-sm sm:text-base font-extrabold leading-tight">
+                    Complete Your Student Profile (1-Time)
+                  </h2>
+                  <p className="text-[11px] text-slate-300">
+                    Link your Mobile Number &amp; 4-Digit PIN for instant login &amp; purchase protection
+                  </p>
+                </div>
+              </div>
+              <form onSubmit={handleCompleteGoogleProfile} className="p-5 space-y-3">
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={setupName}
+                    onChange={(e) => setSetupName(e.target.value)}
+                    placeholder="Full Name"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                  />
+                </div>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    required
+                    value={setupPhone}
+                    onChange={(e) => setSetupPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                    placeholder="10-Digit Mobile Number"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    required
+                    value={setupPin}
+                    onChange={(e) => setSetupPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    placeholder="New 4-Digit PIN"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-center text-sm font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                  />
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    required
+                    value={setupConfirmPin}
+                    onChange={(e) => setSetupConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    placeholder="Confirm PIN"
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-center text-sm font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                  />
+                </div>
+                {msg && (
+                  <div className="rounded-xl px-3.5 py-2 text-xs font-bold bg-red-50 border border-red-200 text-[#E60000]">
+                    {msg.text}
+                  </div>
+                )}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full bg-[#E60000] hover:bg-red-700 text-white text-sm font-extrabold py-2.5 rounded-xl transition disabled:opacity-60"
+                >
+                  {busy ? "Saving..." : "Save & Continue"}
+                </button>
+              </form>
             </div>
           </div>,
           document.body

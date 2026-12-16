@@ -28,8 +28,6 @@ export async function POST(req: NextRequest) {
     const itemTitle = String(body?.itemTitle || "ECA Test Series").trim();
     const priceInr = Number(body?.priceInr) || 0;
     const couponCode = normalizeCouponCode(body?.couponCode || "");
-    const studentName = String(body?.studentName || (couponCode ? `Razorpay (${couponCode})` : "Student")).trim();
-    const studentContact = String(body?.studentContact || couponCode || "").trim();
 
     if (!orderId || !paymentId || !signature) {
       return NextResponse.json({ error: "Incomplete Razorpay payment payload" }, { status: 400 });
@@ -45,16 +43,83 @@ export async function POST(req: NextRequest) {
     }
 
     const sb = getSupabaseAdmin();
+    let authedUser: any = null;
+    const authHeader = req.headers.get("authorization") || "";
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (sb && token) {
+      try {
+        const { data } = await sb.auth.getUser(token);
+        if (data?.user?.id) authedUser = data.user;
+      } catch {}
+    }
+
+    const studentName = String(
+      body?.studentName ||
+        authedUser?.user_metadata?.full_name ||
+        authedUser?.user_metadata?.name ||
+        (couponCode ? `Razorpay (${couponCode})` : "Student")
+    ).trim();
+    const studentContact = String(
+      body?.studentContact ||
+        authedUser?.user_metadata?.phone ||
+        authedUser?.email ||
+        couponCode ||
+        "Razorpay"
+    ).trim();
+
     if (sb) {
       await sb.from("upi_orders").insert({
         student_name: studentName,
-        student_contact: studentContact || "Razorpay",
+        student_contact: studentContact,
         item_type: itemType,
         item_id: itemId,
         amount_inr: priceInr,
         utr_number: paymentId,
         is_approved: true,
       });
+
+      // Permanently bind approved unlock inside student's cloud sync record!
+      if (authedUser?.id && itemId) {
+        const rowKey = `student_sync:${authedUser.id}`;
+        const { data: syncRow } = await sb
+          .from("site_cms_state")
+          .select("state_value")
+          .eq("state_key", rowKey)
+          .maybeSingle();
+        const existingVal =
+          syncRow?.state_value && typeof syncRow.state_value === "object" ? syncRow.state_value : {};
+        const prevOrders = Array.isArray(existingVal.orders) ? existingVal.orders : [];
+        const cloudOrder = {
+          id: `ord-rzp-${Date.now()}`,
+          itemId,
+          itemType,
+          itemTitle,
+          priceInr,
+          studentName,
+          studentContact,
+          utrNumber: paymentId,
+          status: "Approved",
+          isApproved: true,
+          submittedAt: new Date().toISOString(),
+        };
+        const nextOrders = [cloudOrder, ...prevOrders.filter((o: any) => o?.itemId !== itemId)];
+        await sb.from("site_cms_state").upsert(
+          {
+            state_key: rowKey,
+            state_value: {
+              attempts: {},
+              paused: {},
+              savedQuestions: {},
+              bookmarks: [],
+              profile: {},
+              ...existingVal,
+              orders: nextOrders,
+            },
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "state_key" }
+        );
+      }
 
       // Increment coupon usedCount if a coupon was applied
       if (couponCode) {
