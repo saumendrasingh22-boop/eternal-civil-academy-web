@@ -430,7 +430,13 @@ export default function StudentProfilePage() {
       : 0;
 
   const activeAvatar = profile.customAvatarDataUrl || authUser?.avatarUrl || "";
-  const displayName = (profile.fullName || "").trim() || "NAME";
+  const cleanProfileName = (v?: string) => {
+    const t = String(v || "").trim();
+    if (!t || /^(owner|super\s*admin(\s*\(owner\))?|admin|user|student)$/i.test(t)) return "";
+    return t;
+  };
+  const effectiveFullName = cleanProfileName(profile.fullName);
+  const displayName = effectiveFullName || "NAME";
   const selectedExamDropdown =
     customExamMode || (profile.targetExam && !PRESET_TARGET_EXAMS.includes(profile.targetExam))
       ? CUSTOM_EXAM_VALUE
@@ -460,8 +466,8 @@ export default function StudentProfilePage() {
               />
             ) : (
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#FF9933] text-[#0B1B3D] text-2xl font-black flex items-center justify-center border-2 border-white/30 shadow-md">
-                {profile.fullName?.trim() ? (
-                  profile.fullName.trim().charAt(0).toUpperCase()
+                {effectiveFullName ? (
+                  effectiveFullName.charAt(0).toUpperCase()
                 ) : (
                   <User className="w-8 h-8 stroke-[2.3]" />
                 )}
@@ -1117,7 +1123,7 @@ export default function StudentProfilePage() {
             <label className="block text-xs font-bold text-slate-600 mb-1">Full Name</label>
             <input
               type="text"
-              value={profile.fullName || ""}
+              value={effectiveFullName}
               onChange={(e) => setProfile((p) => ({ ...p, fullName: e.target.value }))}
               placeholder="NAME"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900"

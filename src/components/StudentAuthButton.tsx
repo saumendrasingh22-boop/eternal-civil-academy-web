@@ -17,6 +17,7 @@ import {
   Check,
   Trash2,
   Pencil,
+  ChevronRight,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import {
@@ -442,7 +443,13 @@ export default function StudentAuthButton({
     }
   };
 
-  const displayName = customName?.trim() || user?.name?.trim() || "NAME";
+  const sanitizeName = (v?: string) => {
+    const t = String(v || "").trim();
+    if (!t || /^(owner|super\s*admin(\s*\(owner\))?|admin|user|student)$/i.test(t)) return "";
+    return t;
+  };
+  const resolvedName = sanitizeName(customName) || sanitizeName(user?.name);
+  const displayName = resolvedName || "NAME";
   const activeAvatar = customPhoto || user?.googleAvatarUrl || "";
   const initial = displayName.charAt(0).toUpperCase();
 
@@ -615,11 +622,11 @@ export default function StudentAuthButton({
                       </form>
                     ) : (
                       <div className="flex items-center gap-1.5">
-                        <div className="text-sm font-black truncate">{displayName}</div>
+                        <div className="text-[16px] font-extrabold tracking-tight truncate">{displayName}</div>
                         <button
                           type="button"
                           onClick={() => {
-                            setNameDraft(displayName);
+                            setNameDraft(resolvedName || "");
                             setEditingName(true);
                           }}
                           title="Edit Name"
@@ -629,7 +636,7 @@ export default function StudentAuthButton({
                         </button>
                       </div>
                     )}
-                    <div className="text-[11px] text-slate-300 truncate mt-0.5">{user.email}</div>
+                    <div className="text-xs text-slate-300 truncate mt-0.5">{user.email}</div>
                   </div>
                 </div>
 
@@ -641,46 +648,81 @@ export default function StudentAuthButton({
               </div>
 
               {/* Drawer Actions */}
-              <div className="p-3 space-y-1.5 flex-1 overflow-y-auto">
+              <div className="p-3.5 space-y-2.5 flex-1 overflow-y-auto">
                 <Link
                   href="/profile"
                   onClick={() => setProfileMenuOpen(false)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-[#0B1B3D] hover:bg-slate-100 transition"
+                  className="group w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-100 hover:border-slate-300 transition"
                 >
-                  <Award className="w-4 h-4 text-[#14347A]" />
-                  <span>My Profile &amp; Performance</span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-[#14347A]/10 text-[#14347A] flex items-center justify-center shrink-0">
+                      <Award className="w-[18px] h-[18px] stroke-[2.2]" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[14.5px] font-bold tracking-[-0.01em] text-[#0B1B3D] leading-snug">
+                        My Profile &amp; Performance
+                      </div>
+                      <div className="text-[11.5px] font-medium text-slate-500 truncate mt-0.5">
+                        Scores, progress &amp; saved questions
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#0B1B3D] group-hover:translate-x-0.5 transition shrink-0" />
                 </Link>
 
                 <button
                   type="button"
                   disabled={photoBusy}
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-slate-700 hover:bg-slate-100 transition"
+                  className="group w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-100 hover:border-slate-300 transition text-left"
                 >
-                  <Camera className="w-4 h-4 text-[#FF9933]" />
-                  <span>{photoBusy ? "Uploading Photo..." : "Upload / Change Photo"}</span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-700 flex items-center justify-center shrink-0">
+                      <Camera className="w-[18px] h-[18px] stroke-[2.2]" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[14.5px] font-bold tracking-[-0.01em] text-[#0B1B3D] leading-snug">
+                        {photoBusy ? "Uploading Photo..." : "Upload / Change Photo"}
+                      </div>
+                      <div className="text-[11.5px] font-medium text-slate-500 truncate mt-0.5">
+                        Update your profile picture
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#0B1B3D] group-hover:translate-x-0.5 transition shrink-0" />
                 </button>
 
                 {customPhoto && (
                   <button
                     type="button"
                     onClick={handleRemoveCustomPhoto}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 transition"
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-[13px] font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-4 h-4 shrink-0" />
                     <span>Remove Custom Photo</span>
                   </button>
                 )}
 
-                <div className="border-t border-slate-200 my-2" />
+                <div className="border-t border-slate-200/80 my-2" />
 
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-[#E60000] hover:bg-red-50 transition"
+                  className="w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border border-red-200/80 bg-red-50/60 hover:bg-red-50 text-[#E60000] transition text-left"
                 >
-                  <LogOut className="w-4 h-4" />
-                  <span>Logout</span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-red-100 text-[#E60000] flex items-center justify-center shrink-0">
+                      <LogOut className="w-[18px] h-[18px] stroke-[2.2]" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[14.5px] font-bold tracking-[-0.01em] leading-snug">
+                        Logout
+                      </div>
+                      <div className="text-[11.5px] font-medium text-red-600/80 truncate mt-0.5">
+                        Sign out from this device
+                      </div>
+                    </div>
+                  </div>
                 </button>
               </div>
 

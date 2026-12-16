@@ -484,11 +484,14 @@ export async function pullAndMergeStudentCloud(
       ...secondary,
       ...primary,
       email: authMeta?.email || primary.email || secondary.email || "",
-      fullName:
-        primary.fullName ||
-        secondary.fullName ||
-        authMeta?.fullName ||
-        "",
+      fullName: (() => {
+        const cleanName = (v?: string) => {
+          const t = String(v || "").trim();
+          if (!t || /^(owner|super\s*admin(\s*\(owner\))?|admin|user|student)$/i.test(t)) return "";
+          return t;
+        };
+        return cleanName(primary.fullName) || cleanName(secondary.fullName) || cleanName(authMeta?.fullName) || "";
+      })(),
       avatarUrl: authMeta?.avatarUrl || primary.avatarUrl || secondary.avatarUrl || "",
       customAvatarDataUrl:
         typeof primary.customAvatarDataUrl === "string"
