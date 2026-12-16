@@ -92,7 +92,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B1B3D",
+  themeColor: "#122344",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -121,13 +121,13 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{if(localStorage.getItem("eca_theme_mode_v1")==="dark"){var r=document.documentElement;r.classList.add("eca-dark");r.style.backgroundColor="#070E1F";r.style.colorScheme="dark";}}catch(e){}})();`,
+            __html: `(function(){try{if(localStorage.getItem("eca_theme_mode_v1")==="dark"){var r=document.documentElement;r.classList.add("eca-dark");r.style.backgroundColor="#0E1420";r.style.colorScheme="dark";}}catch(e){}})();`,
           }}
         />
         <link rel="preload" as="image" href="/hero/aspirant-circle.webp" />
         <link rel="preload" as="image" href="/logo.jpg" />
       </head>
-      <body className={`${inter.className} bg-[#F4F6FA] text-slate-900 antialiased pb-16 lg:pb-0`}>
+      <body className={`${inter.className} bg-[#F2F4F7] text-[#162238] antialiased pb-16 lg:pb-0`}>
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}
