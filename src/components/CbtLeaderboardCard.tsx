@@ -386,7 +386,7 @@ export default function CbtLeaderboardCard({
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          {isHi ? "एनालिसिस (Analysis)" : "Analysis"}
+          "Analysis"
         </button>
 
         {onOpenSolutions && (
@@ -395,7 +395,7 @@ export default function CbtLeaderboardCard({
             onClick={onOpenSolutions}
             className="flex-1 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 border-transparent text-slate-500 hover:text-[#0B1B3D] transition"
           >
-            {isHi ? "व्याख्या (Solutions)" : "Solutions"}
+            "Solutions"
           </button>
         )}
 
@@ -408,7 +408,7 @@ export default function CbtLeaderboardCard({
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          {isHi ? "लीडरबोर्ड (Leaderboard)" : "Leaderboard"}
+          "Leaderboard"
         </button>
       </div>
 
@@ -421,7 +421,7 @@ export default function CbtLeaderboardCard({
             </div>
             <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">
               {isHi
-                ? "अपनी रैंक, पर्सेंटाइल और लीडरबोर्ड अनलॉक करने के लिए नाम दर्ज करें"
+                ? "Enter your Name to unlock Live Rank, Percentile & Leaderboard"
                 : "Enter your Name to unlock Live Rank, Percentile & Leaderboard"}
             </div>
           </div>
@@ -860,8 +860,8 @@ export default function CbtLeaderboardCard({
           {!hasUnlockedRank ? (
             <div className="text-center py-8 text-xs sm:text-sm font-bold text-slate-500">
               {isHi
-                ? "लीडरबोर्ड देखने के लिए ऊपर अपना नाम सबमिट करें।"
-                : "Submit your name above to view the Live Top-20 Leaderboard."}
+                ? "Submit your name above to view the Live Leaderboard."
+                : "Submit your name above to view the Live Leaderboard."}
             </div>
           ) : loading ? (
             <div className="text-center py-8 text-xs font-bold text-slate-500">Loading Leaderboard...</div>
@@ -911,7 +911,7 @@ export default function CbtLeaderboardCard({
                 <div className="bg-[#0B1B3D] text-white px-4 py-3 flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold">
                     <Award className="w-4 h-4 text-[#FF9933]" />
-                    <span>{isHi ? "टॉप 20 ऑल-इंडिया लीडरबोर्ड" : "Top 20 All-India Leaderboard"}</span>
+                    <span>Leaderboard</span>
                   </div>
                   <span className="text-[11px] font-bold text-slate-300">{totalParticipants} Aspirants</span>
                 </div>

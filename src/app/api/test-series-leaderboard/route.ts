@@ -195,7 +195,7 @@ function buildResponse(list: LeaderboardEntry[], studentKey: string) {
     topperStats,
     avgStats,
     allScores,
-    top20: sorted.slice(0, 20).map((e, idx) => ({ ...e, rank: idx + 1 })),
+    top20: sorted.slice(0, 30).map((e, idx) => ({ ...e, rank: idx + 1 })),
     myEntry: myIndex >= 0 ? { ...sorted[myIndex], rank: myIndex + 1 } : null,
   };
 }
@@ -312,7 +312,7 @@ export async function GET(req: NextRequest) {
         rank,
         totalQualified,
         percentile,
-        top20: qualified.slice(0, 20).map((q, idx) => ({ ...q, rank: idx + 1 })),
+        top20: qualified.slice(0, 30).map((q, idx) => ({ ...q, rank: idx + 1 })),
         myEntry: myIdx >= 0 ? { ...qualified[myIdx], rank: myIdx + 1 } : null,
       });
     }

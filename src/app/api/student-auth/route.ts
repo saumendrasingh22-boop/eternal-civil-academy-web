@@ -24,14 +24,14 @@ function getSupabaseAdmin() {
   });
 }
 
-export function cleanPhone10(raw: unknown): string {
+function cleanPhone10(raw: unknown): string {
   const digits = String(raw || "").replace(/\D/g, "");
   if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
   if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
   return digits;
 }
 
-export function encodeFourDigitPin(pin4: string): string {
+function encodeFourDigitPin(pin4: string): string {
   // Supabase Auth enforces >=6 char passwords; student only ever types 4 digits.
   return `ECA_PIN_${pin4}_v1`;
 }
