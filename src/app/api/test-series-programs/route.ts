@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { loadQuizzesBySlugs, saveSingleQuiz } from "@/lib/smartQuizStore";
 import {
+  collectProgramAssetUrls,
+  collectProgramQuizSlugs,
+  deleteOrphanedAssets,
+  purgeDeletedTestsData,
+} from "@/lib/backendCleanup";
+import {
   isTestTimeReached,
   type TestSeriesProgram,
   type ScheduledSeriesTest,
@@ -239,19 +245,49 @@ export async function POST(req: NextRequest) {
         updatedAt: nowIso,
       };
 
+      const prevProg = existing.find((p) => p.id === item.id || p.slug === item.slug) || null;
       const next = [item, ...existing.filter((p) => p.id !== item.id && p.slug !== item.slug)];
       const err = await savePrograms(next);
       if (err) return NextResponse.json({ error: err }, { status: 500 });
       await syncLinkedQuizzes(item.tests || []);
-      return NextResponse.json({ ok: true, program: item, total: next.length });
+
+      // Auto-cleanup removed tests, replaced banners, and replaced PDFs from backend & storage
+      let cleaned = { quizzesRemoved: 0, leaderboardsRemoved: 0, reportsRemoved: 0, assetsRemoved: 0 };
+      if (prevProg) {
+        const sb = getSupabaseAdmin();
+        const stillInUseUrls = new Set(next.flatMap((pr) => collectProgramAssetUrls(pr)));
+        const stillInUseSlugs = new Set(next.flatMap((pr) => collectProgramQuizSlugs(pr)));
+        const prevUrls = collectProgramAssetUrls(prevProg);
+        const prevSlugs = collectProgramQuizSlugs(prevProg);
+        const [assetsRemoved, dbCleaned] = await Promise.all([
+          deleteOrphanedAssets(sb, prevUrls, stillInUseUrls),
+          purgeDeletedTestsData(sb, prevSlugs, stillInUseSlugs),
+        ]);
+        cleaned = { ...dbCleaned, assetsRemoved };
+      }
+      return NextResponse.json({ ok: true, program: item, total: next.length, cleaned });
     }
 
     if (action === "delete_program") {
       const id = String(body?.id || "");
+      const targetProg = existing.find((p) => p.id === id) || null;
       const next = existing.filter((p) => p.id !== id);
       const err = await savePrograms(next);
       if (err) return NextResponse.json({ error: err }, { status: 500 });
-      return NextResponse.json({ ok: true, total: next.length });
+
+      // Cascade-delete all linked quizzes, leaderboards, question reports, banners & PDFs
+      let cleaned = { quizzesRemoved: 0, leaderboardsRemoved: 0, reportsRemoved: 0, assetsRemoved: 0 };
+      if (targetProg) {
+        const sb = getSupabaseAdmin();
+        const stillInUseUrls = new Set(next.flatMap((pr) => collectProgramAssetUrls(pr)));
+        const stillInUseSlugs = new Set(next.flatMap((pr) => collectProgramQuizSlugs(pr)));
+        const [assetsRemoved, dbCleaned] = await Promise.all([
+          deleteOrphanedAssets(sb, collectProgramAssetUrls(targetProg), stillInUseUrls),
+          purgeDeletedTestsData(sb, collectProgramQuizSlugs(targetProg), stillInUseSlugs),
+        ]);
+        cleaned = { ...dbCleaned, assetsRemoved };
+      }
+      return NextResponse.json({ ok: true, total: next.length, cleaned });
     }
 
     if (action === "toggle_test_lock") {

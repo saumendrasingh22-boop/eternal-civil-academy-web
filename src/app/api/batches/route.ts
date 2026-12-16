@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { collectBatchAssetUrls, deleteOrphanedAssets } from "@/lib/backendCleanup";
 import { createClient } from "@supabase/supabase-js";
 import type { BatchItem, BatchModuleItem } from "@/lib/batchesStore";
 
@@ -176,13 +177,21 @@ export async function POST(req: NextRequest) {
       updatedAt: now,
     };
 
+    const prevBatch = idx >= 0 ? all[idx] : null;
     const next = idx >= 0 ? all.map((b, i) => (i === idx ? savedBatch : b)) : [savedBatch, ...all];
     const err = await saveBatchesToDb(next);
     if (err) {
       return NextResponse.json({ error: err }, { status: 500 });
     }
 
-    return NextResponse.json({ batch: savedBatch, batches: next });
+    // Auto-delete replaced/removed batch banner or syllabus/module PDFs from storage
+    let assetsRemoved = 0;
+    if (prevBatch) {
+      const stillInUseUrls = new Set(next.flatMap((b) => collectBatchAssetUrls(b)));
+      assetsRemoved = await deleteOrphanedAssets(getSupabaseAdmin(), collectBatchAssetUrls(prevBatch), stillInUseUrls);
+    }
+
+    return NextResponse.json({ batch: savedBatch, batches: next, assetsRemoved });
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message || "Failed to save batch" },
@@ -202,12 +211,20 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "Missing batch id" }, { status: 400 });
     }
     const all = await loadBatchesFromDb();
+    const targetBatch = all.find((b) => b.id === id) || null;
     const next = all.filter((b) => b.id !== id);
     const err = await saveBatchesToDb(next);
     if (err) {
       return NextResponse.json({ error: err }, { status: 500 });
     }
-    return NextResponse.json({ deleted: id, batches: next });
+
+    // Cascade-delete batch cover banner, syllabus PDF & module files from storage
+    let assetsRemoved = 0;
+    if (targetBatch) {
+      const stillInUseUrls = new Set(next.flatMap((b) => collectBatchAssetUrls(b)));
+      assetsRemoved = await deleteOrphanedAssets(getSupabaseAdmin(), collectBatchAssetUrls(targetBatch), stillInUseUrls);
+    }
+    return NextResponse.json({ deleted: id, batches: next, assetsRemoved });
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message || "Failed to delete batch" },
