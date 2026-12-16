@@ -6,13 +6,19 @@ import Link from "next/link";
 import { BilingualCurrentAffairItem, getLocalizedCa } from "@/lib/bilingualCaMap";
 import RichText from "@/components/RichText";
 import DualPdfButton from "@/components/DualPdfButton";
-import { Star, Languages, FileText } from "lucide-react";
+import { Star, Languages, FileText, Loader2 } from "lucide-react";
+
+const CA_LOCAL_CACHE_KEY = "eca_daily_ca_cache_v1";
+const CA_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000; // 12 hours instant-display cache
 
 export default function CurrentAffairsPage() {
   const [lang, setLang] = useState<"en" | "hi">("hi");
   const [gsFilter, setGsFilter] = useState("ALL");
   const [allArticles, setAllArticles] = useState<BilingualCurrentAffairItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadedAll, setLoadedAll] = useState(false);
 
   useEffect(() => {
     try {
@@ -21,16 +27,68 @@ export default function CurrentAffairsPage() {
         window.localStorage.getItem("eca_ca_lang");
       if (sl === "hi" || sl === "en") setLang(sl);
     } catch {}
-    fetch("/api/current-affairs?section=daily_ca&_t=" + Date.now(), { cache: "no-store" })
+
+    // 1. Instant local cache display (zero spinner flash when revisiting or pressing Back)
+    let hadCached = false;
+    try {
+      const raw = window.localStorage.getItem(CA_LOCAL_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          Array.isArray(parsed?.articles) &&
+          parsed.articles.length > 0 &&
+          typeof parsed.ts === "number" &&
+          Date.now() - parsed.ts < CA_CACHE_MAX_AGE_MS
+        ) {
+          setAllArticles(parsed.articles);
+          setHasMore(Boolean(parsed.hasMore));
+          setLoading(false);
+          hadCached = true;
+        }
+      }
+    } catch {}
+
+    // 2. Fast Vercel Edge CDN fetch (latest 20 articles, 3-min s-maxage cache)
+    fetch("/api/current-affairs?section=daily_ca&limit=20")
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.articles)) {
           setAllArticles(d.articles);
+          setHasMore(Boolean(d.hasMore));
+          try {
+            window.localStorage.setItem(
+              CA_LOCAL_CACHE_KEY,
+              JSON.stringify({
+                ts: Date.now(),
+                articles: d.articles,
+                hasMore: Boolean(d.hasMore),
+              })
+            );
+          } catch {}
         }
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!hadCached) setLoading(false);
+      });
   }, []);
+
+  const handleLoadMore = async () => {
+    if (loadingMore || loadedAll) return;
+    setLoadingMore(true);
+    try {
+      const res = await fetch("/api/current-affairs?section=daily_ca&limit=60");
+      const d = await res.json();
+      if (Array.isArray(d?.articles)) {
+        setAllArticles(d.articles);
+        setHasMore(false);
+        setLoadedAll(true);
+      }
+    } catch {
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const articles = allArticles.filter(
     (item) =>
@@ -185,6 +243,28 @@ export default function CurrentAffairsPage() {
               </div>
             );
           })}
+
+          {hasMore && !loadedAll && (
+            <div className="pt-2 text-center">
+              <button
+                type="button"
+                onClick={() => void handleLoadMore()}
+                disabled={loadingMore}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-[#0B1B3D] text-xs sm:text-sm font-extrabold shadow-xs transition disabled:opacity-50"
+              >
+                {loadingMore ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                <span>
+                  {loadingMore
+                    ? lang === "hi"
+                      ? "पुराने आर्टिकल लोड हो रहे हैं..."
+                      : "Loading older articles..."
+                    : lang === "hi"
+                    ? "और पुराने आर्टिकल देखें"
+                    : "Load Older Articles"}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 

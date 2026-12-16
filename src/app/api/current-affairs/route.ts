@@ -1,18 +1,43 @@
 export const dynamic = "force-dynamic";
-export const revalidate = 0;
-export const fetchCache = "force-no-store";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { BilingualCurrentAffairItem } from "@/lib/bilingualCaMap";
 
+const CACHE_TTL_MS = 3 * 60 * 1000; // 3-minute warm server cache
+const _caCache = new Map<
+  string,
+  { expiresAt: number; articles: BilingualCurrentAffairItem[]; hasMore: boolean }
+>();
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
-  const state = searchParams.get("state");
-  const section = searchParams.get("section");
+  const state = searchParams.get("state") || "";
+  const section = searchParams.get("section") || "";
   const rawLimit = Number(searchParams.get("limit") || 0);
-  const queryLimit = rawLimit >= 1 && rawLimit <= 60 ? Math.floor(rawLimit) : 60;
+  const queryLimit = rawLimit >= 1 && rawLimit <= 60 ? Math.floor(rawLimit) : 24;
+  const bypassCache = Boolean(searchParams.get("_t"));
+
+  const cacheKey = `${section}|${state}|${queryLimit}`;
+  if (!bypassCache) {
+    const hit = _caCache.get(cacheKey);
+    if (hit && hit.expiresAt > Date.now()) {
+      return NextResponse.json(
+        {
+          source: "supabase_live",
+          articles: hit.articles,
+          hasMore: hit.hasMore,
+        },
+        {
+          headers: {
+            "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600",
+          },
+        }
+      );
+    }
+  }
 
   let liveArticles: BilingualCurrentAffairItem[] = [];
+  let rawFetchedCount = 0;
 
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     try {
@@ -32,6 +57,7 @@ export async function GET(req: NextRequest) {
 
       const { data } = await query;
       if (data && data.length > 0) {
+        rawFetchedCount = data.length;
         const hasHi = (v: unknown) => /[\u0900-\u097F]/.test(String(v || ""));
         const isCleanBilingual = (r: any) =>
           !hasHi(r.title) &&
@@ -112,9 +138,26 @@ export async function GET(req: NextRequest) {
     return out;
   };
   const dedupedLive = dedupeByTopic(liveArticles);
+  const hasMore = rawFetchedCount >= queryLimit && queryLimit < 60;
 
-  return NextResponse.json({
-    source: "supabase_live",
-    articles: dedupedLive,
-  });
+  if (dedupedLive.length > 0) {
+    _caCache.set(cacheKey, {
+      expiresAt: Date.now() + CACHE_TTL_MS,
+      articles: dedupedLive,
+      hasMore,
+    });
+  }
+
+  return NextResponse.json(
+    {
+      source: "supabase_live",
+      articles: dedupedLive,
+      hasMore,
+    },
+    {
+      headers: bypassCache
+        ? { "Cache-Control": "no-store" }
+        : { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" },
+    }
+  );
 }
