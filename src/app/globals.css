@@ -744,3 +744,25 @@ html.eca-dark .eca-desktop-tab-active {
   border-color: rgba(148, 163, 184, 0.35) !important;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18) !important;
 }
+
+/* Phase 1 CBT Font Size Control (A- / A+) — zero layout disruption */
+.eca-cbt-fs-sm .eca-cbt-card .text-base,
+.eca-cbt-fs-sm .eca-cbt-card .sm\:text-lg {
+  font-size: 0.9rem !important;
+  line-height: 1.6 !important;
+}
+.eca-cbt-fs-sm .eca-cbt-card .text-sm,
+.eca-cbt-fs-sm .eca-cbt-card .text-\[15px\] {
+  font-size: 0.82rem !important;
+  line-height: 1.55 !important;
+}
+.eca-cbt-fs-lg .eca-cbt-card .text-base,
+.eca-cbt-fs-lg .eca-cbt-card .sm\:text-lg {
+  font-size: 1.22rem !important;
+  line-height: 1.72 !important;
+}
+.eca-cbt-fs-lg .eca-cbt-card .text-sm,
+.eca-cbt-fs-lg .eca-cbt-card .text-\[15px\] {
+  font-size: 1.08rem !important;
+  line-height: 1.72 !important;
+}

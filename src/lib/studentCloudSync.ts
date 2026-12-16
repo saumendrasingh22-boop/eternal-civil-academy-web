@@ -117,6 +117,28 @@ function setCachedActiveDeviceCount(devices?: ActiveDeviceInfo[]) {
  * Signs out ONLY this evicted device locally (scope: 'local') so the 2 newer active devices stay logged in,
  * and notifies UI components to show a clear message.
  */
+/**
+ * Clears user-scoped localStorage data on logout/eviction so a subsequent user
+ * on the same browser never inherits paid unlocks, scores, paused tests, or profile data.
+ */
+function clearLocalStudentSessionData() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(KEYS.profile);
+    window.localStorage.removeItem(KEYS.attempts);
+    window.localStorage.removeItem(KEYS.paused);
+    window.localStorage.removeItem(KEYS.savedQuestions);
+    window.localStorage.removeItem(KEYS.bookmarks);
+    window.localStorage.removeItem(KEYS.orders);
+    window.localStorage.removeItem(KEYS.activeDeviceCount);
+    window.sessionStorage.removeItem("eca_cloud_pulled_uid_v2");
+  } catch {}
+  try {
+    window.dispatchEvent(new Event("eca-upi-orders-updated"));
+    broadcastProfileUpdate({});
+  } catch {}
+}
+
 async function handleDeviceRevokedLocally() {
   if (typeof window === "undefined") return;
   try {
@@ -125,9 +147,7 @@ async function handleDeviceRevokedLocally() {
       await sb.auth.signOut({ scope: "local" });
     }
   } catch {}
-  try {
-    window.sessionStorage.removeItem("eca_cloud_pulled_uid_v2");
-  } catch {}
+  clearLocalStudentSessionData();
   window.dispatchEvent(new Event("eca-device-revoked"));
 }
 
@@ -157,9 +177,7 @@ export async function logoutCurrentDeviceOnly(): Promise<void> {
     }
     await sb.auth.signOut({ scope: "local" });
   } catch {}
-  try {
-    window.sessionStorage.removeItem("eca_cloud_pulled_uid_v2");
-  } catch {}
+  clearLocalStudentSessionData();
 }
 
 let lastVerifyTs = 0;

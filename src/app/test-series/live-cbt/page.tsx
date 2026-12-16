@@ -33,6 +33,8 @@ import {
   ArrowLeft,
   X,
   BarChart3,
+  Maximize2,
+  Minimize2,
   Pause,
   ChevronLeft,
   MinusCircle,
@@ -398,8 +400,50 @@ export default function LiveCbtSimulatorPage() {
     })();
   }, []);
 
-  // Result Review Filter: all | mistakes | skipped | correct
-  const [reviewFilter, setReviewFilter] = useState<"all" | "mistakes" | "skipped" | "correct">("all");
+  // Result Review Filter: all | mistakes | correct | skipped | saved
+  const [reviewFilter, setReviewFilter] = useState<"all" | "mistakes" | "correct" | "skipped" | "saved">("all");
+  // Font size scale: 0 = compact, 1 = default, 2 = large (persisted)
+  const [cbtFontScale, setCbtFontScale] = useState<0 | 1 | 2>(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const savedFs = window.localStorage.getItem("eca_cbt_font_scale_v1");
+      if (savedFs === "0" || savedFs === "1" || savedFs === "2") {
+        setCbtFontScale(Number(savedFs) as 0 | 1 | 2);
+      }
+    } catch {}
+    const onFsChange = () => {
+      try {
+        setIsFullscreen(Boolean(document.fullscreenElement));
+      } catch {}
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const stepFontScale = (delta: -1 | 1) => {
+    setCbtFontScale((cur) => {
+      const next = Math.max(0, Math.min(2, cur + delta)) as 0 | 1 | 2;
+      try {
+        window.localStorage.setItem("eca_cbt_font_scale_v1", String(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const toggleExamFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen?.();
+      } else {
+        await document.exitFullscreen?.();
+      }
+    } catch {}
+  };
+
+  const fontScaleClass =
+    cbtFontScale === 0 ? "eca-cbt-fs-sm" : cbtFontScale === 2 ? "eca-cbt-fs-lg" : "";
   const [pdfPickerType, setPdfPickerType] = useState<"mistakes" | "solution" | "question" | null>(null);
 
   useEffect(() => {
@@ -731,6 +775,117 @@ export default function LiveCbtSimulatorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showScorecardModal, submitted, preStartMode]);
 
+  // Phase 1: Laptop Keyboard Shortcuts (1-5 / A-E select option, Left/Right nav, M=Mark, C=Clear, B=Save)
+  useEffect(() => {
+    if (typeof window === "undefined" || questions.length === 0) return;
+    const onShortcutKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = ((e.target as HTMLElement | null)?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || (e.target as HTMLElement | null)?.isContentEditable) {
+        return;
+      }
+
+      // Solutions Mode: ArrowLeft / ArrowRight step cleanly through active reviewFilter
+      if (submitted) {
+        if (showScorecardModal) return;
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          const matchingIndices: number[] = [];
+          for (let i = 0; i < questions.length; i++) {
+            const q = questions[i];
+            const u = answers[q.id];
+            const ok = Boolean(u && u === q.correct);
+            const bad = Boolean(u && u !== q.correct);
+            const match =
+              reviewFilter === "all"
+                ? true
+                : reviewFilter === "mistakes"
+                ? bad
+                : reviewFilter === "correct"
+                ? ok
+                : reviewFilter === "skipped"
+                ? !u
+                : Boolean(savedQuestions[q.id]);
+            if (match) matchingIndices.push(i);
+          }
+          if (matchingIndices.length === 0) return;
+          e.preventDefault();
+          const pos = matchingIndices.indexOf(solutionIdx);
+          if (e.key === "ArrowRight") {
+            const nextPos = pos >= 0 ? Math.min(matchingIndices.length - 1, pos + 1) : 0;
+            setSolutionIdx(matchingIndices[nextPos]);
+          } else {
+            const prevPos = pos >= 0 ? Math.max(0, pos - 1) : 0;
+            setSolutionIdx(matchingIndices[prevPos]);
+          }
+        }
+        return;
+      }
+
+      // Active Live CBT Mode shortcuts
+      if (preStartMode !== "started" || confirmModal) return;
+      const curQ = questions[currentIdx];
+      if (!curQ) return;
+
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setCurrentIdx((i) => Math.min(questions.length - 1, i + 1));
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setCurrentIdx((i) => Math.max(0, i - 1));
+        return;
+      }
+
+      const lower = e.key.toLowerCase();
+      const allowedKeys: Array<"A" | "B" | "C" | "D" | "E"> = isBpscSeries
+        ? ["A", "B", "C", "D", "E"]
+        : ["A", "B", "C", "D"];
+      const keyMap: Record<string, "A" | "B" | "C" | "D" | "E"> = {
+        "1": "A", a: "A",
+        "2": "B", b: "B",
+        "3": "C", c: "C",
+        "4": "D", d: "D",
+        "5": "E", e: "E",
+      };
+      if (lower === "m") {
+        e.preventDefault();
+        setMarkedReview((prev) => ({ ...prev, [curQ.id]: !prev[curQ.id] }));
+        return;
+      }
+      if (lower === "x" || e.key === "Delete") {
+        e.preventDefault();
+        setAnswers((prev) => {
+          const copy = { ...prev };
+          delete copy[curQ.id];
+          return copy;
+        });
+        return;
+      }
+      if (lower === "s") {
+        e.preventDefault();
+        toggleSaveQuestion(curQ.id);
+        return;
+      }
+      const mappedOpt = keyMap[lower];
+      if (mappedOpt && allowedKeys.includes(mappedOpt)) {
+        e.preventDefault();
+        setAnswers((prev) => {
+          if (prev[curQ.id] === mappedOpt) {
+            const copy = { ...prev };
+            delete copy[curQ.id];
+            return copy;
+          }
+          return { ...prev, [curQ.id]: mappedOpt };
+        });
+      }
+    };
+
+    window.addEventListener("keydown", onShortcutKey);
+    return () => window.removeEventListener("keydown", onShortcutKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitted, showScorecardModal, preStartMode, confirmModal, questions, currentIdx, solutionIdx, reviewFilter, answers, savedQuestions, isBpscSeries]);
+
   const handleSilentPdfDownload = async (key: string, url: string | undefined, fallbackName: string) => {
     if (!url || downloadingPdfKey === key) return;
     setDownloadingPdfKey(key);
@@ -958,7 +1113,31 @@ export default function LiveCbtSimulatorPage() {
 
   if (submitted && questions.length > 0) {
     const res = getAnalytics();
-    const solQ = questions[solutionIdx] || questions[0];
+    const savedCount = questions.filter((q) => Boolean(savedQuestions[q.id])).length;
+    const filteredSolIndices: number[] = [];
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i];
+      const u = answers[q.id];
+      const ok = Boolean(u && u === q.correct);
+      const bad = Boolean(u && u !== q.correct);
+      const match =
+        reviewFilter === "all"
+          ? true
+          : reviewFilter === "mistakes"
+          ? bad
+          : reviewFilter === "correct"
+          ? ok
+          : reviewFilter === "skipped"
+          ? !u
+          : Boolean(savedQuestions[q.id]);
+      if (match) filteredSolIndices.push(i);
+    }
+    const activeSolIdx =
+      filteredSolIndices.length > 0 && !filteredSolIndices.includes(solutionIdx)
+        ? filteredSolIndices[0]
+        : solutionIdx;
+    const filteredPos = filteredSolIndices.indexOf(activeSolIdx);
+    const solQ = questions[activeSolIdx] || questions[0];
     const solUserAns = answers[solQ.id];
     const solIsCorrect = Boolean(solUserAns && solUserAns === solQ.correct);
     const solIsWrong = Boolean(solUserAns && solUserAns !== solQ.correct);
@@ -1005,7 +1184,7 @@ export default function LiveCbtSimulatorPage() {
     };
 
     return (
-      <div className="eca-cbt-shell fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+      <div className={`eca-cbt-shell ${fontScaleClass} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
         {/* 1. Top Header: Back + Subject + Compact Score | Scorecard + Re-Attempt */}
         <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-xs">
           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -1066,36 +1245,84 @@ export default function LiveCbtSimulatorPage() {
           </div>
         </header>
 
-        {/* 2. Testbook-Style Horizontal Scrollable Question Circles Bar (Green=Correct, Red=Wrong, Neutral=Skipped) */}
-        <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
-          {questions.map((q, idx) => {
-            const uAns = answers[q.id];
-            const isOk = Boolean(uAns && uAns === q.correct);
-            const isBad = Boolean(uAns && uAns !== q.correct);
-            const isActive = idx === solutionIdx;
+        {/* 2. Smart Filter Chips + Horizontal Scrollable Question Circles Bar */}
+        <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+          {([
+            ["all", `All (${questions.length})`],
+            ["mistakes", `Wrong (${res.wrong})`],
+            ["correct", `Correct (${res.correct})`],
+            ["skipped", `Skipped (${res.skipped})`],
+            ["saved", `Saved (${savedCount})`],
+          ] as Array<["all" | "mistakes" | "correct" | "skipped" | "saved", string]>).map(([fk, label]) => {
+            const on = reviewFilter === fk;
             return (
               <button
-                key={q.id}
-                id={`sol-circle-${idx}`}
+                key={fk}
                 type="button"
-                onClick={() => setSolutionIdx(idx)}
-                className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full shrink-0 text-xs font-extrabold border-2 flex items-center justify-center transition ${
-                  isOk
-                    ? "bg-emerald-600 border-emerald-600 text-white"
-                    : isBad
-                    ? "bg-[#DC2626] border-[#DC2626] text-white"
-                    : "eca-cbt-sol-unattempted bg-slate-100 border-slate-300 text-slate-700"
-                } ${isActive ? "ring-2 ring-offset-2 ring-[#0B1B3D] dark:ring-amber-400 scale-105" : "opacity-85 hover:opacity-100"}`}
+                onClick={() => {
+                  setReviewFilter(fk);
+                  const firstIdx = questions.findIndex((q) => {
+                    const u = answers[q.id];
+                    if (fk === "all") return true;
+                    if (fk === "mistakes") return Boolean(u && u !== q.correct);
+                    if (fk === "correct") return Boolean(u && u === q.correct);
+                    if (fk === "skipped") return !u;
+                    return Boolean(savedQuestions[q.id]);
+                  });
+                  if (firstIdx >= 0) setSolutionIdx(firstIdx);
+                }}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap border transition ${
+                  on
+                    ? fk === "mistakes"
+                      ? "bg-[#DC2626] text-white border-[#DC2626]"
+                      : fk === "correct"
+                      ? "bg-emerald-600 text-white border-emerald-600"
+                      : "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                }`}
               >
-                <span>{idx + 1}</span>
-                {isOk && (
-                  <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-white text-emerald-700 border border-emerald-600 flex items-center justify-center">
-                    <Check className="w-2.5 h-2.5 stroke-[3]" />
-                  </span>
-                )}
+                {label}
               </button>
             );
           })}
+        </div>
+
+        <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
+          {filteredSolIndices.length === 0 ? (
+            <span className="text-xs font-bold text-slate-500 py-1">
+              {lang === "hi" ? "इस फ़िल्टर में कोई प्रश्न नहीं है।" : "No questions in this filter."}
+            </span>
+          ) : (
+            filteredSolIndices.map((idx) => {
+              const q = questions[idx];
+              const uAns = answers[q.id];
+              const isOk = Boolean(uAns && uAns === q.correct);
+              const isBad = Boolean(uAns && uAns !== q.correct);
+              const isActive = idx === activeSolIdx;
+              return (
+                <button
+                  key={q.id}
+                  id={`sol-circle-${idx}`}
+                  type="button"
+                  onClick={() => setSolutionIdx(idx)}
+                  className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full shrink-0 text-xs font-extrabold border-2 flex items-center justify-center transition ${
+                    isOk
+                      ? "bg-emerald-600 border-emerald-600 text-white"
+                      : isBad
+                      ? "bg-[#DC2626] border-[#DC2626] text-white"
+                      : "eca-cbt-sol-unattempted bg-slate-100 border-slate-300 text-slate-700"
+                  } ${isActive ? "ring-2 ring-offset-2 ring-[#0B1B3D] dark:ring-amber-400 scale-105" : "opacity-85 hover:opacity-100"}`}
+                >
+                  <span>{idx + 1}</span>
+                  {isOk && (
+                    <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-white text-emerald-700 border border-emerald-600 flex items-center justify-center">
+                      <Check className="w-2.5 h-2.5 stroke-[3]" />
+                    </span>
+                  )}
+                </button>
+              );
+            })
+          )}
         </div>
 
         {/* 3. Question Meta Strip: [Q Circle | Status | Time | Save] -- [ECA Logo] -- [Lang | Dark/Light] */}
@@ -1110,7 +1337,7 @@ export default function LiveCbtSimulatorPage() {
                   : "eca-cbt-sol-unattempted bg-slate-100 border-slate-300 text-[#0B1B3D]"
               }`}
             >
-              {solutionIdx + 1}
+              {activeSolIdx + 1}
             </span>
             <span
               className={`text-[10px] sm:text-[11px] font-extrabold px-2 py-0.5 rounded-full ${
@@ -1183,6 +1410,27 @@ export default function LiveCbtSimulatorPage() {
                 )}
               </div>
             )}
+            <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 overflow-hidden" title="Font Size">
+              <button
+                type="button"
+                disabled={cbtFontScale === 0}
+                onClick={() => stepFontScale(-1)}
+                aria-label="Decrease font size"
+                className="px-1.5 py-1 text-[11px] font-extrabold text-[#0B1B3D] hover:bg-slate-200 disabled:opacity-35 transition"
+              >
+                A-
+              </button>
+              <span className="w-px h-3.5 bg-slate-300" />
+              <button
+                type="button"
+                disabled={cbtFontScale === 2}
+                onClick={() => stepFontScale(1)}
+                aria-label="Increase font size"
+                className="px-1.5 py-1 text-[11px] font-extrabold text-[#0B1B3D] hover:bg-slate-200 disabled:opacity-35 transition"
+              >
+                A+
+              </button>
+            </div>
             <DarkModeToggle />
           </div>
         </div>
@@ -1309,21 +1557,31 @@ export default function LiveCbtSimulatorPage() {
           <div className="max-w-3xl mx-auto flex items-center justify-between gap-2.5">
             <button
               type="button"
-              disabled={solutionIdx === 0}
-              onClick={() => setSolutionIdx((i) => Math.max(0, i - 1))}
+              disabled={filteredPos <= 0}
+              onClick={() => {
+                if (filteredPos > 0) setSolutionIdx(filteredSolIndices[filteredPos - 1]);
+              }}
               className="eca-cbt-btn-prev flex-1 max-w-[160px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold border-2 border-slate-400 text-[#0B1B3D] bg-white hover:bg-slate-100 disabled:opacity-40 transition text-center"
             >
               Previous
             </button>
 
             <span className="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300 tabular-nums">
-              {solutionIdx + 1} / {questions.length}
+              {filteredSolIndices.length > 0
+                ? reviewFilter === "all"
+                  ? `${activeSolIdx + 1} / ${questions.length}`
+                  : `Q.${activeSolIdx + 1} (${filteredPos + 1}/${filteredSolIndices.length})`
+                : `0 / 0`}
             </span>
 
             <button
               type="button"
-              disabled={solutionIdx >= questions.length - 1}
-              onClick={() => setSolutionIdx((i) => Math.min(questions.length - 1, i + 1))}
+              disabled={filteredPos < 0 || filteredPos >= filteredSolIndices.length - 1}
+              onClick={() => {
+                if (filteredPos >= 0 && filteredPos < filteredSolIndices.length - 1) {
+                  setSolutionIdx(filteredSolIndices[filteredPos + 1]);
+                }
+              }}
               className="eca-cbt-btn-next flex-1 max-w-[160px] py-2.5 px-3 rounded-xl text-xs sm:text-sm font-extrabold border-2 border-[#0B1B3D] text-[#0B1B3D] bg-slate-50 hover:bg-slate-100 disabled:opacity-40 transition text-center"
             >
               Next →
@@ -1736,7 +1994,7 @@ export default function LiveCbtSimulatorPage() {
   }
 
   return (
-    <div className="eca-cbt-shell fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+    <div className={`eca-cbt-shell ${fontScaleClass} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
       {/* 1. Compact App Top Bar: Test Title + HH:MM:SS Timer | Pause, Submit, 3-Dots Palette (Far-Right Corner) */}
       <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-xs">
         <div className="min-w-0 flex-1">
@@ -1758,6 +2016,15 @@ export default function LiveCbtSimulatorPage() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={toggleExamFullscreen}
+            aria-label={isFullscreen ? "Exit Fullscreen" : "Fullscreen Exam Mode"}
+            title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Exam Mode (Shortcuts: 1-4/A-D, ← →, M, S)"}
+            className="hidden sm:inline-flex items-center justify-center p-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white transition"
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
           <button
             type="button"
             onClick={() => setConfirmModal("pause")}
@@ -1870,6 +2137,27 @@ export default function LiveCbtSimulatorPage() {
             </div>
           )}
 
+          <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 overflow-hidden" title="Font Size">
+            <button
+              type="button"
+              disabled={cbtFontScale === 0}
+              onClick={() => stepFontScale(-1)}
+              aria-label="Decrease font size"
+              className="px-1.5 py-1 text-[11px] font-extrabold text-[#0B1B3D] hover:bg-slate-200 disabled:opacity-35 transition"
+            >
+              A-
+            </button>
+            <span className="w-px h-3.5 bg-slate-300" />
+            <button
+              type="button"
+              disabled={cbtFontScale === 2}
+              onClick={() => stepFontScale(1)}
+              aria-label="Increase font size"
+              className="px-1.5 py-1 text-[11px] font-extrabold text-[#0B1B3D] hover:bg-slate-200 disabled:opacity-35 transition"
+            >
+              A+
+            </button>
+          </div>
           {/* Exact Homepage Dark / Light Mode Toggle */}
           <DarkModeToggle />
         </div>
