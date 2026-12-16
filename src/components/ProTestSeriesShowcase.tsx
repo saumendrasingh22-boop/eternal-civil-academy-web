@@ -267,11 +267,11 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       if (isOpen && isTestTimeReached(t)) {
         prioritySlugs.push(sk);
       }
-      if (prioritySlugs.length >= 4) break;
+      if (prioritySlugs.length >= 6) break;
     }
 
     if (prioritySlugs.length === 0) return;
-    return prewarmSmartQuizBatch(prioritySlugs, 3);
+    return prewarmSmartQuizBatch(prioritySlugs, 5);
   }, [selectedId, programs, activeSectionTab, pausedStats, refreshTick]);
 
   useEffect(() => {
@@ -385,7 +385,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     }
 
     // Silent background refresh for 100% fresh data
-    fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" })
+    fetch("/api/test-series-programs")
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.programs)) {

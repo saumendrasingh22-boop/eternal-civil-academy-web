@@ -17,6 +17,8 @@ export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
 const STATE_KEY = "test_series_programs_v1";
+const PROGRAMS_CACHE_TTL_MS = 3 * 60 * 1000; // 3-minute warm server RAM cache
+let _programsCache: { expiresAt: number; data: TestSeriesProgram[] } | null = null;
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -44,7 +46,10 @@ async function verifyAdminRequest(req: NextRequest): Promise<boolean> {
   }
 }
 
-async function loadPrograms(): Promise<TestSeriesProgram[]> {
+async function loadPrograms(bypassCache = false): Promise<TestSeriesProgram[]> {
+  if (!bypassCache && _programsCache && _programsCache.expiresAt > Date.now()) {
+    return _programsCache.data;
+  }
   const sb = getSupabaseAdmin();
   if (!sb) return [];
   const { data } = await sb
@@ -52,7 +57,9 @@ async function loadPrograms(): Promise<TestSeriesProgram[]> {
     .select("state_value")
     .eq("state_key", STATE_KEY)
     .maybeSingle();
-  return Array.isArray(data?.state_value) ? (data.state_value as TestSeriesProgram[]) : [];
+  const list = Array.isArray(data?.state_value) ? (data.state_value as TestSeriesProgram[]) : [];
+  _programsCache = { expiresAt: Date.now() + PROGRAMS_CACHE_TTL_MS, data: list };
+  return list;
 }
 
 
@@ -102,12 +109,16 @@ async function syncLinkedQuizzes(tests: ScheduledSeriesTest[]) {
 }
 
 async function savePrograms(items: TestSeriesProgram[]): Promise<string | null> {
+  _programsCache = null;
   const sb = getSupabaseAdmin();
   if (!sb) return "Supabase not configured";
   const { error } = await sb.from("site_cms_state").upsert(
     { state_key: STATE_KEY, state_value: items, updated_at: new Date().toISOString() },
     { onConflict: "state_key" }
   );
+  if (!error) {
+    _programsCache = { expiresAt: Date.now() + PROGRAMS_CACHE_TTL_MS, data: items };
+  }
   return error ? error.message : null;
 }
 
@@ -156,15 +167,16 @@ export async function GET(req: NextRequest) {
     const includeDrafts = req.nextUrl.searchParams.get("admin") === "1" && isAdmin;
     const slug = (req.nextUrl.searchParams.get("slug") || "").trim();
 
-    const all = await loadPrograms();
+    const bypassCache = includeDrafts || Boolean(req.nextUrl.searchParams.get("_t"));
+    const all = await loadPrograms(bypassCache);
     const nowMs = Date.now();
     const visible = includeDrafts
       ? all
       : all.filter((p) => p.isPublished !== false).map((p) => sanitizeForPublic(p, nowMs));
 
-    const cacheHeaders = includeDrafts
+    const cacheHeaders = bypassCache
       ? { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
-      : { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" };
+      : { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" };
 
     if (slug) {
       const found = visible.find((p) => p.slug === slug || p.id === slug) || null;
@@ -186,7 +198,8 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const action = String(body?.action || "");
-    const existing = await loadPrograms();
+    _programsCache = null;
+    const existing = await loadPrograms(true);
 
     if (action === "save_program") {
       const incoming = body?.program as TestSeriesProgram;

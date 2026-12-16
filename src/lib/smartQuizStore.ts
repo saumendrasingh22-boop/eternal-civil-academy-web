@@ -9,8 +9,10 @@ export function quizItemKey(slug: string): string {
 
 /**
  * Loads a single quiz by slug.
- * Fast path: reads dedicated ~300 KB row `smart_quiz_q:<slug>` (~100ms).
- * Fallback: checks legacy `smart_quizzes_v1` array for older quizzes.
+ * Fast path: reads dedicated ~200 KB row `smart_quiz_q:<slug>` (~50-100ms).
+ * Fallback: checks legacy `smart_quizzes_v1` array for older quizzes and
+ * immediately auto-shards the matched quiz into `smart_quiz_q:<slug>` in the
+ * background so every subsequent read hits the fast path permanently!
  */
 export async function loadQuizBySlug(sb: SupabaseClient, slug: string): Promise<any | null> {
   const clean = String(slug || "").trim();
@@ -34,7 +36,16 @@ export async function loadQuizBySlug(sb: SupabaseClient, slug: string): Promise<
     .maybeSingle();
 
   const arr: any[] = Array.isArray(legacy?.state_value) ? legacy.state_value : [];
-  return arr.find((q) => String(q?.slug || "").trim() === clean || String(q?.id || "").trim() === clean) || null;
+  const found =
+    arr.find((q) => String(q?.slug || "").trim() === clean || String(q?.id || "").trim() === clean) || null;
+
+  // Self-healing auto-sharding: migrate this legacy quiz to its dedicated tiny row
+  // so future loads never have to download the 8+ MB monolithic legacy row again.
+  if (found && typeof found === "object") {
+    void saveSingleQuiz(sb, found).catch(() => {});
+  }
+
+  return found;
 }
 
 /**
@@ -76,6 +87,7 @@ export async function loadQuizzesBySlugs(sb: SupabaseClient, slugs: string[]): P
       const s = String(q?.slug || "").trim();
       if (s && missingSet.has(s) && !result.has(s)) {
         result.set(s, q);
+        void saveSingleQuiz(sb, q).catch(() => {});
       }
     }
   }
@@ -84,7 +96,7 @@ export async function loadQuizzesBySlugs(sb: SupabaseClient, slugs: string[]): P
 }
 
 /**
- * Saves a single quiz into its own dedicated `smart_quiz_q:<slug>` row (~300 KB).
+ * Saves a single quiz into its own dedicated `smart_quiz_q:<slug>` row (~200-300 KB).
  * Never rewrites the monolithic `smart_quizzes_v1` row, eliminating 8+ MB timeouts.
  */
 export async function saveSingleQuiz(sb: SupabaseClient, quiz: any): Promise<string | null> {

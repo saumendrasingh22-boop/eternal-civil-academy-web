@@ -12,6 +12,13 @@ import { pushStudentCloudNow } from "@/lib/studentCloudSync";
 import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import { silentDownloadPdf } from "@/lib/silentPdfDownload";
 import {
+  readCachedSmartQuiz,
+  writeCachedSmartQuiz,
+  fetchSmartQuizFast,
+  readInstantCache,
+  writeInstantCache,
+} from "@/lib/instantCache";
+import {
   exportMistakesPdfReport,
   exportTestPaperPdf,
   MistakeExportItem,
@@ -301,29 +308,98 @@ export default function LiveCbtSimulatorPage() {
       setIsHydrated(true);
     };
 
-    // 0. Instant 0ms load from sessionStorage cache (eliminates waiting on Resume / re-entry!)
+    // 0. Instant 0ms load from in-memory Map / sessionStorage cache (eliminates ALL waiting!)
     let cachedMeta: any = null;
     try {
       const rawMeta = window.sessionStorage.getItem(`eca_cbt_meta_v1_${slug}`);
       if (rawMeta) cachedMeta = JSON.parse(rawMeta);
     } catch {}
 
-    let cachedQuiz: any = null;
-    try {
-      const rawQuiz = window.sessionStorage.getItem(`eca_cbt_quiz_cache_v1_${slug}`);
-      if (rawQuiz) cachedQuiz = JSON.parse(rawQuiz);
-    } catch {}
+    const cachedQuiz: any = readCachedSmartQuiz(slug);
+    let isLockedByProgram = false;
+    let foundProgMatch = false;
+    let resolvedTitle = cachedMeta?.titleEn || cachedMeta?.titleHi || "";
+    let resolvedLangMode: "bilingual" | "hi_only" | "en_only" =
+      cachedMeta?.languageMode === "hi_only" || cachedMeta?.languageMode === "en_only"
+        ? cachedMeta.languageMode
+        : "bilingual";
+    let resolvedDurSec = cachedMeta?.durationMinutes ? Number(cachedMeta.durationMinutes) * 60 : 0;
 
-    if (cachedQuiz && Array.isArray(cachedQuiz.questions) && cachedQuiz.questions.length > 0) {
-      const initTitle = cachedMeta?.titleEn || cachedMeta?.titleHi || cachedQuiz.titleEn || cachedQuiz.titleHi || "Mock Test";
+    const applyProgramsMetadata = (progs: any[]): boolean => {
+      for (const prog of progs) {
+        const match = (prog?.tests || []).find((t: any) => t?.linkedSmartQuizSlug === slug);
+        if (match) {
+          const unlockSt = getItemUnlockState(prog.id);
+          const isFreeSeries = Number(prog.priceInr || 0) <= 0;
+          const isPublicOpen = Boolean(match.isDemoFree || match.manualOverride === "force_unlocked");
+          if (!isFreeSeries && !isPublicOpen && unlockSt.status !== "approved") {
+            isLockedByProgram = true;
+            setCbtLockedSeries({
+              slug: prog.slug || prog.id,
+              title: prog.titleEn || prog.titleHi || "Paid Test Series",
+            });
+            setLoadError("This is a paid mock test. Please enroll & unlock the Test Series to attempt it.");
+            setQuestions([]);
+            return true;
+          }
+          const makeSafeDl = (variant: "qEn" | "sEn" | "sHi") => {
+            const qp = new URLSearchParams({ programId: prog.id, testId: match.id, variant });
+            if (unlockSt.utr) qp.set("utr", unlockSt.utr);
+            return `/api/test-series-download?${qp.toString()}`;
+          };
+          const hasQ = Boolean(match.hasQuestionPdfEn || match.hasQuestionPdfHi || match.questionPdfEnUrl || match.questionPdfHiUrl);
+          const hasSEn = Boolean(match.hasSolutionPdfEn || match.solutionPdfEnUrl);
+          const hasSHi = Boolean(match.hasSolutionPdfHi || match.solutionPdfHiUrl);
+          const nextQ = hasQ ? makeSafeDl("qEn") : "";
+          const nextSEn = hasSEn ? makeSafeDl("sEn") : "";
+          const nextSHi = hasSHi ? makeSafeDl("sHi") : "";
+          if (nextQ || nextSEn || nextSHi) {
+            setDittoPdfLinks((prev) => ({
+              question: nextQ || prev.question,
+              solEn: nextSEn || prev.solEn,
+              solHi: nextSHi || prev.solHi,
+            }));
+          }
+          resolvedTitle = match.titleEn || match.titleHi || prog.titleEn || resolvedTitle;
+          if (resolvedTitle) setTestTitle(resolvedTitle);
+          if (match.durationMinutes) {
+            resolvedDurSec = Number(match.durationMinutes) * 60;
+            setQuizDurationSec(resolvedDurSec);
+          }
+          foundProgMatch = true;
+          setIsBpscSeries(/\bbpsc\b/i.test(String(prog.examTag || "")));
+          if (match.languageMode === "hi_only" || match.languageMode === "en_only") {
+            resolvedLangMode = match.languageMode;
+            setLanguageMode(match.languageMode);
+            setLang(match.languageMode === "hi_only" ? "hi" : "en");
+          }
+          setMarkingScheme({
+            maxMarks: match.maxMarks ? Number(match.maxMarks) : undefined,
+            negativeFraction: match.negativeFraction || (match.negativeMarks === 0 ? "none" : undefined),
+            negativeMarks: match.negativeMarks !== undefined ? Number(match.negativeMarks) : undefined,
+          });
+          return true;
+        }
+      }
+      return false;
+    };
+
+    // Instant 0ms metadata hydration from cached programs list (if present)
+    const cachedPrograms = readInstantCache<any[]>("eca_ts_programs_cache_v1");
+    if (Array.isArray(cachedPrograms) && cachedPrograms.length > 0) {
+      applyProgramsMetadata(cachedPrograms);
+    }
+
+    if (!isLockedByProgram && cachedQuiz && Array.isArray(cachedQuiz.questions) && cachedQuiz.questions.length > 0) {
+      const initTitle = resolvedTitle || cachedQuiz.titleEn || cachedQuiz.titleHi || "Mock Test";
       const initLangMode =
-        cachedMeta?.languageMode === "hi_only" || cachedMeta?.languageMode === "en_only"
-          ? cachedMeta.languageMode
+        resolvedLangMode !== "bilingual"
+          ? resolvedLangMode
           : cachedQuiz.languageMode === "hi_only" || cachedQuiz.languageMode === "en_only"
           ? cachedQuiz.languageMode
           : "bilingual";
       const initDurMin = Number(cachedMeta?.durationMinutes || cachedQuiz.durationMinutes || 0);
-      const initDurSec = initDurMin > 0 ? initDurMin * 60 : Math.max(600, cachedQuiz.questions.length * 60);
+      const initDurSec = resolvedDurSec || (initDurMin > 0 ? initDurMin * 60 : Math.max(600, cachedQuiz.questions.length * 60));
 
       setTestTitle(initTitle);
       setLanguageMode(initLangMode);
@@ -332,96 +408,48 @@ export default function LiveCbtSimulatorPage() {
       }
       if (initLangMode === "hi_only") setLang("hi");
       else if (initLangMode === "en_only") setLang("en");
-      if (cachedMeta) {
+      if (cachedMeta && !foundProgMatch) {
         setMarkingScheme({
           maxMarks: cachedMeta.maxMarks ? Number(cachedMeta.maxMarks) : undefined,
           negativeFraction: cachedMeta.negativeFraction || (cachedMeta.negativeMarks === 0 ? "none" : undefined),
           negativeMarks: cachedMeta.negativeMarks !== undefined ? Number(cachedMeta.negativeMarks) : undefined,
         });
       }
+      const qPdf = cachedQuiz.questionPdfEnUrl || cachedQuiz.questionPdfHiUrl || cachedQuiz.pdfUrls?.questionEn || "";
+      const sEnPdf = cachedQuiz.solutionPdfEnUrl || cachedQuiz.pdfUrls?.solutionEn || "";
+      const sHiPdf = cachedQuiz.solutionPdfHiUrl || cachedQuiz.pdfUrls?.solutionHi || "";
+      if (qPdf || sEnPdf || sHiPdf) {
+        setDittoPdfLinks((prev) => ({
+          question: prev.question || qPdf,
+          solEn: prev.solEn || sEnPdf,
+          solHi: prev.solHi || sHiPdf,
+        }));
+      }
       setQuestions(cachedQuiz.questions);
       hydrateAttemptOnce(cachedQuiz.questions, initDurSec);
     }
 
-    // 1. Fetch BOTH Test Series metadata and Smart Quiz questions IN PARALLEL (2x faster!)
-    (async () => {
-      let question = "";
-      let solEn = "";
-      let solHi = "";
-      let foundProgMatch = false;
-      let resolvedTitle = cachedMeta?.titleEn || cachedMeta?.titleHi || "";
-      let resolvedLangMode: "bilingual" | "hi_only" | "en_only" =
-        cachedMeta?.languageMode === "hi_only" || cachedMeta?.languageMode === "en_only"
-          ? cachedMeta.languageMode
-          : "bilingual";
-      let resolvedDurSec = cachedMeta?.durationMinutes ? Number(cachedMeta.durationMinutes) * 60 : 0;
+    // 1. DECOUPLED NON-BLOCKING LOADER (Zero Promise.allSettled waterfall!):
+    //    - Quiz questions render the instant fetchSmartQuizFast resolves (reusing any in-flight prefetch!)
+    //    - Test Series programs metadata refreshes independently via Edge CDN (no cache-busting _t!)
+    let cancelled = false;
 
-      const [progRes, quizRes] = await Promise.allSettled([
-        fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()),
-        fetch("/api/smart-quizzes?slug=" + encodeURIComponent(slug)).then((r) => r.json()),
-      ]);
-
-      if (progRes.status === "fulfilled") {
-        try {
-          const progs = Array.isArray(progRes.value?.programs) ? progRes.value.programs : [];
-          for (const prog of progs) {
-            const match = (prog?.tests || []).find((t: any) => t?.linkedSmartQuizSlug === slug);
-            if (match) {
-              const unlockSt = getItemUnlockState(prog.id);
-              const isFreeSeries = Number(prog.priceInr || 0) <= 0;
-              const isPublicOpen = Boolean(match.isDemoFree || match.manualOverride === "force_unlocked");
-              if (!isFreeSeries && !isPublicOpen && unlockSt.status !== "approved") {
-                setCbtLockedSeries({
-                  slug: prog.slug || prog.id,
-                  title: prog.titleEn || prog.titleHi || "Paid Test Series",
-                });
-                setLoadError("This is a paid mock test. Please enroll & unlock the Test Series to attempt it.");
-                setQuestions([]);
-                return;
-              }
-              const makeSafeDl = (variant: "qEn" | "sEn" | "sHi") => {
-                const qp = new URLSearchParams({ programId: prog.id, testId: match.id, variant });
-                if (unlockSt.utr) qp.set("utr", unlockSt.utr);
-                return `/api/test-series-download?${qp.toString()}`;
-              };
-              const hasQ = Boolean(match.hasQuestionPdfEn || match.hasQuestionPdfHi || match.questionPdfEnUrl || match.questionPdfHiUrl);
-              const hasSEn = Boolean(match.hasSolutionPdfEn || match.solutionPdfEnUrl);
-              const hasSHi = Boolean(match.hasSolutionPdfHi || match.solutionPdfHiUrl);
-              question = hasQ ? makeSafeDl("qEn") : "";
-              solEn = hasSEn ? makeSafeDl("sEn") : "";
-              solHi = hasSHi ? makeSafeDl("sHi") : "";
-              resolvedTitle = match.titleEn || match.titleHi || prog.titleEn || resolvedTitle;
-              if (match.durationMinutes) {
-                resolvedDurSec = Number(match.durationMinutes) * 60;
-                setQuizDurationSec(resolvedDurSec);
-              }
-              foundProgMatch = true;
-              setIsBpscSeries(/\bbpsc\b/i.test(String(prog.examTag || "")));
-              if (match.languageMode === "hi_only" || match.languageMode === "en_only") {
-                resolvedLangMode = match.languageMode;
-                setLanguageMode(match.languageMode);
-                setLang(match.languageMode === "hi_only" ? "hi" : "en");
-              }
-              setMarkingScheme({
-                maxMarks: match.maxMarks ? Number(match.maxMarks) : undefined,
-                negativeFraction: match.negativeFraction || (match.negativeMarks === 0 ? "none" : undefined),
-                negativeMarks: match.negativeMarks !== undefined ? Number(match.negativeMarks) : undefined,
-              });
-              break;
-            }
-          }
-        } catch {}
-      }
-
-      if (quizRes.status === "fulfilled") {
-        try {
-          const d = quizRes.value;
-          const q = d?.quiz || (Array.isArray(d?.quizzes) ? d.quizzes.find((x: any) => x?.slug === slug) : null);
+    // 1A. Quiz questions task (only needs network if not already painted at 0ms from cache)
+    if (!cachedQuiz && !isLockedByProgram) {
+      fetchSmartQuizFast(slug)
+        .then((q) => {
+          if (cancelled || isLockedByProgram) return;
           if (q) {
-            question = question || q.questionPdfEnUrl || q.questionPdfHiUrl || q.pdfUrls?.questionEn || "";
-            solEn = solEn || q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
-            solHi = solHi || q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
-
+            const qPdf = q.questionPdfEnUrl || q.questionPdfHiUrl || q.pdfUrls?.questionEn || "";
+            const sEnPdf = q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
+            const sHiPdf = q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
+            if (qPdf || sEnPdf || sHiPdf) {
+              setDittoPdfLinks((prev) => ({
+                question: prev.question || qPdf,
+                solEn: prev.solEn || sEnPdf,
+                solHi: prev.solHi || sHiPdf,
+              }));
+            }
             if (!resolvedTitle) {
               resolvedTitle = q.titleEn || q.titleHi || "Mock Test";
             }
@@ -449,39 +477,41 @@ export default function LiveCbtSimulatorPage() {
             }
 
             if (Array.isArray(q.questions) && q.questions.length > 0) {
-              try {
-                window.sessionStorage.setItem(
-                  `eca_cbt_quiz_cache_v1_${slug}`,
-                  JSON.stringify({
-                    titleEn: q.titleEn,
-                    titleHi: q.titleHi,
-                    durationMinutes: q.durationMinutes,
-                    languageMode: q.languageMode,
-                    questions: q.questions,
-                  })
-                );
-              } catch {}
+              writeCachedSmartQuiz(slug, q);
               setTestTitle(resolvedTitle || "Mock Test");
               setQuestions(q.questions);
               setLoadError("");
               hydrateAttemptOnce(q.questions, resolvedDurSec);
-            } else if (!cachedQuiz) {
+            } else {
               setLoadError("Questions for this test are not uploaded yet. Please try again later.");
             }
-          } else if (!cachedQuiz) {
+          } else {
             setLoadError("This test is currently unavailable. Please return to the Test Series page.");
           }
-        } catch {
-          if (!cachedQuiz) setLoadError("Unable to load the test due to a network error. Please refresh.");
-        }
-      } else if (!cachedQuiz) {
-        setLoadError("Unable to load the test due to a network error. Please refresh.");
-      }
+        })
+        .catch(() => {
+          if (!cancelled && !isLockedByProgram) {
+            setLoadError("Unable to load the test due to a network error. Please refresh.");
+          }
+        });
+    }
 
-      if (question || solEn || solHi) {
-        setDittoPdfLinks({ question, solEn, solHi });
-      }
-    })();
+    // 1B. Programs metadata & paid-lock verification (runs independently via Edge CDN, never blocks questions!)
+    fetch("/api/test-series-programs")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const progs = Array.isArray(data?.programs) ? data.programs : [];
+        if (progs.length > 0) {
+          writeInstantCache("eca_ts_programs_cache_v1", progs);
+          applyProgramsMetadata(progs);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Result Review Filter: all | mistakes | correct | skipped | saved
