@@ -146,6 +146,39 @@ export function fetchSmartQuizFast(slug: string): Promise<any | null> {
   return p;
 }
 
+/**
+ * Stage 1 Progressive Loader: fetches ONLY the first N questions (~15 KB, lite mode without heavy explanations)
+ * so a brand-new test opens in ~100ms, then the caller triggers fetchSmartQuizFast(slug) sequentially
+ * to load the remaining questions silently in the background.
+ * If the full quiz is already cached in memory/sessionStorage, returns it at 0ms with isPartial: false.
+ */
+export function fetchSmartQuizHeadFast(
+  slug: string,
+  limit = 10
+): Promise<{ quiz: any | null; isPartial: boolean }> {
+  if (typeof window === "undefined") return Promise.resolve({ quiz: null, isPartial: false });
+  const clean = (slug || "").trim();
+  if (!clean) return Promise.resolve({ quiz: null, isPartial: false });
+
+  const fullCached = readCachedSmartQuiz(clean);
+  if (fullCached) {
+    return Promise.resolve({ quiz: fullCached, isPartial: false });
+  }
+
+  return fetch(`/api/smart-quizzes?slug=${encodeURIComponent(clean)}&limit=${limit}&lite=1`)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      const matched = d?.quiz || null;
+      if (!matched) return { quiz: null, isPartial: false };
+      const isPartial = Boolean(matched.isPartial);
+      if (!isPartial && Array.isArray(matched.questions) && matched.questions.length > 0) {
+        writeCachedSmartQuiz(clean, matched);
+      }
+      return { quiz: matched, isPartial };
+    })
+    .catch(() => ({ quiz: null, isPartial: false }));
+}
+
 export function readInstantCache<T>(key: string, maxAgeMs = 24 * 60 * 60 * 1000): T | null {
   if (typeof window === "undefined") return null;
   try {

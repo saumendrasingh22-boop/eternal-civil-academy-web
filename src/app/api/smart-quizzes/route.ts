@@ -148,11 +148,35 @@ export async function GET(req: NextRequest) {
     if (slug) {
       const cleanSlug = slug.trim().toLowerCase();
       const bypassCache = Boolean(searchParams.get("_t"));
+      const limitParam = Math.max(0, Math.min(500, Number(searchParams.get("limit") || 0) || 0));
+      const liteMode = searchParams.get("lite") === "1";
+
+      const shapeQuizPayload = (quizObj: any) => {
+        if (!quizObj || typeof quizObj !== "object") return quizObj;
+        const allQs = Array.isArray(quizObj.questions) ? quizObj.questions : [];
+        if (limitParam > 0 && allQs.length > limitParam) {
+          const headQs = allQs.slice(0, limitParam).map((q: any) =>
+            liteMode ? { ...q, explanationEn: "", explanationHi: "" } : q
+          );
+          return {
+            ...quizObj,
+            questions: headQs,
+            totalQuestions: allQs.length,
+            isPartial: true,
+          };
+        }
+        return {
+          ...quizObj,
+          totalQuestions: allQs.length,
+          isPartial: false,
+        };
+      };
+
       if (!bypassCache) {
         const hit = _quizSlugCache.get(cleanSlug);
         if (hit && hit.expiresAt > Date.now()) {
           return NextResponse.json(
-            { quiz: hit.quiz },
+            { quiz: shapeQuizPayload(hit.quiz) },
             { headers: { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" } }
           );
         }
@@ -162,7 +186,7 @@ export async function GET(req: NextRequest) {
         _quizSlugCache.set(cleanSlug, { expiresAt: Date.now() + QUIZ_CACHE_TTL_MS, quiz: found });
       }
       return NextResponse.json(
-        { quiz: found },
+        { quiz: shapeQuizPayload(found) },
         {
           headers:
             bypassCache || !found

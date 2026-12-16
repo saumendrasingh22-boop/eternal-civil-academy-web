@@ -15,6 +15,7 @@ import {
   readCachedSmartQuiz,
   writeCachedSmartQuiz,
   fetchSmartQuizFast,
+  fetchSmartQuizHeadFast,
   readInstantCache,
   writeInstantCache,
 } from "@/lib/instantCache";
@@ -93,6 +94,8 @@ function formatCbtSubjectTitle(rawTitle: string, lang: "en" | "hi"): string {
 export default function LiveCbtSimulatorPage() {
   const [testTitle, setTestTitle] = useState("Loading Test...");
   const [questions, setQuestions] = useState<BilingualCbtQuestion[]>([]);
+  const [expectedTotalQuestions, setExpectedTotalQuestions] = useState<number>(0);
+  const [isLoadingRemaining, setIsLoadingRemaining] = useState<boolean>(false);
   const [lang, setLang] = useState<"en" | "hi">("en");
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, "A" | "B" | "C" | "D" | "E">>({});
@@ -238,10 +241,11 @@ export default function LiveCbtSimulatorPage() {
     const slug = (sp.get("smartQuiz") || sp.get("slug") || "").trim();
     if (!slug) return;
 
-    const hydrateAttemptOnce = (qList: BilingualCbtQuestion[], fullDurSec: number) => {
+    const hydrateAttemptOnce = (qList: BilingualCbtQuestion[], fullDurSec: number, totalCountHint?: number) => {
       if (resumedOnceRef.current) return;
       resumedOnceRef.current = true;
-      const safeFullDur = fullDurSec > 0 ? fullDurSec : Math.max(600, qList.length * 60);
+      const effectiveCount = Math.max(qList.length, totalCountHint || 0);
+      const safeFullDur = fullDurSec > 0 ? fullDurSec : Math.max(600, effectiveCount * 60);
       setQuizDurationSec(safeFullDur);
       const modeParam = (new URLSearchParams(window.location.search).get("mode") || "").toLowerCase();
       const isSolMode = modeParam === "solutions" || modeParam === "scorecard";
@@ -312,7 +316,7 @@ export default function LiveCbtSimulatorPage() {
         } else if (saved && typeof saved === "object" && !saved._clearedAt && typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
           // Verify saved paused state is NOT stale (e.g., already submitted later or test question count changed)
           let isStale = false;
-          if (typeof saved.totalQuestions === "number" && saved.totalQuestions > 0 && saved.totalQuestions !== qList.length) {
+          if (typeof saved.totalQuestions === "number" && saved.totalQuestions > 0 && saved.totalQuestions !== effectiveCount) {
             isStale = true;
           }
           if (!isStale) {
@@ -509,66 +513,127 @@ export default function LiveCbtSimulatorPage() {
     //    - Test Series programs metadata refreshes independently via Edge CDN (no cache-busting _t!)
     let cancelled = false;
 
-    // 1A. Quiz questions task (only needs network if not already painted at 0ms from cache)
+    // 1A. 2-Stage Sequential Progressive Loader:
+    //     Stage 1: Load ONLY first 10 questions (~15 KB, ~100ms) -> open test IMMEDIATELY!
+    //     Stage 2: As soon as Stage 1 renders, load all remaining questions (Q.11..N + explanations)
+    //              silently in the background without interrupting the student!
     if (!cachedQuiz && !isLockedByProgram) {
-      fetchSmartQuizFast(slug)
-        .then((q) => {
-          if (cancelled || isLockedByProgram) return;
-          if (q) {
-            const qPdf = q.questionPdfEnUrl || q.questionPdfHiUrl || q.pdfUrls?.questionEn || "";
-            const sEnPdf = q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
-            const sHiPdf = q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
-            if (qPdf || sEnPdf || sHiPdf) {
-              setDittoPdfLinks((prev) => ({
-                question: prev.question || qPdf,
-                solEn: prev.solEn || sEnPdf,
-                solHi: prev.solHi || sHiPdf,
-              }));
-            }
-            if (!resolvedTitle) {
-              resolvedTitle = q.titleEn || q.titleHi || "Mock Test";
-            }
-            if (resolvedLangMode === "bilingual" && (q.languageMode === "hi_only" || q.languageMode === "en_only")) {
-              resolvedLangMode = q.languageMode;
-              setLanguageMode(q.languageMode);
-              setLang(q.languageMode === "hi_only" ? "hi" : "en");
-            }
-            if (!resolvedDurSec && q.durationMinutes) {
-              resolvedDurSec = Number(q.durationMinutes) * 60;
-              setQuizDurationSec(resolvedDurSec);
-            }
-            if (!foundProgMatch) {
-              setIsBpscSeries(/\bbpsc\b/i.test(String(q.commissionOrExam || "")));
-              setMarkingScheme({
-                maxMarks: q.maxMarks
-                  ? Number(q.maxMarks)
-                  : q.positiveMarks && q.questions?.length
-                  ? Number(q.positiveMarks) * q.questions.length
-                  : undefined,
-                negativeFraction: q.negativeFraction,
-                positiveMarks: q.positiveMarks ? Number(q.positiveMarks) : undefined,
-                negativeMarks: q.negativeMarks !== undefined ? Number(q.negativeMarks) : undefined,
-              });
-            }
+      const modeParamNow = (sp.get("mode") || "").toLowerCase();
+      const needsFullImmediately = modeParamNow === "solutions" || modeParamNow === "scorecard";
+      let pausedBeyondTen = false;
+      if (!needsFullImmediately && sp.get("fresh") !== "1") {
+        try {
+          const rawPz = window.localStorage.getItem("eca_cbt_paused_v1");
+          const pzRec = rawPz ? JSON.parse(rawPz)?.[slug] : null;
+          if (pzRec && !pzRec._clearedAt && typeof pzRec.currentIdx === "number" && pzRec.currentIdx >= 10) {
+            pausedBeyondTen = true;
+          }
+        } catch {}
+      }
 
-            if (Array.isArray(q.questions) && q.questions.length > 0) {
-              writeCachedSmartQuiz(slug, q);
-              setTestTitle(resolvedTitle || "Mock Test");
-              setQuestions(q.questions);
-              setLoadError("");
-              hydrateAttemptOnce(q.questions, resolvedDurSec);
+      const applyQuizMetaAndQuestions = (q: any, isPartialSlice: boolean) => {
+        const qPdf = q.questionPdfEnUrl || q.questionPdfHiUrl || q.pdfUrls?.questionEn || "";
+        const sEnPdf = q.solutionPdfEnUrl || q.pdfUrls?.solutionEn || "";
+        const sHiPdf = q.solutionPdfHiUrl || q.pdfUrls?.solutionHi || "";
+        if (qPdf || sEnPdf || sHiPdf) {
+          setDittoPdfLinks((prev) => ({
+            question: prev.question || qPdf,
+            solEn: prev.solEn || sEnPdf,
+            solHi: prev.solHi || sHiPdf,
+          }));
+        }
+        if (!resolvedTitle) {
+          resolvedTitle = q.titleEn || q.titleHi || "Mock Test";
+        }
+        if (resolvedLangMode === "bilingual" && (q.languageMode === "hi_only" || q.languageMode === "en_only")) {
+          resolvedLangMode = q.languageMode;
+          setLanguageMode(q.languageMode);
+          setLang(q.languageMode === "hi_only" ? "hi" : "en");
+        }
+        if (!resolvedDurSec && q.durationMinutes) {
+          resolvedDurSec = Number(q.durationMinutes) * 60;
+          setQuizDurationSec(resolvedDurSec);
+        }
+        const totalQCount = Math.max(
+          Array.isArray(q.questions) ? q.questions.length : 0,
+          Number(q.totalQuestions || 0)
+        );
+        if (!foundProgMatch) {
+          setIsBpscSeries(/\bbpsc\b/i.test(String(q.commissionOrExam || "")));
+          setMarkingScheme({
+            maxMarks: q.maxMarks
+              ? Number(q.maxMarks)
+              : q.positiveMarks && totalQCount > 0
+              ? Number(q.positiveMarks) * totalQCount
+              : undefined,
+            negativeFraction: q.negativeFraction,
+            positiveMarks: q.positiveMarks ? Number(q.positiveMarks) : undefined,
+            negativeMarks: q.negativeMarks !== undefined ? Number(q.negativeMarks) : undefined,
+          });
+        }
+        if (Array.isArray(q.questions) && q.questions.length > 0) {
+          if (!isPartialSlice) {
+            writeCachedSmartQuiz(slug, q);
+          }
+          setExpectedTotalQuestions(totalQCount);
+          setTestTitle(resolvedTitle || "Mock Test");
+          setQuestions(q.questions);
+          setLoadError("");
+          hydrateAttemptOnce(q.questions, resolvedDurSec, totalQCount);
+        } else {
+          setLoadError("Questions for this test are not uploaded yet. Please try again later.");
+        }
+      };
+
+      if (needsFullImmediately || pausedBeyondTen) {
+        fetchSmartQuizFast(slug)
+          .then((q) => {
+            if (cancelled || isLockedByProgram) return;
+            if (q) {
+              applyQuizMetaAndQuestions(q, false);
             } else {
-              setLoadError("Questions for this test are not uploaded yet. Please try again later.");
+              setLoadError("This test is currently unavailable. Please return to the Test Series page.");
             }
-          } else {
-            setLoadError("This test is currently unavailable. Please return to the Test Series page.");
-          }
-        })
-        .catch(() => {
-          if (!cancelled && !isLockedByProgram) {
-            setLoadError("Unable to load the test due to a network error. Please refresh.");
-          }
-        });
+          })
+          .catch(() => {
+            if (!cancelled && !isLockedByProgram) {
+              setLoadError("Unable to load the test due to a network error. Please refresh.");
+            }
+          });
+      } else {
+        // Stage 1: Fetch first 10 questions ultra-fast (~15 KB)
+        fetchSmartQuizHeadFast(slug, 10)
+          .then(({ quiz: headQuiz, isPartial }) => {
+            if (cancelled || isLockedByProgram) return;
+            if (headQuiz && Array.isArray(headQuiz.questions) && headQuiz.questions.length > 0) {
+              applyQuizMetaAndQuestions(headQuiz, isPartial);
+              if (isPartial) {
+                // Stage 2: Immediately load ALL remaining questions + explanations silently in background
+                setIsLoadingRemaining(true);
+                fetchSmartQuizFast(slug)
+                  .then((fullQuiz) => {
+                    if (cancelled || isLockedByProgram) return;
+                    if (fullQuiz && Array.isArray(fullQuiz.questions) && fullQuiz.questions.length > 0) {
+                      writeCachedSmartQuiz(slug, fullQuiz);
+                      setExpectedTotalQuestions(fullQuiz.questions.length);
+                      setQuestions(fullQuiz.questions);
+                    }
+                  })
+                  .catch(() => {})
+                  .finally(() => {
+                    if (!cancelled) setIsLoadingRemaining(false);
+                  });
+              }
+            } else {
+              setLoadError("This test is currently unavailable. Please return to the Test Series page.");
+            }
+          })
+          .catch(() => {
+            if (!cancelled && !isLockedByProgram) {
+              setLoadError("Unable to load the test due to a network error. Please refresh.");
+            }
+          });
+      }
     }
 
     // 1B. Programs metadata & paid-lock verification (runs independently via Edge CDN, never blocks questions!)
@@ -1266,7 +1331,16 @@ export default function LiveCbtSimulatorPage() {
     }
   };
 
-  const handleSubmitFinal = () => {
+  const handleSubmitFinal = async () => {
+    if (isLoadingRemaining) {
+      const slugKey = getCbtSlugKey();
+      const fullQuiz = await fetchSmartQuizFast(slugKey).catch(() => null);
+      if (fullQuiz && Array.isArray(fullQuiz.questions) && fullQuiz.questions.length > 0) {
+        setExpectedTotalQuestions(fullQuiz.questions.length);
+        setQuestions(fullQuiz.questions);
+      }
+      setIsLoadingRemaining(false);
+    }
     isSolutionsEntryRef.current = false;
     recordedSubmitRef.current = false;
     clearPausedState();
@@ -2776,7 +2850,8 @@ export default function LiveCbtSimulatorPage() {
   const optionsMap = lang === "hi" ? currentQ.optionsHi : currentQ.optionsEn;
   const answeredCount = Object.keys(answers).length;
   const markedCount = Object.values(markedReview).filter(Boolean).length;
-  const leftCount = questions.length - answeredCount;
+  const displayTotalQ = Math.max(questions.length, expectedTotalQuestions);
+  const leftCount = Math.max(0, displayTotalQ - answeredCount);
   const optionKeys = (isBpscSeries ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
   const AVAILABLE_LANGUAGES: Array<{ code: "en" | "hi"; label: string }> = [
     { code: "en", label: "English" },
@@ -2788,7 +2863,7 @@ export default function LiveCbtSimulatorPage() {
   const currentQSec = questionTimes[currentQ.id] || 0;
 
   // Dynamic real exam metrics for Instructions & Resume screens
-  const instrTotalQ = questions.length;
+  const instrTotalQ = displayTotalQ;
   const instrDurationMins = Math.max(1, Math.round((quizDurationSec || instrTotalQ * 60) / 60));
   const instrMaxMarks =
     markingScheme.maxMarks && markingScheme.maxMarks > 0 ? markingScheme.maxMarks : instrTotalQ;
