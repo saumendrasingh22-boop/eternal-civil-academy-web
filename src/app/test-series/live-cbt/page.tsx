@@ -486,6 +486,7 @@ export default function LiveCbtSimulatorPage() {
           questionTimes,
           timeLeft,
           totalQuestions: questions.length,
+          testTitle: testTitle || undefined,
           pausedAt: new Date().toISOString(),
         };
         window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
@@ -633,6 +634,7 @@ export default function LiveCbtSimulatorPage() {
           questionTimes,
           timeLeft,
           totalQuestions: questions.length,
+          testTitle: testTitle || undefined,
           pausedAt: new Date().toISOString(),
         };
         window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
@@ -910,6 +912,7 @@ export default function LiveCbtSimulatorPage() {
       const nextRec = prev && prev.attempts > 0
         ? {
             ...prev,
+            testTitle: testTitle || prev.testTitle || undefined,
             attempts: Number(prev.attempts) + 1,
             lastScore: analytics.score,
             lastMax: analytics.max,
@@ -925,6 +928,7 @@ export default function LiveCbtSimulatorPage() {
             lastMax: analytics.max,
             lastAnswers: answers,
             lastQuestionTimes: questionTimes,
+            testTitle: testTitle || undefined,
             firstSubmittedAt: new Date().toISOString(),
             lastSubmittedAt: new Date().toISOString(),
           };

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import { computeExamCutoff } from "@/lib/examCutoffEngine";
+import { readInstantCache } from "@/lib/instantCache";
 import {
   readLocalStudentSnapshot,
   pushStudentCloudNow,
@@ -47,6 +48,10 @@ export default function StudentProfilePage() {
   const [paused, setPaused] = useState<Record<string, any>>({});
   const [savedQCount, setSavedQCount] = useState(0);
   const [approvedOrders, setApprovedOrders] = useState<any[]>([]);
+  const [testTitleMap, setTestTitleMap] = useState<
+    Record<string, { title: string; titleHi?: string; seriesTitle?: string; seriesSlug?: string; testId?: string }>
+  >({});
+  const [courseTitleMap, setCourseTitleMap] = useState<Record<string, { title: string; titleHi?: string; seriesSlug?: string }>>({});
   const [saveToast, setSaveToast] = useState("");
   const [savingForm, setSavingForm] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -112,6 +117,151 @@ export default function StudentProfilePage() {
       unsubSync();
     };
   }, []);
+
+  // Resolve real human-readable Test Names & Course Names for Unlocked, Paused, and Attempted items
+  useEffect(() => {
+    let active = true;
+    const tMap: Record<string, { title: string; titleHi?: string; seriesTitle?: string; seriesSlug?: string; testId?: string }> = {};
+    const cMap: Record<string, { title: string; titleHi?: string; seriesSlug?: string }> = {};
+
+    const indexPrograms = (programs: any[]) => {
+      if (!Array.isArray(programs)) return;
+      for (const p of programs) {
+        const pTitleEn = String(p?.titleEn || p?.title || p?.name || "").trim();
+        const pTitleHi = String(p?.titleHi || pTitleEn).trim();
+        const pSlug = String(p?.slug || p?.id || "").trim();
+        const cEntry = { title: pTitleEn || pTitleHi, titleHi: pTitleHi || pTitleEn, seriesSlug: pSlug };
+        if (p?.id && cEntry.title) {
+          cMap[String(p.id)] = cEntry;
+          cMap[String(p.id).toLowerCase()] = cEntry;
+        }
+        if (p?.slug && cEntry.title) {
+          cMap[String(p.slug)] = cEntry;
+          cMap[String(p.slug).toLowerCase()] = cEntry;
+        }
+        if (Array.isArray(p?.tests)) {
+          for (const t of p.tests) {
+            const rawEn = String(t?.titleEn || t?.title || "").trim();
+            const rawHi = String(t?.titleHi || rawEn).trim();
+            const prefix = t?.testNumber ? `Test ${t.testNumber}: ` : "";
+            const titleEn = rawEn ? (rawEn.toLowerCase().startsWith("test ") ? rawEn : `${prefix}${rawEn}`) : "";
+            const titleHi = rawHi ? (rawHi.toLowerCase().startsWith("test ") || rawHi.startsWith("टेस्ट ") ? rawHi : `${prefix}${rawHi}`) : titleEn;
+            const tEntry = {
+              title: titleEn || titleHi,
+              titleHi: titleHi || titleEn,
+              seriesTitle: pTitleEn || pTitleHi,
+              seriesSlug: pSlug,
+              testId: String(t?.id || ""),
+            };
+            const keys = [t?.linkedSmartQuizSlug, t?.id].filter(Boolean).map((k) => String(k).trim());
+            for (const k of keys) {
+              if (tEntry.title) {
+                tMap[k] = tEntry;
+                tMap[k.toLowerCase()] = tEntry;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    const indexQuizzes = (quizzes: any[]) => {
+      if (!Array.isArray(quizzes)) return;
+      for (const q of quizzes) {
+        const qTitle = String(q?.title || q?.titleEn || q?.name || "").trim();
+        const qTitleHi = String(q?.titleHi || qTitle).trim();
+        if (!qTitle) continue;
+        const keys = [q?.slug, q?.id].filter(Boolean).map((k) => String(k).trim());
+        for (const k of keys) {
+          if (!tMap[k]) {
+            tMap[k] = { title: qTitle, titleHi: qTitleHi };
+            tMap[k.toLowerCase()] = { title: qTitle, titleHi: qTitleHi };
+          }
+        }
+      }
+    };
+
+    // 0ms instant hydration from local cache
+    try {
+      const cached = readInstantCache<any[]>("eca_ts_programs_cache_v1");
+      if (Array.isArray(cached) && cached.length > 0) {
+        indexPrograms(cached);
+        setTestTitleMap({ ...tMap });
+        setCourseTitleMap({ ...cMap });
+      }
+    } catch {}
+
+    // Live refresh from Test Series & Smart Quizzes APIs
+    Promise.allSettled([
+      fetch("/api/test-series-programs", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/smart-quizzes", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+    ]).then(([progRes, quizRes]) => {
+      if (!active) return;
+      if (progRes.status === "fulfilled" && Array.isArray(progRes.value?.programs)) {
+        indexPrograms(progRes.value.programs);
+      }
+      if (quizRes.status === "fulfilled" && Array.isArray(quizRes.value?.quizzes)) {
+        indexQuizzes(quizRes.value.quizzes);
+      }
+      setTestTitleMap({ ...tMap });
+      setCourseTitleMap({ ...cMap });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const prettifySlugFallback = (raw: string) => {
+    const cleaned = String(raw || "")
+      .trim()
+      .replace(/^(ts|smart|quiz|test|eca)[-_]+/i, "")
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleaned || /^[a-z0-9]{10,}$/i.test(cleaned)) return "Mock Test";
+    return cleaned.replace(/([a-z])/g, (m) => m.toUpperCase());
+  };
+
+  const resolveTestDisplay = (slug: string, rec?: any) => {
+    const isHi = profile.preferredLang === "hi";
+    const hit = testTitleMap[slug] || testTitleMap[slug.toLowerCase()];
+    if (hit?.title) {
+      return {
+        title: (isHi && hit.titleHi ? hit.titleHi : hit.title).trim(),
+        seriesTitle: hit.seriesTitle || "",
+        seriesSlug: hit.seriesSlug || "",
+        testId: hit.testId || "",
+      };
+    }
+    const savedTitle = String(rec?.testTitle || rec?.title || "").trim();
+    if (savedTitle && savedTitle !== slug) {
+      return { title: savedTitle, seriesTitle: "", seriesSlug: "", testId: "" };
+    }
+    return { title: prettifySlugFallback(slug), seriesTitle: "", seriesSlug: "", testId: "" };
+  };
+
+  const resolveCourseDisplay = (ord: any) => {
+    const isHi = profile.preferredLang === "hi";
+    const idKey = String(ord?.itemId || "").trim();
+    const titleKey = String(ord?.itemTitle || "").trim();
+    const hit =
+      (idKey ? courseTitleMap[idKey] || courseTitleMap[idKey.toLowerCase()] : undefined) ||
+      (titleKey ? courseTitleMap[titleKey] || courseTitleMap[titleKey.toLowerCase()] : undefined) ||
+      (idKey ? testTitleMap[idKey] || testTitleMap[idKey.toLowerCase()] : undefined) ||
+      (titleKey ? testTitleMap[titleKey] || testTitleMap[titleKey.toLowerCase()] : undefined);
+    if (hit?.title) {
+      return {
+        title: (isHi && hit.titleHi ? hit.titleHi : hit.title).trim(),
+        href: hit.seriesSlug ? `/test-series?series=${encodeURIComponent(hit.seriesSlug)}` : "/test-series",
+      };
+    }
+    const looksLikeId = !titleKey || (/^[a-z0-9_-]+$/i.test(titleKey) && !titleKey.includes(" "));
+    return {
+      title: looksLikeId ? prettifySlugFallback(titleKey || idKey || "Unlocked Test Series") : titleKey,
+      href: "/test-series",
+    };
+  };
 
   const showToast = (text: string) => {
     setSaveToast(text);
@@ -323,23 +473,26 @@ export default function StudentProfilePage() {
         <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
           <h2 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">My Unlocked Courses</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {approvedOrders.map((ord, idx) => (
-              <div
-                key={ord.id || idx}
-                className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate">{ord.itemTitle}</div>
-                  <div className="text-[11px] font-bold text-emerald-700 mt-0.5">Active Course</div>
-                </div>
-                <Link
-                  href="/test-series"
-                  className="bg-[#0B1B3D] hover:bg-[#14347A] text-white text-xs font-extrabold px-3.5 py-2 rounded-lg shrink-0 transition"
+            {approvedOrders.map((ord, idx) => {
+              const info = resolveCourseDisplay(ord);
+              return (
+                <div
+                  key={ord.id || idx}
+                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200"
                 >
-                  Open →
-                </Link>
-              </div>
-            ))}
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate">{info.title}</div>
+                    <div className="text-[11px] font-bold text-emerald-700 mt-0.5">Active Course</div>
+                  </div>
+                  <Link
+                    href={info.href}
+                    className="bg-[#0B1B3D] hover:bg-[#14347A] text-white text-xs font-extrabold px-3.5 py-2 rounded-lg shrink-0 transition"
+                  >
+                    Open →
+                  </Link>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
@@ -352,20 +505,25 @@ export default function StudentProfilePage() {
             {pausedEntries.map(([slug, rec]) => {
               const minsLeft = Math.max(1, Math.ceil(Number(rec?.timeLeft || 0) / 60));
               const ansCount = Object.keys(rec?.answers || {}).length;
+              const info = resolveTestDisplay(slug, rec);
+              const resumeHref = `/test-series/live-cbt?smartQuiz=${encodeURIComponent(slug)}${
+                info.seriesSlug ? `&series=${encodeURIComponent(info.seriesSlug)}` : ""
+              }${info.testId ? `&testId=${encodeURIComponent(info.testId)}` : ""}`;
               return (
                 <div
                   key={slug}
                   className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200"
                 >
-                  <div>
-                    <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">{slug}</div>
-                    <div className="text-[11px] font-semibold text-slate-600">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate">{info.title}</div>
+                    <div className="text-[11px] font-semibold text-slate-600 truncate">
+                      {info.seriesTitle ? `${info.seriesTitle} • ` : ""}
                       {ansCount} answered • ~{minsLeft} mins left
                     </div>
                   </div>
                   <Link
-                    href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slug)}`}
-                    className="inline-flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl"
+                    href={resumeHref}
+                    className="inline-flex items-center gap-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shrink-0"
                   >
                     <Play className="w-3.5 h-3.5" /> Resume Test
                   </Link>
@@ -396,18 +554,25 @@ export default function StudentProfilePage() {
               const mx = Math.max(1, Number(rec?.lastMax ?? rec?.firstMax ?? 100));
               const pct = Math.max(0, Math.min(100, (sc / mx) * 100));
               const scStr = Number.isInteger(sc) ? String(sc) : sc.toFixed(2).replace(/\.?0+$/, "");
+              const info = resolveTestDisplay(slug, rec);
+              const extraQuery = `${info.seriesSlug ? `&series=${encodeURIComponent(info.seriesSlug)}` : ""}${
+                info.testId ? `&testId=${encodeURIComponent(info.testId)}` : ""
+              }`;
               return (
                 <div
                   key={slug}
                   className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate">{slug}</div>
+                    <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate">{info.title}</div>
+                    {info.seriesTitle && (
+                      <div className="text-[11px] font-semibold text-slate-500 truncate">{info.seriesTitle}</div>
+                    )}
                     <div className="flex items-center gap-2.5">
                       <div className="eca-score-track flex-1 max-w-xs h-2 bg-slate-200 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full ${(() => {
-                            const c = computeExamCutoff({ score: sc, maxMarks: mx, examHint: slug });
+                            const c = computeExamCutoff({ score: sc, maxMarks: mx, examHint: `${info.title} ${info.seriesTitle} ${slug}` });
                             return c.bottleStatus === "green"
                               ? "bg-emerald-500"
                               : c.bottleStatus === "yellow"
@@ -424,13 +589,13 @@ export default function StudentProfilePage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Link
-                      href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slug)}&mode=solutions`}
+                      href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slug)}&mode=solutions${extraQuery}`}
                       className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg"
                     >
                       Solutions
                     </Link>
                     <Link
-                      href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slug)}`}
+                      href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slug)}${extraQuery}`}
                       className="bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-extrabold px-3 py-1.5 rounded-lg"
                     >
                       Re-Attempt
