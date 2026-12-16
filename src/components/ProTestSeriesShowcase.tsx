@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Calendar,
   CheckCircle2,
@@ -33,7 +34,7 @@ import { silentDownloadPdf } from "@/lib/silentPdfDownload";
 import RazorpayPayButton from "@/components/RazorpayPayButton";
 import SeriesOverallLeaderboard from "@/components/SeriesOverallLeaderboard";
 import DeepShareButton from "@/components/DeepShareButton";
-import { readInstantCache, writeInstantCache, prewarmSmartQuiz } from "@/lib/instantCache";
+import { readInstantCache, writeInstantCache, prewarmSmartQuiz, prewarmSmartQuizBatch } from "@/lib/instantCache";
 
 function resolveBannerDisplayUrl(rawUrl?: string, programId?: string): string {
   const u = String(rawUrl || "").trim();
@@ -74,6 +75,7 @@ function renderHighlightIcon(text: string) {
 }
 
 export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "hi" }) {
+  const router = useRouter();
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
   const programsRef = useRef<TestSeriesProgram[]>([]);
   const [loading, setLoading] = useState(true);
@@ -215,6 +217,62 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   };
 
   const isHi = lang === "hi";
+
+  // Layer 1: Preload Live CBT route JS bundle as soon as Test Series opens
+  useEffect(() => {
+    try {
+      router.prefetch("/test-series/live-cbt");
+    } catch {}
+  }, [router]);
+
+  // Layer 2: Auto-prefetch Paused test + first 3 unlocked tests silently in background when opening a series
+  useEffect(() => {
+    if (!selectedId || programs.length === 0) return;
+    const prog = programs.find((p) => p.id === selectedId);
+    if (!prog || !Array.isArray(prog.tests) || prog.tests.length === 0) return;
+
+    const unlockSt = getItemUnlockState(prog.id);
+    const isFreeSeries = Number(prog.priceInr || 0) <= 0;
+    const seriesUnlocked = isFreeSeries || unlockSt.status === "approved";
+
+    const prioritySlugs: string[] = [];
+    // 1st priority: any paused test in this series
+    for (const t of prog.tests) {
+      const sk = (t.linkedSmartQuizSlug || "").trim();
+      if (sk && pausedStats[sk]) {
+        prioritySlugs.push(sk);
+      }
+    }
+    // 2nd priority: first unlocked/demo-free tests in the currently active tab
+    const isFullTest = (t: ScheduledSeriesTest) => {
+      const syl = (t.syllabus || "").toLowerCase();
+      if (syl.includes("sectional")) return false;
+      if (syl.includes("full")) return true;
+      const ttl = (t.titleEn || "").toLowerCase();
+      return (
+        ttl.includes("general studies paper-1") ||
+        ttl.includes("general studies paper-2") ||
+        ttl.includes("csat")
+      );
+    };
+    const tabTests = prog.tests.filter((t) =>
+      activeSectionTab === "full" ? isFullTest(t) : !isFullTest(t)
+    );
+    const orderedTests = tabTests.length > 0 ? tabTests : prog.tests;
+    for (const t of orderedTests) {
+      const sk = (t.linkedSmartQuizSlug || "").trim();
+      if (!sk) continue;
+      const isOpen =
+        seriesUnlocked || Boolean(t.isDemoFree || t.manualOverride === "force_unlocked");
+      if (isOpen && isTestTimeReached(t)) {
+        prioritySlugs.push(sk);
+      }
+      if (prioritySlugs.length >= 4) break;
+    }
+
+    if (prioritySlugs.length === 0) return;
+    return prewarmSmartQuizBatch(prioritySlugs, 3);
+  }, [selectedId, programs, activeSectionTab, pausedStats, refreshTick]);
 
   useEffect(() => {
     let urlApplied = false;
@@ -938,6 +996,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-nowrap sm:items-center sm:gap-2">
                             <Link
                               href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}`}
+                              onMouseEnter={() => prewarmSmartQuiz(slugKey)}
+                              onFocus={() => prewarmSmartQuiz(slugKey)}
                               onPointerDown={() => prewarmSmartQuiz(slugKey)}
                               onTouchStart={() => prewarmSmartQuiz(slugKey)}
                               onClick={saveCbtNavMeta}
@@ -966,6 +1026,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                             {isAttempted ? (
                               <Link
                                 href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}&mode=solutions`}
+                                onMouseEnter={() => prewarmSmartQuiz(slugKey)}
+                                onFocus={() => prewarmSmartQuiz(slugKey)}
                                 onPointerDown={() => prewarmSmartQuiz(slugKey)}
                                 onTouchStart={() => prewarmSmartQuiz(slugKey)}
                                 onClick={saveCbtNavMeta}
@@ -996,6 +1058,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                             {isAttempted ? (
                               <Link
                                 href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}&mode=scorecard`}
+                                onMouseEnter={() => prewarmSmartQuiz(slugKey)}
+                                onFocus={() => prewarmSmartQuiz(slugKey)}
                                 onPointerDown={() => prewarmSmartQuiz(slugKey)}
                                 onTouchStart={() => prewarmSmartQuiz(slugKey)}
                                 onClick={saveCbtNavMeta}
@@ -1149,6 +1213,10 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   </div>
                   <Link
                     href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(firstPausedTest.linkedSmartQuizSlug)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(firstPausedTest.id)}&lang=${lang}`}
+                    onMouseEnter={() => prewarmSmartQuiz(firstPausedTest.linkedSmartQuizSlug || "")}
+                    onFocus={() => prewarmSmartQuiz(firstPausedTest.linkedSmartQuizSlug || "")}
+                    onPointerDown={() => prewarmSmartQuiz(firstPausedTest.linkedSmartQuizSlug || "")}
+                    onTouchStart={() => prewarmSmartQuiz(firstPausedTest.linkedSmartQuizSlug || "")}
                     className="inline-flex items-center gap-1 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg shrink-0 transition"
                   >
                     <Play className="w-3 h-3" /> {isHi ? "जारी रखें" : "Resume"}

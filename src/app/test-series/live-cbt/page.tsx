@@ -358,7 +358,7 @@ export default function LiveCbtSimulatorPage() {
 
       const [progRes, quizRes] = await Promise.allSettled([
         fetch("/api/test-series-programs?_t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()),
-        fetch("/api/smart-quizzes?slug=" + encodeURIComponent(slug) + "&_t=" + Date.now(), { cache: "no-store" }).then((r) => r.json()),
+        fetch("/api/smart-quizzes?slug=" + encodeURIComponent(slug)).then((r) => r.json()),
       ]);
 
       if (progRes.status === "fulfilled") {

@@ -28,8 +28,9 @@ export function writeInstantCache<T>(key: string, data: T): void {
 }
 
 /**
- * Pre-warms a Smart Quiz JSON into sessionStorage right when a student touches/hovers
- * Attempt Live Test / Resume Test / Solutions so Live CBT renders at 0ms.
+ * Pre-warms a Smart Quiz JSON into sessionStorage via Vercel Edge CDN cache
+ * right when a student opens a Test Series or hovers/touches Attempt / Resume / Solutions
+ * so Live CBT renders at 0ms.
  */
 export function prewarmSmartQuiz(slug: string): void {
   if (typeof window === "undefined") return;
@@ -41,7 +42,7 @@ export function prewarmSmartQuiz(slug: string): void {
   } catch {}
 
   prewarmingSlugs.add(clean);
-  fetch(`/api/smart-quizzes?slug=${encodeURIComponent(clean)}`, { cache: "no-store" })
+  fetch(`/api/smart-quizzes?slug=${encodeURIComponent(clean)}`)
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => {
       const matched =
@@ -59,4 +60,60 @@ export function prewarmSmartQuiz(slug: string): void {
     .finally(() => {
       prewarmingSlugs.delete(clean);
     });
+}
+
+/**
+ * Silently pre-warms a prioritized list of quiz slugs in staggered idle slices
+ * so opening a Test Series warms up the Paused test + top 2-3 unlocked tests
+ * without ever blocking scrolling or UI responsiveness.
+ */
+export function prewarmSmartQuizBatch(slugs: string[], maxCount = 3): () => void {
+  if (typeof window === "undefined" || !Array.isArray(slugs) || slugs.length === 0) {
+    return () => {};
+  }
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of slugs) {
+    const clean = (raw || "").trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    unique.push(clean);
+    if (unique.length >= maxCount) break;
+  }
+  if (unique.length === 0) return () => {};
+
+  let cancelled = false;
+  const timers: number[] = [];
+
+  const runStaggered = () => {
+    unique.forEach((slug, i) => {
+      const tid = window.setTimeout(() => {
+        if (!cancelled) prewarmSmartQuiz(slug);
+      }, i * 260);
+      timers.push(tid);
+    });
+  };
+
+  const ric = (window as any).requestIdleCallback;
+  let idleId: number | null = null;
+  if (typeof ric === "function") {
+    idleId = ric(() => {
+      if (!cancelled) runStaggered();
+    }, { timeout: 900 });
+  } else {
+    const tid = window.setTimeout(() => {
+      if (!cancelled) runStaggered();
+    }, 180);
+    timers.push(tid);
+  }
+
+  return () => {
+    cancelled = true;
+    timers.forEach((t) => window.clearTimeout(t));
+    if (idleId !== null && typeof (window as any).cancelIdleCallback === "function") {
+      try {
+        (window as any).cancelIdleCallback(idleId);
+      } catch {}
+    }
+  };
 }

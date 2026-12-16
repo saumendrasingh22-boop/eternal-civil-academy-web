@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
 const STATE_KEY = "smart_quizzes_v1";
+const QUIZ_CACHE_TTL_MS = 3 * 60 * 1000; // 3-minute warm server cache per quiz slug
+const _quizSlugCache = new Map<string, { expiresAt: number; quiz: SmartQuizItem }>();
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -144,10 +146,29 @@ export async function GET(req: NextRequest) {
     const slug = searchParams.get("slug");
     const sb = getSupabaseAdmin();
     if (slug) {
+      const cleanSlug = slug.trim().toLowerCase();
+      const bypassCache = Boolean(searchParams.get("_t"));
+      if (!bypassCache) {
+        const hit = _quizSlugCache.get(cleanSlug);
+        if (hit && hit.expiresAt > Date.now()) {
+          return NextResponse.json(
+            { quiz: hit.quiz },
+            { headers: { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" } }
+          );
+        }
+      }
       const found = sb ? await loadQuizBySlug(sb, slug) : null;
+      if (found) {
+        _quizSlugCache.set(cleanSlug, { expiresAt: Date.now() + QUIZ_CACHE_TTL_MS, quiz: found });
+      }
       return NextResponse.json(
         { quiz: found },
-        { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" } }
+        {
+          headers:
+            bypassCache || !found
+              ? { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
+              : { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" },
+        }
       );
     }
 
@@ -171,6 +192,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  _quizSlugCache.clear();
   const authorized = await verifyAdminRequest(req);
   if (!authorized) {
     return NextResponse.json({ ok: false, error: "Admin login required" }, { status: 401 });
