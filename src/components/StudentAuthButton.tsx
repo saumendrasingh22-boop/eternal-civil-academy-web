@@ -66,6 +66,9 @@ export default function StudentAuthButton({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const menuWrapperRef = useRef<HTMLDivElement | null>(null);
+  const [drawerDragX, setDrawerDragX] = useState(0);
+  const [drawerDragging, setDrawerDragging] = useState(false);
+  const dragRef = useRef<{ x: number; y: number; time: number; locked: null | "h" | "v"; moved: boolean } | null>(null);
 
   const refreshLocalProfile = () => {
     const snap = readLocalStudentSnapshot();
@@ -200,23 +203,98 @@ export default function StudentAuthButton({
   useEffect(() => {
     if (!profileMenuOpen) {
       setEditingName(false);
+      setDrawerDragX(0);
+      setDrawerDragging(false);
       return;
     }
-    const onClickOutside = (e: MouseEvent) => {
-      if (menuWrapperRef.current && !menuWrapperRef.current.contains(e.target as Node)) {
-        setProfileMenuOpen(false);
-      }
-    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setProfileMenuOpen(false);
     };
-    document.addEventListener("mousedown", onClickOutside);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("mousedown", onClickOutside);
       document.removeEventListener("keydown", onKey);
     };
   }, [profileMenuOpen]);
+
+  const finishLeftDrag = (dx: number, startTime: number) => {
+    const dt = Math.max(1, Date.now() - startTime);
+    const vx = Math.abs(dx) / dt;
+    if (dx < -65 || (dx < -28 && vx > 0.45)) {
+      setProfileMenuOpen(false);
+    }
+    setDrawerDragging(false);
+    setDrawerDragX(0);
+    dragRef.current = null;
+  };
+
+  const handleLeftTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    dragRef.current = { x: t.clientX, y: t.clientY, time: Date.now(), locked: null, moved: false };
+  };
+
+  const handleLeftTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const st = dragRef.current;
+    if (!st || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - st.x;
+    const dy = t.clientY - st.y;
+    if (!st.locked) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      st.locked = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+    }
+    if (st.locked !== "h") return;
+    const clamped = Math.min(0, dx);
+    st.moved = true;
+    setDrawerDragging(true);
+    setDrawerDragX(clamped);
+  };
+
+  const handleLeftTouchEnd = () => {
+    const st = dragRef.current;
+    if (!st) return;
+    if (st.moved) {
+      finishLeftDrag(drawerDragX, st.time);
+    } else {
+      dragRef.current = null;
+    }
+  };
+
+  const handleLeftMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const tag = (e.target as HTMLElement)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startTime = Date.now();
+    let locked: null | "h" | "v" = null;
+    let lastDx = 0;
+
+    const onMove = (ev: MouseEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!locked) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        locked = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+      }
+      if (locked !== "h") return;
+      const clamped = Math.min(0, dx);
+      lastDx = clamped;
+      setDrawerDragging(true);
+      setDrawerDragX(clamped);
+    };
+
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      if (locked === "h") {
+        finishLeftDrag(lastDx, startTime);
+      }
+    };
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -430,130 +508,190 @@ export default function StudentAuthButton({
         </button>
       )}
 
-      {/* Testbook-style Top-Left Profile Popover Card */}
-      {user && profileMenuOpen && (
-        <div className="absolute left-0 top-[calc(100%+10px)] z-[9999] w-72 sm:w-80 bg-white text-slate-900 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
-          <div className="bg-gradient-to-br from-[#0B1B3D] via-[#102552] to-[#14347A] text-white p-4">
-            <div className="flex items-center gap-3">
-              <div className="relative shrink-0">
-                {activeAvatar ? (
-                  <img
-                    src={activeAvatar}
-                    alt={displayName}
-                    className="w-14 h-14 rounded-full object-cover border-2 border-[#FF9933]"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-full bg-[#FF9933] text-[#0B1B3D] text-xl font-black flex items-center justify-center border-2 border-white/30">
-                    {initial}
+      {/* Smooth Left Slide-In Student Profile Drawer (Swipe / Drag Left to Close) */}
+      {mounted &&
+        user &&
+        createPortal(
+          <div
+            className={`fixed inset-0 z-[10040] ${
+              profileMenuOpen ? "pointer-events-auto" : "pointer-events-none"
+            }`}
+            aria-hidden={!profileMenuOpen}
+          >
+            {/* Fading Backdrop */}
+            <div
+              onClick={() => setProfileMenuOpen(false)}
+              style={{
+                opacity: profileMenuOpen
+                  ? drawerDragging
+                    ? Math.max(0.08, 1 - Math.abs(drawerDragX) / 280)
+                    : 1
+                  : 0,
+              }}
+              className={`absolute inset-0 bg-slate-950/45 backdrop-blur-[1px] ${
+                drawerDragging ? "transition-none" : "transition-opacity duration-300 ease-out"
+              }`}
+            />
+
+            {/* Left Slide-In Panel */}
+            <aside
+              role="dialog"
+              aria-label="Student Profile Drawer"
+              onTouchStart={handleLeftTouchStart}
+              onTouchMove={handleLeftTouchMove}
+              onTouchEnd={handleLeftTouchEnd}
+              onTouchCancel={handleLeftTouchEnd}
+              onMouseDown={handleLeftMouseDown}
+              style={{
+                transform: profileMenuOpen
+                  ? `translate3d(${drawerDragX}px, 0, 0)`
+                  : "translate3d(-100%, 0, 0)",
+                touchAction: "pan-y",
+              }}
+              className={`fixed top-0 left-0 bottom-0 z-[10041] w-[82vw] max-w-[320px] bg-white text-slate-900 border-r border-slate-200 shadow-2xl flex flex-col overflow-hidden select-none ${
+                drawerDragging
+                  ? "transition-none"
+                  : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              }`}
+            >
+              {/* Drawer Header */}
+              <div className="bg-gradient-to-br from-[#0B1B3D] via-[#102552] to-[#14347A] text-white p-4 pt-5 relative">
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen(false)}
+                  aria-label="Close Profile Drawer"
+                  className="absolute top-3 right-3 p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+
+                <div className="flex items-center gap-3 pr-8">
+                  <div className="relative shrink-0">
+                    {activeAvatar ? (
+                      <img
+                        src={activeAvatar}
+                        alt={displayName}
+                        className="w-14 h-14 rounded-full object-cover border-2 border-[#FF9933]"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-full bg-[#FF9933] text-[#0B1B3D] text-xl font-black flex items-center justify-center border-2 border-white/30">
+                        {initial}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      disabled={photoBusy}
+                      onClick={() => fileInputRef.current?.click()}
+                      title="फोटो लगाएँ / बदलें"
+                      aria-label="Change Profile Photo"
+                      className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#FF9933] hover:bg-amber-400 text-[#0B1B3D] flex items-center justify-center shadow ring-2 ring-[#0B1B3D] transition"
+                    >
+                      {photoBusy ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Camera className="w-3.5 h-3.5 stroke-[2.4]" />
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    {editingName ? (
+                      <form onSubmit={handleSaveQuickName} className="flex items-center gap-1">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={nameDraft}
+                          onChange={(e) => setNameDraft(e.target.value)}
+                          placeholder="NAME"
+                          className="w-full min-w-0 px-2 py-1 rounded-md text-xs font-bold text-slate-900 bg-white focus:outline-none select-text"
+                        />
+                        <button
+                          type="submit"
+                          className="px-2 py-1 rounded-md bg-[#FF9933] text-[#0B1B3D] text-[11px] font-black shrink-0"
+                        >
+                          Save
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <div className="text-sm font-black truncate">{displayName}</div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNameDraft(displayName);
+                            setEditingName(true);
+                          }}
+                          title="Edit Name"
+                          className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white shrink-0"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+                    <div className="text-[11px] text-slate-300 truncate mt-0.5">{user.email}</div>
+                  </div>
+                </div>
+
+                {popoverToast && (
+                  <div className="mt-2.5 text-[11px] font-extrabold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-lg px-2.5 py-1 text-center">
+                    {popoverToast}
                   </div>
                 )}
+              </div>
+
+              {/* Drawer Actions */}
+              <div className="p-3 space-y-1.5 flex-1 overflow-y-auto">
+                <Link
+                  href="/profile"
+                  onClick={() => setProfileMenuOpen(false)}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-[#0B1B3D] hover:bg-slate-100 transition"
+                >
+                  <Award className="w-4 h-4 text-[#14347A]" />
+                  <span>My Profile &amp; Performance</span>
+                </Link>
+
                 <button
                   type="button"
                   disabled={photoBusy}
                   onClick={() => fileInputRef.current?.click()}
-                  title="फोटो लगाएँ / बदलें"
-                  aria-label="Change Profile Photo"
-                  className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#FF9933] hover:bg-amber-400 text-[#0B1B3D] flex items-center justify-center shadow ring-2 ring-[#0B1B3D] transition"
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-slate-700 hover:bg-slate-100 transition"
                 >
-                  {photoBusy ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Camera className="w-3.5 h-3.5 stroke-[2.4]" />
-                  )}
+                  <Camera className="w-4 h-4 text-[#FF9933]" />
+                  <span>{photoBusy ? "Uploading Photo..." : "Upload / Change Photo"}</span>
+                </button>
+
+                {customPhoto && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveCustomPhoto}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 transition"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remove Custom Photo</span>
+                  </button>
+                )}
+
+                <div className="border-t border-slate-200 my-2" />
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold text-[#E60000] hover:bg-red-50 transition"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Logout</span>
                 </button>
               </div>
 
-              <div className="min-w-0 flex-1">
-                {editingName ? (
-                  <form onSubmit={handleSaveQuickName} className="flex items-center gap-1">
-                    <input
-                      type="text"
-                      autoFocus
-                      value={nameDraft}
-                      onChange={(e) => setNameDraft(e.target.value)}
-                      placeholder="NAME"
-                      className="w-full min-w-0 px-2 py-1 rounded-md text-xs font-bold text-slate-900 bg-white focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      className="px-2 py-1 rounded-md bg-[#FF9933] text-[#0B1B3D] text-[11px] font-black shrink-0"
-                    >
-                      Save
-                    </button>
-                  </form>
-                ) : (
-                  <div className="flex items-center gap-1.5">
-                    <div className="text-sm font-black truncate">{displayName}</div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNameDraft(displayName);
-                        setEditingName(true);
-                      }}
-                      title="Edit Name"
-                      className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white shrink-0"
-                    >
-                      <Pencil className="w-3 h-3" />
-                    </button>
-                  </div>
-                )}
-                <div className="text-[11px] text-slate-300 truncate">{user.email}</div>
-
+              {/* Subtle bottom swipe hint */}
+              <div className="px-4 py-2.5 border-t border-slate-100 text-[10px] font-semibold text-slate-400 text-center">
+                ← Swipe left or tap outside to close
               </div>
-            </div>
-
-            {popoverToast && (
-              <div className="mt-2.5 text-[11px] font-extrabold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-lg px-2.5 py-1 text-center">
-                {popoverToast}
-              </div>
-            )}
-          </div>
-
-          <div className="p-2.5 space-y-1">
-            <Link
-              href="/profile"
-              onClick={() => setProfileMenuOpen(false)}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold text-[#0B1B3D] hover:bg-slate-100 transition"
-            >
-              <Award className="w-4 h-4 text-[#14347A]" />
-              <span>My Profile &amp; Performance</span>
-            </Link>
-
-            <button
-              type="button"
-              disabled={photoBusy}
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold text-slate-700 hover:bg-slate-100 transition"
-            >
-              <Camera className="w-4 h-4 text-[#FF9933]" />
-              <span>{photoBusy ? "Uploading Photo..." : "Upload / Change Photo"}</span>
-            </button>
-
-            {customPhoto && (
-              <button
-                type="button"
-                onClick={handleRemoveCustomPhoto}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 transition"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Remove Custom Photo</span>
-              </button>
-            )}
-
-            <div className="border-t border-slate-200 my-1" />
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold text-[#E60000] hover:bg-red-50 transition"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Logout</span>
-            </button>
-          </div>
-        </div>
-      )}
+            </aside>
+          </div>,
+          document.body
+        )}
 
       {mounted &&
         modalOpen &&

@@ -121,6 +121,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeSectionTab, setActiveSectionTab] = useState<"sectional" | "full">("sectional");
+  const [testStatusFilter, setTestStatusFilter] = useState<"all" | "unattempted" | "paused" | "attempted">("all");
   const [showScheduleModalId, setShowScheduleModalId] = useState<string | null>(null);
   const [sharedTargetTestId, setSharedTargetTestId] = useState<string | null>(null);
   const [pendingReturnTest, setPendingReturnTest] = useState<{ testId: string; tab?: "sectional" | "full" } | null>(null);
@@ -419,6 +420,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     lastOpenedSeriesIdRef.current = prog.id;
     setPendingReturnTest(null);
     setSelectedId(prog.id);
+    setTestStatusFilter("all");
     setActiveSectionTab("sectional");
     try {
       if (typeof window !== "undefined") {
@@ -861,8 +863,16 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                               title={`Cut-off: ${cardCutoff.cutoffLow}–${cardCutoff.cutoffHigh}`}
                             />
                           </div>
-                          <span className="text-xs font-extrabold text-[#0B1B3D] whitespace-nowrap tabular-nums">
-                            {formattedScoreVal} / {safeMaxVal}
+                          <span className="text-xs font-extrabold text-[#0B1B3D] whitespace-nowrap tabular-nums inline-flex items-center gap-1.5">
+                            <span>{formattedScoreVal} / {safeMaxVal}</span>
+                            {st && Number(st.attempts) >= 2 && Number(st.lastScore ?? 0) > Number(st.firstScore ?? 0) && (
+                              <span
+                                title={isHi ? "पहले अटेम्प्ट से सुधार" : "Improved since 1st attempt"}
+                                className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md"
+                              >
+                                +{(Number(st.lastScore) - Number(st.firstScore)).toFixed(1).replace(/\.0$/, "")} ↑
+                              </span>
+                            )}
                           </span>
                         </div>
                       );
@@ -1095,8 +1105,43 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               );
           };
 
+          const firstPausedTest = tests.find((t) => {
+            const sk = (t.linkedSmartQuizSlug || "").trim();
+            return Boolean(sk && pausedStats[sk] && Number(pausedStats[sk].timeLeft) > 0);
+          });
+          const matchesStatusFilter = (t: ScheduledSeriesTest) => {
+            if (testStatusFilter === "all") return true;
+            const sk = (t.linkedSmartQuizSlug || "").trim();
+            const isP = Boolean(sk && pausedStats[sk] && Number(pausedStats[sk].timeLeft) > 0);
+            const isA = Boolean(sk && attemptStats[sk] && Number(attemptStats[sk].attempts) > 0);
+            if (testStatusFilter === "paused") return isP;
+            if (testStatusFilter === "attempted") return isA;
+            return !isA && !isP;
+          };
+          const visibleSectional = sectionalTests.filter(matchesStatusFilter);
+          const visibleFull = fullLengthTests.filter(matchesStatusFilter);
+
           return (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
+              {/* Ultra-slim 1-line Continue Paused strip (appears ONLY when user has a paused test here) */}
+              {firstPausedTest && firstPausedTest.linkedSmartQuizSlug && (
+                <div className="flex items-center justify-between gap-2.5 bg-amber-50/90 border border-amber-200 rounded-xl px-3.5 py-2">
+                  <div className="min-w-0 flex items-center gap-2 text-xs">
+                    <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                    <span className="font-extrabold text-[#0B1B3D] truncate">
+                      {isHi ? "अधूरा टेस्ट जारी रखें:" : "Continue Paused:"}{" "}
+                      {isHi ? firstPausedTest.titleHi || firstPausedTest.titleEn : firstPausedTest.titleEn}
+                    </span>
+                  </div>
+                  <Link
+                    href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(firstPausedTest.linkedSmartQuizSlug)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(firstPausedTest.id)}&lang=${lang}`}
+                    className="inline-flex items-center gap-1 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg shrink-0 transition"
+                  >
+                    <Play className="w-3 h-3" /> {isHi ? "जारी रखें" : "Resume"}
+                  </Link>
+                </div>
+              )}
+
               {/* Two Side-by-Side Section Boxes: Left = SECTIONAL TESTS, Right = FULL LENGTH TESTS */}
               <div className="grid grid-cols-2 gap-3">
                 <button
@@ -1123,11 +1168,35 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 </button>
               </div>
 
+              {tests.length >= 4 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {([
+                    ["all", isHi ? "सभी" : "All"],
+                    ["unattempted", isHi ? "बाकी" : "Unattempted"],
+                    ["paused", isHi ? "पॉज़्ड" : "Paused"],
+                    ["attempted", isHi ? "पूर्ण" : "Attempted"],
+                  ] as Array<["all" | "unattempted" | "paused" | "attempted", string]>).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setTestStatusFilter(k)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap transition ${
+                        testStatusFilter === k
+                          ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                          : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {activeSectionTab === "sectional" && (sectionalTests.length > 0 || fullLengthTests.length === 0) ? (
                 <div className="space-y-4">
                   <div className="space-y-3">
-                    {sectionalTests.length > 0 ? (
-                      sectionalTests.map((t, idx) => renderTestCard(t, idx + 1))
+                    {visibleSectional.length > 0 ? (
+                      visibleSectional.map((t, idx) => renderTestCard(t, idx + 1))
                     ) : (
                       <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
                         Sectional Tests will be uploaded soon.
@@ -1147,15 +1216,15 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                         </span>
                       </div>
                       <div className="space-y-3">
-                        {fullLengthTests.map((t, idx) => renderTestCard(t, idx + 1))}
+                        {visibleFull.map((t, idx) => renderTestCard(t, idx + 1))}
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {fullLengthTests.length > 0 ? (
-                    fullLengthTests.map((t, idx) => renderTestCard(t, idx + 1))
+                  {visibleFull.length > 0 ? (
+                    visibleFull.map((t, idx) => renderTestCard(t, idx + 1))
                   ) : (
                     <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
                       Full Length Tests will be uploaded soon.

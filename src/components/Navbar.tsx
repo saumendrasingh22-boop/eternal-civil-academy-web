@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Send, Menu, X, ShieldCheck, ChevronDown, ArrowLeft } from "lucide-react";
@@ -25,6 +26,105 @@ export default function Navbar() {
     } catch {}
   };
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [drawerMounted, setDrawerMounted] = useState(false);
+  const [rightDragX, setRightDragX] = useState(0);
+  const [rightDragging, setRightDragging] = useState(false);
+  const rightDragRef = useRef<{ x: number; y: number; time: number; locked: null | "h" | "v"; moved: boolean } | null>(null);
+
+  useEffect(() => {
+    setDrawerMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) {
+      setRightDragX(0);
+      setRightDragging(false);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mobileMenuOpen]);
+
+  const finishRightDrag = (dx: number, startTime: number) => {
+    const dt = Math.max(1, Date.now() - startTime);
+    const vx = Math.abs(dx) / dt;
+    if (dx > 65 || (dx > 28 && vx > 0.45)) {
+      setMobileMenuOpen(false);
+    }
+    setRightDragging(false);
+    setRightDragX(0);
+    rightDragRef.current = null;
+  };
+
+  const handleRightTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    rightDragRef.current = { x: t.clientX, y: t.clientY, time: Date.now(), locked: null, moved: false };
+  };
+
+  const handleRightTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const st = rightDragRef.current;
+    if (!st || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - st.x;
+    const dy = t.clientY - st.y;
+    if (!st.locked) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      st.locked = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+    }
+    if (st.locked !== "h") return;
+    const clamped = Math.max(0, dx);
+    st.moved = true;
+    setRightDragging(true);
+    setRightDragX(clamped);
+  };
+
+  const handleRightTouchEnd = () => {
+    const st = rightDragRef.current;
+    if (!st) return;
+    if (st.moved) {
+      finishRightDrag(rightDragX, st.time);
+    } else {
+      rightDragRef.current = null;
+    }
+  };
+
+  const handleRightMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startTime = Date.now();
+    let locked: null | "h" | "v" = null;
+    let lastDx = 0;
+
+    const onMove = (ev: MouseEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!locked) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        locked = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+      }
+      if (locked !== "h") return;
+      const clamped = Math.max(0, dx);
+      lastDx = clamped;
+      setRightDragging(true);
+      setRightDragX(clamped);
+    };
+
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      if (locked === "h") {
+        finishRightDrag(lastDx, startTime);
+      }
+    };
+
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
   const [navLinks, setNavLinks] = useState<NavTabItem[]>(DEFAULT_NAV_ITEMS);
 
   const pathname = usePathname() || "/";
@@ -277,52 +377,126 @@ export default function Navbar() {
         </div>
       </nav>
 
-      {/* Mobile Drawer Menu */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden bg-[#08132B] text-white px-4 py-4 space-y-1.5 border-t border-white/10 max-h-[80vh] overflow-y-auto">
-          {navLinks.map((item) => {
-            const active = isNavActive(item.href);
-            return (
-              <Link
-                key={item.id || item.href}
-                href={item.href}
-                replace={pathname !== "/"}
-                aria-current={active ? "page" : undefined}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center justify-between py-2.5 px-3 rounded-lg text-sm border-b border-white/5 transition ${
-                  active
-                    ? "bg-white/15 text-white font-extrabold border-l-4 border-l-[#E60000]"
-                    : "font-semibold hover:bg-white/10"
-                }`}
-              >
-                <span>{item.label}</span>
-                {active && <span className="w-2 h-2 rounded-full bg-[#E60000] shrink-0" />}
-              </Link>
-            );
-          })}
-          <Link
-            href="/join-us"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block py-2.5 px-3 rounded-lg text-sm font-bold text-white hover:bg-white/10 border-b border-white/5"
+      {/* Smooth Right Slide-In Menu Drawer (Swipe / Drag Right to Close) */}
+      {drawerMounted &&
+        createPortal(
+          <div
+            className={`fixed inset-0 z-[10040] ${
+              mobileMenuOpen ? "pointer-events-auto" : "pointer-events-none"
+            }`}
+            aria-hidden={!mobileMenuOpen}
           >
-            Join Us
-          </Link>
-          <Link
-            href="/contact-us"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block py-2.5 px-3 rounded-lg text-sm font-bold text-white hover:bg-white/10 border-b border-white/5"
-          >
-            Contact Us
-          </Link>
-          <Link
-            href="/admin"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block py-2.5 px-3 rounded-lg text-sm font-bold text-yellow-300 hover:bg-white/10"
-          >
-            Admin Panel
-          </Link>
-        </div>
-      )}
+            {/* Fading Backdrop */}
+            <div
+              onClick={() => setMobileMenuOpen(false)}
+              style={{
+                opacity: mobileMenuOpen
+                  ? rightDragging
+                    ? Math.max(0.08, 1 - Math.abs(rightDragX) / 280)
+                    : 1
+                  : 0,
+              }}
+              className={`absolute inset-0 bg-slate-950/45 backdrop-blur-[1px] ${
+                rightDragging ? "transition-none" : "transition-opacity duration-300 ease-out"
+              }`}
+            />
+
+            {/* Right Slide-In Panel */}
+            <aside
+              role="dialog"
+              aria-label="Navigation Menu"
+              onTouchStart={handleRightTouchStart}
+              onTouchMove={handleRightTouchMove}
+              onTouchEnd={handleRightTouchEnd}
+              onTouchCancel={handleRightTouchEnd}
+              onMouseDown={handleRightMouseDown}
+              style={{
+                transform: mobileMenuOpen
+                  ? `translate3d(${rightDragX}px, 0, 0)`
+                  : "translate3d(100%, 0, 0)",
+                touchAction: "pan-y",
+              }}
+              className={`fixed top-0 right-0 bottom-0 z-[10041] w-[82vw] max-w-[320px] bg-[#08132B] text-white border-l border-white/10 shadow-2xl flex flex-col overflow-hidden select-none ${
+                rightDragging
+                  ? "transition-none"
+                  : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              }`}
+            >
+              {/* Drawer Header */}
+              <div className="px-4 py-3.5 bg-[#0B1B3D] border-b border-white/10 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <img
+                    src="/logo.jpg"
+                    alt="ECA"
+                    className="h-7 w-7 rounded-md object-contain bg-white shrink-0"
+                  />
+                  <span className="text-xs font-extrabold tracking-wide text-white truncate">
+                    MENU &amp; SECTIONS
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close Menu"
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Scrollable Menu Links */}
+              <div className="px-3.5 py-3 space-y-1 flex-1 overflow-y-auto">
+                {navLinks.map((item) => {
+                  const active = isNavActive(item.href);
+                  return (
+                    <Link
+                      key={item.id || item.href}
+                      href={item.href}
+                      replace={pathname !== "/"}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`flex items-center justify-between py-2.5 px-3 rounded-xl text-sm border-b border-white/5 transition ${
+                        active
+                          ? "bg-white/15 text-white font-extrabold border-l-4 border-l-[#E60000]"
+                          : "font-semibold hover:bg-white/10"
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {active && <span className="w-2 h-2 rounded-full bg-[#E60000] shrink-0" />}
+                    </Link>
+                  );
+                })}
+                <Link
+                  href="/join-us"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block py-2.5 px-3 rounded-xl text-sm font-bold text-white hover:bg-white/10 border-b border-white/5"
+                >
+                  Join Us
+                </Link>
+                <Link
+                  href="/contact-us"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block py-2.5 px-3 rounded-xl text-sm font-bold text-white hover:bg-white/10 border-b border-white/5"
+                >
+                  Contact Us
+                </Link>
+                <Link
+                  href="/admin"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block py-2.5 px-3 rounded-xl text-sm font-bold text-yellow-300 hover:bg-white/10"
+                >
+                  Admin Panel
+                </Link>
+              </div>
+
+              {/* Subtle bottom swipe hint */}
+              <div className="px-4 py-2.5 border-t border-white/10 text-[10px] font-semibold text-slate-400 text-center shrink-0">
+                Swipe right or tap outside to close →
+              </div>
+            </aside>
+          </div>,
+          document.body
+        )}
     </header>
   );
 }

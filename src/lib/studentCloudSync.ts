@@ -612,3 +612,98 @@ export function pushStudentCloudNow(immediate = false): Promise<{ ok: boolean; e
     }, 600);
   });
 }
+
+
+/**
+ * Fetches the live list of active devices (max 2) for the logged-in student.
+ */
+export async function fetchActiveDevices(): Promise<ActiveDeviceInfo[]> {
+  if (typeof window === "undefined") return [];
+  try {
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return [];
+    const { data } = await sb.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) return [];
+    const deviceId = getOrCreateDeviceId();
+    const deviceLabel = getDeviceLabel();
+    const res = await fetch(
+      `/api/student-sync?deviceId=${encodeURIComponent(deviceId)}&deviceLabel=${encodeURIComponent(deviceLabel)}`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      }
+    );
+    const json = await res.json().catch(() => null);
+    if (res.status === 403 && json?.revoked) {
+      await handleDeviceRevokedLocally();
+      return [];
+    }
+    if (Array.isArray(json?.activeDevices)) {
+      setCachedActiveDeviceCount(json.activeDevices);
+      return json.activeDevices;
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Revokes another logged-in device from the student's 2-device list immediately.
+ */
+export async function revokeOtherDevice(
+  targetDeviceId: string
+): Promise<{ ok: boolean; activeDevices?: ActiveDeviceInfo[]; error?: string }> {
+  if (typeof window === "undefined") return { ok: false, error: "Client only" };
+  try {
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return { ok: false, error: "Auth unavailable" };
+    const { data } = await sb.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) return { ok: false, error: "Not logged in" };
+    const res = await fetch("/api/student-sync", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        action: "revoke_device",
+        deviceId: getOrCreateDeviceId(),
+        deviceLabel: getDeviceLabel(),
+        targetDeviceId,
+      }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: json?.error || "Could not remove device" };
+    }
+    if (Array.isArray(json?.activeDevices)) {
+      setCachedActiveDeviceCount(json.activeDevices);
+    }
+    return { ok: true, activeDevices: json?.activeDevices || [] };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || "Network error" };
+  }
+}
+
+/**
+ * Removes a single saved/bookmarked question locally and syncs to cloud.
+ */
+export function removeSavedQuestionLocal(slugKey: string, qId: string | number): void {
+  if (typeof window === "undefined") return;
+  try {
+    const all = readJson<Record<string, Record<string, any>>>(KEYS.savedQuestions, {});
+    if (all[slugKey] && typeof all[slugKey] === "object") {
+      delete all[slugKey][String(qId)];
+      if (Object.keys(all[slugKey]).length === 0) {
+        delete all[slugKey];
+      }
+      writeJson(KEYS.savedQuestions, all);
+      broadcastProfileUpdate(readJson<StudentProfileMeta>(KEYS.profile, {}));
+      void pushStudentCloudNow();
+    }
+  } catch {}
+}

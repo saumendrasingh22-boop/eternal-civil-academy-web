@@ -206,6 +206,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, activeDevices });
     }
 
+    // Handle revoking another device from Profile -> Active Devices (Max 2)
+    if (action === "revoke_device") {
+      const targetDeviceId = String(body?.targetDeviceId || "").trim().slice(0, 80);
+      if (!targetDeviceId) {
+        return NextResponse.json({ ok: false, error: "Missing targetDeviceId" }, { status: 400 });
+      }
+      if (existingVal) {
+        activeDevices = activeDevices.filter((d) => d.deviceId !== targetDeviceId);
+        await verified.sb.from("site_cms_state").upsert(
+          {
+            state_key: rowKey,
+            state_value: { ...existingVal, activeDevices },
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "state_key" }
+        );
+      }
+      return NextResponse.json({ ok: true, activeDevices });
+    }
+
     const payload = body?.data && typeof body.data === "object" ? body.data : null;
     if (!payload) {
       return NextResponse.json({ ok: false, error: "Invalid sync payload" }, { status: 400 });

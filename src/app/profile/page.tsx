@@ -14,6 +14,13 @@ import {
   Camera,
   Trash2,
   Loader2,
+  Smartphone,
+  Monitor,
+  Lock,
+  ChevronDown,
+  ChevronUp,
+  Target,
+  TrendingUp,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import { computeExamCutoff } from "@/lib/examCutoffEngine";
@@ -26,7 +33,12 @@ import {
   formatStudentId,
   subscribeStudentSyncUpdates,
   logoutCurrentDeviceOnly,
+  fetchActiveDevices,
+  revokeOtherDevice,
+  removeSavedQuestionLocal,
+  getOrCreateDeviceId,
   type StudentProfileMeta,
+  type ActiveDeviceInfo,
 } from "@/lib/studentCloudSync";
 
 const PRESET_TARGET_EXAMS = [
@@ -47,11 +59,18 @@ export default function StudentProfilePage() {
   const [attempts, setAttempts] = useState<Record<string, any>>({});
   const [paused, setPaused] = useState<Record<string, any>>({});
   const [savedQCount, setSavedQCount] = useState(0);
+  const [savedQuestionsMap, setSavedQuestionsMap] = useState<Record<string, Record<string, any>>>({});
+  const [savedQFilter, setSavedQFilter] = useState<string>("all");
+  const [openSavedAnsMap, setOpenSavedAnsMap] = useState<Record<string, boolean>>({});
+  const [activeDevices, setActiveDevices] = useState<ActiveDeviceInfo[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [revokingDeviceId, setRevokingDeviceId] = useState<string>("");
   const [approvedOrders, setApprovedOrders] = useState<any[]>([]);
   const [testTitleMap, setTestTitleMap] = useState<
     Record<string, { title: string; titleHi?: string; seriesTitle?: string; seriesSlug?: string; testId?: string }>
   >({});
   const [courseTitleMap, setCourseTitleMap] = useState<Record<string, { title: string; titleHi?: string; seriesSlug?: string }>>({});
+  const [seriesCatalog, setSeriesCatalog] = useState<any[]>([]);
   const [saveToast, setSaveToast] = useState("");
   const [savingForm, setSavingForm] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -73,6 +92,7 @@ export default function StudentProfilePage() {
       }
     }
     setSavedQCount(qCount);
+    setSavedQuestionsMap(snap.savedQuestions || {});
     setApprovedOrders((snap.orders || []).filter((o: any) => o?.status === "Approved"));
   };
 
@@ -117,6 +137,57 @@ export default function StudentProfilePage() {
       unsubSync();
     };
   }, []);
+
+  // Fetch Active Devices (Max 2) when logged in
+  useEffect(() => {
+    if (!authUser) {
+      setActiveDevices([]);
+      return;
+    }
+    let active = true;
+    setDevicesLoading(true);
+    fetchActiveDevices()
+      .then((list) => {
+        if (active) setActiveDevices(list);
+      })
+      .finally(() => {
+        if (active) setDevicesLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authUser]);
+
+  const handleRevokeDevice = async (targetId: string) => {
+    setRevokingDeviceId(targetId);
+    try {
+      const res = await revokeOtherDevice(targetId);
+      if (res.ok) {
+        if (Array.isArray(res.activeDevices)) {
+          setActiveDevices(res.activeDevices);
+        } else {
+          setActiveDevices((prev) => prev.filter((d) => d.deviceId !== targetId));
+        }
+        showToast("✓ Device removed successfully.");
+      } else {
+        showToast(res.error || "Could not remove device.");
+      }
+    } finally {
+      setRevokingDeviceId("");
+    }
+  };
+
+  const formatLastSeen = (iso?: string) => {
+    if (!iso) return "Active recently";
+    const diffMin = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
+    if (!Number.isFinite(diffMin)) return "Active recently";
+    if (diffMin < 2) return "Active now";
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const hrs = Math.floor(diffMin / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    return `${days}d ago`;
+  };
 
   // Resolve real human-readable Test Names & Course Names for Unlocked, Paused, and Attempted items
   useEffect(() => {
@@ -185,6 +256,7 @@ export default function StudentProfilePage() {
     try {
       const cached = readInstantCache<any[]>("eca_ts_programs_cache_v1");
       if (Array.isArray(cached) && cached.length > 0) {
+        setSeriesCatalog(cached);
         indexPrograms(cached);
         setTestTitleMap({ ...tMap });
         setCourseTitleMap({ ...cMap });
@@ -199,6 +271,7 @@ export default function StudentProfilePage() {
     ]).then(([progRes, quizRes, batchRes]) => {
       if (!active) return;
       if (progRes.status === "fulfilled" && Array.isArray(progRes.value?.programs)) {
+        setSeriesCatalog(progRes.value.programs);
         indexPrograms(progRes.value.programs);
       }
       if (quizRes.status === "fulfilled" && Array.isArray(quizRes.value?.quizzes)) {
@@ -492,6 +565,77 @@ export default function StudentProfilePage() {
         </div>
       </div>
 
+      {/* Lightweight Performance & Focus Insight (Zero chart bloat, instant clarity) */}
+      {attemptEntries.length > 0 && (() => {
+        const scoredList = attemptEntries.map(([slug, rec]) => {
+          const sc = Number(rec?.lastScore ?? rec?.firstScore ?? 0);
+          const mx = Math.max(1, Number(rec?.lastMax ?? rec?.firstMax ?? 100));
+          const pct = Math.max(0, Math.min(100, Math.round((sc / mx) * 100)));
+          const info = resolveTestDisplay(slug, rec);
+          return { slug, pct, title: info.title, seriesTitle: info.seriesTitle, seriesSlug: info.seriesSlug, testId: info.testId };
+        });
+        const sortedDesc = [...scoredList].sort((a, b) => b.pct - a.pct);
+        const bestTest = sortedDesc[0];
+        const focusTests = [...scoredList].filter((x) => x.pct < 50).sort((a, b) => a.pct - b.pct).slice(0, 2);
+        const strongCount = scoredList.filter((x) => x.pct >= 65).length;
+
+        return (
+          <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm sm:text-base font-extrabold text-[#0B1B3D] inline-flex items-center gap-1.5">
+                <Target className="w-4 h-4 text-[#14347A]" />
+                <span>Performance &amp; Focus Insight</span>
+              </h2>
+              {strongCount > 0 && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                  <TrendingUp className="w-3 h-3" /> {strongCount} Strong Test{strongCount > 1 ? "s" : ""} (65%+)
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {bestTest && (
+                <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Best Performance</div>
+                    <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate mt-0.5">{bestTest.title}</div>
+                  </div>
+                  <span className="text-sm font-black text-emerald-700 bg-white border border-emerald-200 px-2.5 py-1 rounded-lg shrink-0 tabular-nums">
+                    {bestTest.pct}%
+                  </span>
+                </div>
+              )}
+
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  {focusTests.length > 0 ? "Needs Revision (< 50%)" : "Consistency Status"}
+                </div>
+                {focusTests.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {focusTests.map((ft) => (
+                      <Link
+                        key={ft.slug}
+                        href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(ft.slug)}&mode=solutions${
+                          ft.seriesSlug ? `&series=${encodeURIComponent(ft.seriesSlug)}` : ""
+                        }${ft.testId ? `&testId=${encodeURIComponent(ft.testId)}` : ""}`}
+                        className="inline-flex items-center gap-1.5 max-w-full text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2.5 py-1 rounded-lg transition"
+                      >
+                        <span className="truncate max-w-[170px]">{ft.title}</span>
+                        <span className="font-black text-[#E60000] shrink-0">{ft.pct}%</span>
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs font-bold text-emerald-700">
+                    Great consistency! All attempted tests are at or above 50%.
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
       {/* Active Paid Courses (Crisp in Light & Dark Mode) */}
       {approvedOrders.length > 0 && (
         <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
@@ -520,6 +664,82 @@ export default function StudentProfilePage() {
           </div>
         </section>
       )}
+
+      {/* Series-Wise Progress Tracker (Lives cleanly inside Profile, keeping Test Series uncluttered) */}
+      {(() => {
+        const seriesProgress = seriesCatalog
+          .map((prog) => {
+            const pTests = Array.isArray(prog?.tests) ? prog.tests : [];
+            const total = Math.max(pTests.length, Number(prog?.totalPlannedTests || 0));
+            if (total === 0) return null;
+            let done = 0;
+            let pctSum = 0;
+            for (const t of pTests) {
+              const sk = String(t?.linkedSmartQuizSlug || "").trim();
+              const rec = sk ? attempts[sk] : null;
+              if (rec && Number(rec.attempts) > 0) {
+                done += 1;
+                const sc = Number(rec.lastScore ?? rec.firstScore ?? 0);
+                const mx = Math.max(1, Number(rec.lastMax ?? rec.firstMax ?? 100));
+                pctSum += Math.max(0, Math.min(100, (sc / mx) * 100));
+              }
+            }
+            if (done === 0) return null;
+            return {
+              id: prog.id,
+              slug: prog.slug || prog.id,
+              title: String(prog.titleEn || prog.title || "Test Series"),
+              done,
+              total,
+              completionPct: Math.min(100, Math.round((done / total) * 100)),
+              avgPct: Math.round(pctSum / done),
+            };
+          })
+          .filter(Boolean) as Array<{
+          id: string;
+          slug: string;
+          title: string;
+          done: number;
+          total: number;
+          completionPct: number;
+          avgPct: number;
+        }>;
+        if (seriesProgress.length === 0) return null;
+        return (
+          <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <h2 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">My Test Series Progress</h2>
+            <div className="space-y-3">
+              {seriesProgress.map((sp) => (
+                <div
+                  key={sp.id}
+                  className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate">{sp.title}</div>
+                      <div className="text-[11px] font-semibold text-slate-600">
+                        {sp.done} / {sp.total} Tests Completed ({sp.completionPct}%) • Avg Score: {sp.avgPct}%
+                      </div>
+                    </div>
+                    <Link
+                      href={`/test-series?series=${encodeURIComponent(sp.slug)}`}
+                      className="text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] shrink-0"
+                    >
+                      Continue →
+                    </Link>
+                  </div>
+                  <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#14347A] rounded-full transition-all"
+                      style={{ width: `${sp.completionPct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Paused Tests (Continue Where You Left Off) */}
       {pausedEntries.length > 0 && (
@@ -606,8 +826,13 @@ export default function StudentProfilePage() {
                           style={{ width: `${pct}%` }}
                         />
                       </div>
-                      <span className="text-xs font-extrabold text-[#0B1B3D] tabular-nums">
-                        {scStr} / {mx}
+                      <span className="text-xs font-extrabold text-[#0B1B3D] tabular-nums inline-flex items-center gap-1.5">
+                        <span>{scStr} / {mx}</span>
+                        {Number(rec?.attempts) >= 2 && Number(rec?.lastScore ?? 0) > Number(rec?.firstScore ?? 0) && (
+                          <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">
+                            +{(Number(rec.lastScore) - Number(rec.firstScore)).toFixed(1).replace(/\.0$/, "")} ↑
+                          </span>
+                        )}
                       </span>
                     </div>
                   </div>
@@ -631,6 +856,258 @@ export default function StudentProfilePage() {
           </div>
         )}
       </section>
+
+      {/* My Saved Questions Revision Viewer (Clean, Collapsible, Lock-Protected) */}
+      {savedQCount > 0 && (() => {
+        const savedEntries: Array<{
+          key: string;
+          slug: string;
+          qId: string;
+          testTitle: string;
+          seriesSlug: string;
+          testId: string;
+          isSubmitted: boolean;
+          snap: any;
+        }> = [];
+        const slugSet = new Map<string, string>();
+        for (const [slug, qMap] of Object.entries(savedQuestionsMap || {})) {
+          if (!qMap || typeof qMap !== "object") continue;
+          const isSub = Number(attempts[slug]?.attempts || 0) > 0;
+          const info = resolveTestDisplay(slug, attempts[slug]);
+          for (const [qId, val] of Object.entries(qMap)) {
+            if (!val) continue;
+            const snapObj = typeof val === "object" ? val : null;
+            const resolvedTitle =
+              info.title && info.title !== "Mock Test"
+                ? info.title
+                : String(snapObj?.t || info.title || "Mock Test");
+            slugSet.set(slug, resolvedTitle);
+            savedEntries.push({
+              key: `${slug}::${qId}`,
+              slug,
+              qId,
+              testTitle: resolvedTitle,
+              seriesSlug: info.seriesSlug,
+              testId: info.testId,
+              isSubmitted: isSub,
+              snap: snapObj,
+            });
+          }
+        }
+        if (savedEntries.length === 0) return null;
+        const filteredSaved =
+          savedQFilter === "all" ? savedEntries : savedEntries.filter((e) => e.slug === savedQFilter);
+        const isHi = profile.preferredLang === "hi";
+
+        return (
+          <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm sm:text-base font-extrabold text-[#0B1B3D] inline-flex items-center gap-1.5">
+                <Bookmark className="w-4 h-4 text-[#14347A]" />
+                <span>My Saved Questions ({savedEntries.length})</span>
+              </h2>
+              {slugSet.size >= 2 && (
+                <select
+                  value={savedQFilter}
+                  onChange={(e) => setSavedQFilter(e.target.value)}
+                  aria-label="Filter saved questions by test"
+                  className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 max-w-[220px] truncate"
+                >
+                  <option value="all">All Tests ({savedEntries.length})</option>
+                  {Array.from(slugSet.entries()).map(([sl, ttl]) => (
+                    <option key={sl} value={sl}>
+                      {ttl}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+              {filteredSaved.map((item) => {
+                const qText = item.snap
+                  ? (isHi ? item.snap.qHi || item.snap.qEn : item.snap.qEn || item.snap.qHi) || ""
+                  : "";
+                const ansText = item.snap
+                  ? (isHi ? item.snap.ansHi || item.snap.ansEn : item.snap.ansEn || item.snap.ansHi) || ""
+                  : "";
+                const expText = item.snap
+                  ? (isHi ? item.snap.expHi || item.snap.expEn : item.snap.expEn || item.snap.expHi) || ""
+                  : "";
+                const isOpen = Boolean(openSavedAnsMap[item.key]);
+                const solHref = `/test-series/live-cbt?smartQuiz=${encodeURIComponent(item.slug)}&mode=solutions${
+                  item.seriesSlug ? `&series=${encodeURIComponent(item.seriesSlug)}` : ""
+                }${item.testId ? `&testId=${encodeURIComponent(item.testId)}` : ""}`;
+
+                return (
+                  <div
+                    key={item.key}
+                    className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-black bg-[#0B1B3D] text-white px-2 py-0.5 rounded-md">
+                            Q.{item.qId}
+                          </span>
+                          <span className="text-[11px] font-bold text-[#14347A] truncate max-w-[240px]">
+                            {item.testTitle}
+                          </span>
+                          {item.snap?.s && (
+                            <span className="text-[10px] font-bold text-slate-600 bg-slate-200/70 px-2 py-0.5 rounded-md">
+                              {item.snap.s}
+                            </span>
+                          )}
+                        </div>
+                        {qText ? (
+                          <p className="text-xs sm:text-sm font-semibold text-slate-800 mt-1.5 leading-relaxed whitespace-pre-line">
+                            {qText}
+                          </p>
+                        ) : (
+                          <p className="text-xs font-semibold text-slate-500 mt-1">
+                            Saved Question #{item.qId} — open in test solutions to revise.
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          removeSavedQuestionLocal(item.slug, item.qId);
+                          loadLocal();
+                        }}
+                        title="Remove saved question"
+                        aria-label="Remove saved question"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-[#E60000] hover:bg-red-50 transition shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
+                      {!item.isSubmitted ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500">
+                          <Lock className="w-3 h-3 text-slate-400" />
+                          <span>Submit test first to unlock answer &amp; explanation</span>
+                        </span>
+                      ) : (
+                        <>
+                          {item.snap?.c ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenSavedAnsMap((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
+                              }
+                              className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-700 hover:text-emerald-800 transition"
+                            >
+                              {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                              <span>{isOpen ? "Hide Answer" : "View Answer & Explanation"}</span>
+                            </button>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-slate-500">Submitted</span>
+                          )}
+                          <Link
+                            href={solHref}
+                            className="text-[11px] font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition"
+                          >
+                            Open in Solutions →
+                          </Link>
+                        </>
+                      )}
+                    </div>
+
+                    {item.isSubmitted && isOpen && item.snap?.c && (
+                      <div className="p-3 rounded-lg bg-emerald-50/70 border border-emerald-200/80 space-y-1 text-xs">
+                        <div className="font-extrabold text-emerald-800">
+                          Correct Answer: ({item.snap.c}) {ansText}
+                        </div>
+                        {expText && (
+                          <p className="text-slate-700 font-medium leading-relaxed whitespace-pre-line">
+                            {expText}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* Active Devices Management (Max 2 Devices — Logged-in Students Only) */}
+      {authUser && (
+        <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">Active Devices (Max 2)</h2>
+              <p className="text-[11px] font-semibold text-slate-500">
+                Your account can stay logged in on up to 2 devices (e.g., 1 Mobile + 1 Laptop).
+              </p>
+            </div>
+            <span className="text-[11px] font-extrabold text-[#14347A] bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-full">
+              {activeDevices.length || 1} / 2 Active
+            </span>
+          </div>
+
+          {devicesLoading && activeDevices.length === 0 ? (
+            <div className="text-xs font-semibold text-slate-500 py-2">Loading active devices...</div>
+          ) : activeDevices.length === 0 ? (
+            <div className="text-xs font-semibold text-slate-500 py-2">
+              This device is currently active.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {activeDevices.map((dev) => {
+                const isCurrent = dev.deviceId === getOrCreateDeviceId();
+                const isMobile = /android|iphone|ipad|mobile/i.test(dev.label || "");
+                return (
+                  <div
+                    key={dev.deviceId}
+                    className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50/60"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-[#0B1B3D]/10 text-[#0B1B3D] flex items-center justify-center shrink-0">
+                        {isMobile ? <Smartphone className="w-4 h-4" /> : <Monitor className="w-4 h-4" />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate">
+                            {dev.label || "Device"}
+                          </span>
+                          {isCurrent && (
+                            <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full shrink-0">
+                              This Device
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500">
+                          {formatLastSeen(dev.lastSeen)}
+                        </div>
+                      </div>
+                    </div>
+                    {!isCurrent && (
+                      <button
+                        type="button"
+                        disabled={revokingDeviceId === dev.deviceId}
+                        onClick={() => handleRevokeDevice(dev.deviceId)}
+                        className="inline-flex items-center gap-1 text-xs font-extrabold text-[#E60000] hover:bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg transition disabled:opacity-50"
+                      >
+                        {revokingDeviceId === dev.deviceId ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <LogOut className="w-3.5 h-3.5" />
+                        )}
+                        <span>Remove</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Profile Settings Form */}
       <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">

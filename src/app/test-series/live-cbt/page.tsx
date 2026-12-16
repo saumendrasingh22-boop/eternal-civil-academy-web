@@ -9,6 +9,7 @@ import DarkModeToggle from "@/components/DarkModeToggle";
 import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
 import CbtSwipeDeck from "@/components/CbtSwipeDeck";
 import { pushStudentCloudNow } from "@/lib/studentCloudSync";
+import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import { silentDownloadPdf } from "@/lib/silentPdfDownload";
 import {
   exportMistakesPdfReport,
@@ -105,7 +106,9 @@ export default function LiveCbtSimulatorPage() {
   const [languageMode, setLanguageMode] = useState<"bilingual" | "hi_only" | "en_only">("bilingual");
   const [isBpscSeries, setIsBpscSeries] = useState<boolean>(false);
   const [questionTimes, setQuestionTimes] = useState<Record<number, number>>({});
-  const [savedQuestions, setSavedQuestions] = useState<Record<number, boolean>>({});
+  const [savedQuestions, setSavedQuestions] = useState<Record<number, any>>({});
+  const [isGuestUser, setIsGuestUser] = useState<boolean>(false);
+  const [dismissedGuestBanner, setDismissedGuestBanner] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string>("");
   const [solutionIdx, setSolutionIdx] = useState<number>(0);
   const [openExplanationMap, setOpenExplanationMap] = useState<Record<number, boolean>>({});
@@ -136,17 +139,62 @@ export default function LiveCbtSimulatorPage() {
     } catch {}
   }, []);
 
+  // Detect guest status quietly (never interrupts live exam; used only for gentle post-submit login strip)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return;
+    let active = true;
+    sb.auth.getSession().then(({ data }) => {
+      if (active) setIsGuestUser(!data?.session?.user);
+    }).catch(() => {});
+    const { data: sub } = sb.auth.onAuthStateChange((_ev, session) => {
+      if (active) setIsGuestUser(!session?.user);
+    });
+    return () => {
+      active = false;
+      sub?.subscription?.unsubscribe();
+    };
+  }, []);
+
   const toggleSaveQuestion = (qId: number) => {
     setSavedQuestions((prev) => {
-      const next = { ...prev, [qId]: !prev[qId] };
-      if (!next[qId]) delete next[qId];
+      const next = { ...prev };
+      if (next[qId]) {
+        delete next[qId];
+      } else {
+        const qObj = questions.find((item) => item.id === qId);
+        if (qObj) {
+          const correctKey = qObj.correct;
+          next[qId] = {
+            n: qObj.id,
+            s: String(qObj.subject || "").slice(0, 48),
+            qEn: String(qObj.questionEn || "").slice(0, 420),
+            qHi: String(qObj.questionHi || "").slice(0, 420),
+            c: correctKey,
+            ansEn: String(qObj.optionsEn?.[correctKey] || "").slice(0, 180),
+            ansHi: String(qObj.optionsHi?.[correctKey] || "").slice(0, 180),
+            expEn: String(qObj.explanationEn || "").slice(0, 500),
+            expHi: String(qObj.explanationHi || "").slice(0, 500),
+            t: String(testTitle || "").slice(0, 120),
+            at: Date.now(),
+          };
+        } else {
+          next[qId] = true;
+        }
+      }
       try {
         const slugKey = getCbtSlugKey();
         const raw = window.localStorage.getItem("eca_saved_questions_v1");
         const all = raw ? JSON.parse(raw) : {};
-        all[slugKey] = next;
+        if (Object.keys(next).length > 0) {
+          all[slugKey] = next;
+        } else {
+          delete all[slugKey];
+        }
         window.localStorage.setItem("eca_saved_questions_v1", JSON.stringify(all));
       } catch {}
+      void pushStudentCloudNow();
       return next;
     });
   };
@@ -444,6 +492,13 @@ export default function LiveCbtSimulatorPage() {
 
   const fontScaleClass =
     cbtFontScale === 0 ? "eca-cbt-fs-sm" : cbtFontScale === 2 ? "eca-cbt-fs-lg" : "";
+
+  // Post-submit Question Report / Doubt Modal (ONLY available in Solutions Mode)
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("Wrong Answer Key");
+  const [reportNote, setReportNote] = useState("");
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportToast, setReportToast] = useState("");
   const [pdfPickerType, setPdfPickerType] = useState<"mistakes" | "solution" | "question" | null>(null);
 
   useEffect(() => {
@@ -1367,6 +1422,19 @@ export default function LiveCbtSimulatorPage() {
             >
               <Bookmark className={`w-3.5 h-3.5 ${solSaved ? "fill-amber-500 text-amber-500" : ""}`} />
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReportReason("Wrong Answer Key");
+                setReportNote("");
+                setReportModalOpen(true);
+              }}
+              aria-label="Report Question or Doubt"
+              title={lang === "hi" ? "प्रश्न / उत्तर की रिपोर्ट करें" : "Report Question / Answer Doubt"}
+              className="p-1 rounded-lg border border-transparent text-slate-500 hover:bg-red-50 hover:text-[#DC2626] transition"
+            >
+              <Flag className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           <div className="flex items-center justify-center min-w-0 px-1">
@@ -1589,6 +1657,116 @@ export default function LiveCbtSimulatorPage() {
           </div>
         </footer>
 
+        {/* Post-Submit Question Report / Doubt Modal (Solutions Mode Only) */}
+        {reportModalOpen && (
+          <div className="fixed inset-0 z-[10010] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <div className="flex items-center gap-2">
+                  <Flag className="w-4 h-4 text-[#DC2626]" />
+                  <h3 className="text-sm font-extrabold text-[#0B1B3D]">
+                    {lang === "hi" ? `प्रश्न #${activeSolIdx + 1} की रिपोर्ट करें` : `Report Question #${activeSolIdx + 1}`}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReportModalOpen(false)}
+                  className="p-1 rounded-lg hover:bg-slate-100 text-slate-500"
+                  aria-label="Close Report Modal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  "Wrong Answer Key",
+                  "Typo / Translation Error",
+                  "Question Incomplete",
+                  "Explanation Doubt",
+                ].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setReportReason(r)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                      reportReason === r
+                        ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                    }`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <textarea
+                  rows={2}
+                  value={reportNote}
+                  onChange={(e) => setReportNote(e.target.value)}
+                  placeholder={lang === "hi" ? "संक्षिप्त विवरण लिखें (वैकल्पिक)..." : "Add a brief note (optional)..."}
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0B1B3D]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReportModalOpen(false)}
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                >
+                  {lang === "hi" ? "रद्द करें" : "Cancel"}
+                </button>
+                <button
+                  type="button"
+                  disabled={reportBusy}
+                  onClick={async () => {
+                    setReportBusy(true);
+                    try {
+                      await fetch("/api/question-reports", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          slug: getCbtSlugKey(),
+                          testTitle: formatCbtSubjectTitle(testTitle, lang),
+                          questionNo: activeSolIdx + 1,
+                          questionId: solQ.id,
+                          questionPreview: (solQText || "").slice(0, 160),
+                          reason: reportReason,
+                          note: reportNote.trim(),
+                          lang,
+                        }),
+                      });
+                      setReportModalOpen(false);
+                      setReportToast(
+                        lang === "hi"
+                          ? "रिपोर्ट सबमिट हो गई — हमारी टीम जल्द जाँच करेगी।"
+                          : "Report submitted — our academic team will review it."
+                      );
+                      window.setTimeout(() => setReportToast(""), 3000);
+                    } finally {
+                      setReportBusy(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#0B1B3D] hover:bg-[#DC2626] text-white text-xs font-extrabold transition disabled:opacity-60"
+                >
+                  {reportBusy ? "Submitting..." : lang === "hi" ? "रिपोर्ट भेजें" : "Submit Report"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {reportToast && (
+          <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[10020] pointer-events-none">
+            <div className="inline-flex items-center gap-2 bg-[#0B1B3D]/95 text-white border border-white/15 px-3.5 py-2 rounded-full shadow-lg text-xs font-semibold">
+              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>{reportToast}</span>
+            </div>
+          </div>
+        )}
+
         {/* Scorecard & Full Analytics Modal (Leaderboard, Strong/Weak Areas, Subject Breakdown, PDFs) */}
         {showScorecardModal && (
           <div className="fixed inset-0 z-[10005] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
@@ -1617,6 +1795,33 @@ export default function LiveCbtSimulatorPage() {
                   <X className="w-5 h-5" />
                 </button>
               </div>
+
+              {isGuestUser && !dismissedGuestBanner && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                  <span className="font-semibold text-slate-700">
+                    {lang === "hi"
+                      ? "अपना स्कोर, सॉल्यूशन और सेव्ड सवाल हमेशा के लिए सुरक्षित रखने हेतु लॉग-इन करें।"
+                      : "Sign in to save your score, solutions & bookmarked questions across devices."}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => window.dispatchEvent(new Event("eca-open-login-modal"))}
+                      className="px-3 py-1.5 rounded-lg bg-[#0B1B3D] hover:bg-[#14347A] text-white text-[11px] font-extrabold transition"
+                    >
+                      {lang === "hi" ? "1-क्लिक Google लॉग-इन" : "1-Click Google Login"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedGuestBanner(true)}
+                      aria-label="Dismiss login prompt"
+                      className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 transition"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <CbtLeaderboardCard
                 slug={getCbtSlugKey()}
