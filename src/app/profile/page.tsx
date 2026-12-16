@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   User,
-  Cloud,
   LogOut,
   CheckCircle2,
   BookOpen,
@@ -12,10 +11,7 @@ import {
   Bookmark,
   Award,
   Save,
-  RefreshCw,
   Camera,
-  Copy,
-  Check,
   Trash2,
   Loader2,
 } from "lucide-react";
@@ -23,36 +19,45 @@ import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import {
   readLocalStudentSnapshot,
   pushStudentCloudNow,
-  pullAndMergeStudentCloud,
   saveStudentProfilePatch,
   compressAvatarFile,
   formatStudentId,
   subscribeStudentSyncUpdates,
   logoutCurrentDeviceOnly,
-  getCachedActiveDeviceCount,
   type StudentProfileMeta,
 } from "@/lib/studentCloudSync";
 
-const TARGET_EXAMS = ["UPSC CSE", "UPPSC PCS", "UPPSC RO/ARO", "BPSC", "MPPSC", "RPSC", "Other State PCS"];
+const PRESET_TARGET_EXAMS = [
+  "UPSC CSE",
+  "UPPSC PCS",
+  "UPPSC RO/ARO",
+  "BPSC",
+  "MPPSC",
+  "RPSC",
+  "SSC / Banking / Railway",
+];
+const CUSTOM_EXAM_VALUE = "__CUSTOM__";
 
 export default function StudentProfilePage() {
   const [authUser, setAuthUser] = useState<{ id: string; studentCode: string; email: string; avatarUrl: string } | null>(null);
   const [profile, setProfile] = useState<StudentProfileMeta>({});
+  const [customExamMode, setCustomExamMode] = useState(false);
   const [attempts, setAttempts] = useState<Record<string, any>>({});
   const [paused, setPaused] = useState<Record<string, any>>({});
   const [savedQCount, setSavedQCount] = useState(0);
   const [approvedOrders, setApprovedOrders] = useState<any[]>([]);
   const [saveToast, setSaveToast] = useState("");
   const [savingForm, setSavingForm] = useState(false);
-  const [syncing, setSyncing] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
-  const [activeDeviceCount, setActiveDeviceCount] = useState(1);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadLocal = () => {
     const snap = readLocalStudentSnapshot();
-    setProfile(snap.profile || {});
+    const prof = snap.profile || {};
+    setProfile(prof);
+    if (prof.targetExam && !PRESET_TARGET_EXAMS.includes(prof.targetExam)) {
+      setCustomExamMode(true);
+    }
     setAttempts(snap.attempts || {});
     setPaused(snap.paused || {});
     let qCount = 0;
@@ -63,7 +68,6 @@ export default function StudentProfilePage() {
     }
     setSavedQCount(qCount);
     setApprovedOrders((snap.orders || []).filter((o: any) => o?.status === "Approved"));
-    setActiveDeviceCount(getCachedActiveDeviceCount());
   };
 
   useEffect(() => {
@@ -122,8 +126,8 @@ export default function StudentProfilePage() {
       const dataUrl = await compressAvatarFile(file);
       const updated = saveStudentProfilePatch({ customAvatarDataUrl: dataUrl });
       setProfile(updated);
-      const syncRes = await pushStudentCloudNow(true);
-      showToast(syncRes.ok ? "✓ Photo updated & synced to cloud!" : "✓ Photo updated on this device!");
+      await pushStudentCloudNow(true);
+      showToast("✓ Photo updated!");
     } catch (err: any) {
       showToast(err?.message || "Could not upload photo.");
     } finally {
@@ -135,58 +139,26 @@ export default function StudentProfilePage() {
     const updated = saveStudentProfilePatch({ customAvatarDataUrl: "" });
     setProfile(updated);
     await pushStudentCloudNow(true);
-    showToast("Custom photo removed.");
-  };
-
-  const handleCopyId = async () => {
-    const code = authUser?.studentCode || profile.studentCode;
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopiedId(true);
-      window.setTimeout(() => setCopiedId(false), 1800);
-    } catch {}
+    showToast("Photo removed.");
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingForm(true);
     try {
-      // Only patch editable form fields so customAvatarDataUrl is never overwritten by stale form state
       const updated = saveStudentProfilePatch({
         fullName: (profile.fullName || "").trim(),
         phone: (profile.phone || "").trim(),
-        targetExam: profile.targetExam || "UPSC CSE",
+        targetExam: (profile.targetExam || "UPSC CSE").trim(),
         preferredLang: profile.preferredLang || "hi",
       });
       setProfile(updated);
-      const syncRes = await pushStudentCloudNow(true);
-      showToast(syncRes.ok ? "✓ Profile saved & synced to cloud!" : "✓ Profile saved on this device!");
+      await pushStudentCloudNow(true);
+      showToast("✓ Profile saved!");
     } catch {
       showToast("Failed to save profile.");
     } finally {
       setSavingForm(false);
-    }
-  };
-
-  const handleManualSync = async () => {
-    const sb = getSupabaseBrowserClient();
-    if (!sb) return;
-    setSyncing(true);
-    try {
-      const { data } = await sb.auth.getSession();
-      if (data?.session?.access_token) {
-        await pullAndMergeStudentCloud(data.session.access_token, {
-          id: authUser?.id,
-          email: authUser?.email,
-          fullName: profile.fullName,
-          avatarUrl: authUser?.avatarUrl,
-        });
-        loadLocal();
-        showToast("✓ Cloud Sync Complete!");
-      }
-    } finally {
-      setSyncing(false);
     }
   };
 
@@ -210,7 +182,11 @@ export default function StudentProfilePage() {
       : 0;
 
   const activeAvatar = profile.customAvatarDataUrl || authUser?.avatarUrl || "";
-  const studentCode = authUser?.studentCode || profile.studentCode || "";
+  const displayName = (profile.fullName || "").trim() || "NAME";
+  const selectedExamDropdown =
+    customExamMode || (profile.targetExam && !PRESET_TARGET_EXAMS.includes(profile.targetExam))
+      ? CUSTOM_EXAM_VALUE
+      : profile.targetExam || "UPSC CSE";
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6">
@@ -223,7 +199,7 @@ export default function StudentProfilePage() {
         aria-label="Upload profile photo"
       />
 
-      {/* Top Profile Header */}
+      {/* Clean Top Profile Header: Only Photo, Name, Email, Change Photo & Login/Logout */}
       <div className="bg-gradient-to-br from-[#0B1B3D] via-[#102552] to-[#14347A] text-white rounded-2xl p-5 sm:p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
           <div className="relative shrink-0">
@@ -236,7 +212,11 @@ export default function StudentProfilePage() {
               />
             ) : (
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#FF9933] text-[#0B1B3D] text-2xl font-black flex items-center justify-center border-2 border-white/30 shadow-md">
-                {(profile.fullName || authUser?.email || "S").charAt(0).toUpperCase()}
+                {profile.fullName?.trim() ? (
+                  profile.fullName.trim().charAt(0).toUpperCase()
+                ) : (
+                  <User className="w-8 h-8 stroke-[2.3]" />
+                )}
               </div>
             )}
             <button
@@ -252,47 +232,23 @@ export default function StudentProfilePage() {
           </div>
 
           <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-black truncate">
-              {profile.fullName || (authUser ? authUser.email.split("@")[0] : "Guest Aspirant")}
-            </h1>
-            <p className="text-xs text-slate-300 truncate">
-              {authUser ? authUser.email : "Login to sync your scores & unlocked courses across devices"}
-            </p>
+            <h1 className="text-lg sm:text-xl font-black truncate">{displayName}</h1>
+            {authUser?.email && <p className="text-xs text-slate-300 truncate">{authUser.email}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {studentCode && (
-                <button
-                  type="button"
-                  onClick={handleCopyId}
-                  title="Copy Student ID"
-                  className="inline-flex items-center gap-1 text-[11px] font-mono font-extrabold bg-white/15 hover:bg-white/25 border border-white/25 px-2.5 py-0.5 rounded-full transition"
-                >
-                  <span>ID: {studentCode}</span>
-                  {copiedId ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3 opacity-80" />}
-                </button>
-              )}
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-white/10 border border-white/20 px-2.5 py-0.5 rounded-full">
-                <Cloud className="w-3 h-3 text-[#FF9933]" />
-                <span>{authUser ? "Cloud Sync Active" : "Local Device Mode"}</span>
-              </span>
-              {authUser && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 px-2.5 py-0.5 rounded-full">
-                  <span>Devices: {activeDeviceCount}/2</span>
-                </span>
-              )}
               <button
                 type="button"
                 disabled={photoBusy}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1 text-[11px] font-bold bg-white/10 hover:bg-white/20 border border-white/20 px-2.5 py-0.5 rounded-full transition"
+                className="inline-flex items-center gap-1.5 text-xs font-bold bg-white/15 hover:bg-white/25 border border-white/25 px-3 py-1 rounded-full transition"
               >
-                <Camera className="w-3 h-3 text-[#FF9933]" />
+                <Camera className="w-3.5 h-3.5 text-[#FF9933]" />
                 <span>{activeAvatar ? "Change Photo" : "Upload Photo"}</span>
               </button>
               {profile.customAvatarDataUrl && (
                 <button
                   type="button"
                   onClick={handleRemovePhoto}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold bg-white/10 hover:bg-red-500/30 border border-white/20 px-2 py-0.5 rounded-full transition"
+                  className="inline-flex items-center gap-1 text-xs font-bold bg-white/10 hover:bg-red-500/30 border border-white/20 px-2.5 py-1 rounded-full transition"
                 >
                   <Trash2 className="w-3 h-3" />
                   <span>Remove</span>
@@ -304,25 +260,14 @@ export default function StudentProfilePage() {
 
         <div className="flex flex-wrap items-center gap-2">
           {authUser ? (
-            <>
-              <button
-                type="button"
-                onClick={handleManualSync}
-                disabled={syncing}
-                className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl transition"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-                <span>Sync Now</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl transition"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Logout</span>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout</span>
+            </button>
           ) : (
             <button
               type="button"
@@ -336,7 +281,7 @@ export default function StudentProfilePage() {
         </div>
       </div>
 
-      {/* Live Toast Banner right below header */}
+      {/* Live Toast Banner */}
       {saveToast && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-extrabold flex items-center gap-2 shadow-xs">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -372,7 +317,7 @@ export default function StudentProfilePage() {
         </div>
       </div>
 
-      {/* Active Paid Courses */}
+      {/* Active Paid Courses (Crisp in Light & Dark Mode) */}
       {approvedOrders.length > 0 && (
         <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
           <h2 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">My Unlocked Courses</h2>
@@ -380,15 +325,15 @@ export default function StudentProfilePage() {
             {approvedOrders.map((ord, idx) => (
               <div
                 key={ord.id || idx}
-                className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200"
+                className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200"
               >
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D] truncate">{ord.itemTitle}</div>
-                  <div className="text-[11px] font-bold text-emerald-700">Active &amp; Synced</div>
+                  <div className="text-[11px] font-bold text-emerald-700 mt-0.5">Active Course</div>
                 </div>
                 <Link
                   href="/test-series"
-                  className="bg-[#0B1B3D] text-white text-xs font-extrabold px-3 py-1.5 rounded-lg shrink-0"
+                  className="bg-[#0B1B3D] hover:bg-[#14347A] text-white text-xs font-extrabold px-3.5 py-2 rounded-lg shrink-0 transition"
                 >
                   Open →
                 </Link>
@@ -500,7 +445,7 @@ export default function StudentProfilePage() {
               type="text"
               value={profile.fullName || ""}
               onChange={(e) => setProfile((p) => ({ ...p, fullName: e.target.value }))}
-              placeholder="Your Name"
+              placeholder="NAME"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900"
             />
           </div>
@@ -514,19 +459,40 @@ export default function StudentProfilePage() {
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900"
             />
           </div>
-          <div>
+          <div className="space-y-2">
             <label className="block text-xs font-bold text-slate-600 mb-1">Target Exam</label>
             <select
-              value={profile.targetExam || "UPSC CSE"}
-              onChange={(e) => setProfile((p) => ({ ...p, targetExam: e.target.value }))}
+              value={selectedExamDropdown}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === CUSTOM_EXAM_VALUE) {
+                  setCustomExamMode(true);
+                  if (PRESET_TARGET_EXAMS.includes(profile.targetExam || "")) {
+                    setProfile((p) => ({ ...p, targetExam: "" }));
+                  }
+                } else {
+                  setCustomExamMode(false);
+                  setProfile((p) => ({ ...p, targetExam: val }));
+                }
+              }}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 bg-white"
             >
-              {TARGET_EXAMS.map((ex) => (
+              {PRESET_TARGET_EXAMS.map((ex) => (
                 <option key={ex} value={ex}>
                   {ex}
                 </option>
               ))}
+              <option value={CUSTOM_EXAM_VALUE}>Other / Custom Exam (खुद लिखें)...</option>
             </select>
+            {selectedExamDropdown === CUSTOM_EXAM_VALUE && (
+              <input
+                type="text"
+                value={profile.targetExam || ""}
+                onChange={(e) => setProfile((p) => ({ ...p, targetExam: e.target.value }))}
+                placeholder="अपना Target Exam लिखें (जैसे: UKPSC, RAS, NDA...)"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900"
+              />
+            )}
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-600 mb-1">Preferred Language</label>

@@ -230,7 +230,7 @@ export function renderExamExplanation(text: string): React.ReactNode {
   if (!formatted) return null;
   const lines = formatted.split("\n").map((ln) => ln.trim()).filter(Boolean);
   return (
-    <span className="block space-y-1.5 leading-relaxed">
+    <span className="block space-y-2 text-[15px] sm:text-base leading-[1.75]">
       {lines.map((ln, idx) => (
         <span key={idx} className="block">
           {renderInlineBold(ln)}

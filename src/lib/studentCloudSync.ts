@@ -470,7 +470,7 @@ export async function pullAndMergeStudentCloud(
         primary.fullName ||
         secondary.fullName ||
         authMeta?.fullName ||
-        (authMeta?.email ? authMeta.email.split("@")[0] : ""),
+        "",
       avatarUrl: authMeta?.avatarUrl || primary.avatarUrl || secondary.avatarUrl || "",
       customAvatarDataUrl:
         typeof primary.customAvatarDataUrl === "string"

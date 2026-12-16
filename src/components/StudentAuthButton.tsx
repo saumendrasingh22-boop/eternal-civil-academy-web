@@ -99,7 +99,7 @@ export default function StudentAuthButton({
         id: u.id,
         studentCode: formatStudentId(u.id),
         email: u.email || "",
-        name: meta.full_name || meta.name || (u.email ? u.email.split("@")[0] : "Student"),
+        name: meta.full_name || meta.name || "",
         googleAvatarUrl: meta.avatar_url || meta.picture || "",
       };
       setUser(summary);
@@ -364,7 +364,7 @@ export default function StudentAuthButton({
     }
   };
 
-  const displayName = customName || user?.name || "Student";
+  const displayName = customName?.trim() || user?.name?.trim() || "NAME";
   const activeAvatar = customPhoto || user?.googleAvatarUrl || "";
   const initial = displayName.charAt(0).toUpperCase();
 
@@ -383,7 +383,7 @@ export default function StudentAuthButton({
         <button
           type="button"
           onClick={() => setProfileMenuOpen((v) => !v)}
-          title={`${displayName} (${user.studentCode})`}
+          title={displayName}
           aria-label="Open Student Profile Menu"
           className={`relative group flex items-center justify-center ${size === "sm" ? "w-8 h-8" : "w-9 h-9 sm:w-10 sm:h-10"} rounded-full ring-2 ring-[#FF9933] hover:ring-white bg-[#14347A] shadow-md transition shrink-0 focus:outline-none`}
         >
@@ -472,7 +472,7 @@ export default function StudentAuthButton({
                       autoFocus
                       value={nameDraft}
                       onChange={(e) => setNameDraft(e.target.value)}
-                      placeholder="Your Name"
+                      placeholder="NAME"
                       className="w-full min-w-0 px-2 py-1 rounded-md text-xs font-bold text-slate-900 bg-white focus:outline-none"
                     />
                     <button
@@ -499,19 +499,7 @@ export default function StudentAuthButton({
                   </div>
                 )}
                 <div className="text-[11px] text-slate-300 truncate">{user.email}</div>
-                <div className="mt-1.5 flex items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 bg-white/15 border border-white/25 text-[10.5px] font-mono font-extrabold px-2 py-0.5 rounded-full tracking-wide">
-                    ID: {user.studentCode}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyId}
-                    title="Copy Student ID"
-                    className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white transition"
-                  >
-                    {copiedId ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3" />}
-                  </button>
-                </div>
+
               </div>
             </div>
 

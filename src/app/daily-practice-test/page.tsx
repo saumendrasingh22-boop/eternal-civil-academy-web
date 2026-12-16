@@ -1060,7 +1060,7 @@ export default function DailyPracticeTestPage() {
                               );
                             })}
                           </div>
-                          <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-3 text-xs text-slate-800 leading-relaxed">
+                          <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-4 text-[15px] sm:text-base text-slate-800 leading-[1.75]">
                             <span className="font-extrabold text-[#0B1B3D] block mb-1">
                               {lang === "hi" ? "व्याख्या:" : "Explanation:"}
                             </span>

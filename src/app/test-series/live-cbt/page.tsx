@@ -1171,7 +1171,7 @@ export default function LiveCbtSimulatorPage() {
               </button>
 
               {isExpOpen && (
-                <div className="eca-cbt-sol-exp-box mt-2.5 p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/80 text-xs sm:text-sm text-slate-800 leading-relaxed">
+                <div className="eca-cbt-sol-exp-box mt-2.5 p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/80 text-[15px] sm:text-base text-slate-800 leading-[1.75]">
                   {solExp ? (
                     renderExamExplanation(solExp)
                   ) : (

@@ -396,6 +396,7 @@ html.eca-dark .text-sky-700 {
 
 html.eca-dark .bg-emerald-50\/40,
 html.eca-dark .bg-emerald-50\/50,
+html.eca-dark .bg-emerald-50\/60,
 html.eca-dark .bg-emerald-50\/70,
 html.eca-dark .bg-emerald-50\/80,
 html.eca-dark .bg-green-50,
@@ -403,7 +404,8 @@ html.eca-dark .bg-green-100 {
   background-color: rgba(16, 185, 129, 0.16) !important;
 }
 
-html.eca-dark .border-green-200 {
+html.eca-dark .border-green-200,
+html.eca-dark .border-emerald-200 {
   border-color: rgba(52, 211, 153, 0.4) !important;
 }
 
