@@ -258,6 +258,67 @@ export default function DailyPracticeTestPage() {
     };
   }, [isExamActive, submitted]);
 
+  // Guard Phone Back, Browser Back, and Keyboard Backspace during active Daily Practice Test
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!isExamActive || submitted) {
+      (window as any).__ecaTestActive = false;
+      return;
+    }
+
+    (window as any).__ecaTestActive = true;
+    try {
+      if (!window.history.state?.ecaDptGuard) {
+        window.history.pushState({ ecaDptGuard: true }, "", window.location.href);
+      }
+    } catch {}
+
+    const onPopState = () => {
+      try {
+        window.history.pushState({ ecaDptGuard: true }, "", window.location.href);
+      } catch {}
+      if (showPaletteDrawer) {
+        setShowPaletteDrawer(false);
+        return;
+      }
+      if (confirmModal !== null) {
+        setConfirmModal(null);
+        return;
+      }
+      setConfirmModal("pause");
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Backspace") return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase() || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+      e.preventDefault();
+      if (showPaletteDrawer) {
+        setShowPaletteDrawer(false);
+        return;
+      }
+      if (confirmModal !== null) {
+        setConfirmModal(null);
+        return;
+      }
+      setConfirmModal("pause");
+    };
+
+    window.addEventListener("popstate", onPopState);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      (window as any).__ecaTestActive = false;
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("keydown", onKeyDown);
+      try {
+        if (window.history.state?.ecaDptGuard) {
+          window.history.replaceState({}, "", window.location.href);
+        }
+      } catch {}
+    };
+  }, [isExamActive, submitted, showPaletteDrawer, confirmModal]);
+
   const handleSubmit = () => {
     if (!testData || !selectedMeta) return;
     let correctCount = 0, wrongCount = 0;

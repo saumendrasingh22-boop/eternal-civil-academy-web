@@ -16,7 +16,7 @@ declare global {
 function isTabMainPage(pathname: string, search: string): boolean {
   if (!pathname || pathname === "/") return false;
   const sp = new URLSearchParams(search || "");
-  if (pathname === "/test-series") return !sp.get("series") && !sp.get("test");
+  if (pathname === "/test-series") return !sp.get("series") && !sp.get("test") && !sp.get("testId");
   if (pathname === "/material") return !sp.get("tab") && !sp.get("date");
   // Any single-segment top-level tab page (/current-affairs, /batches, /pyq, /syllabus, /schemes, /monthly-magazine, /state-special, /student-hub, etc.)
   const segments = pathname.split("/").filter(Boolean);
@@ -263,6 +263,10 @@ export default function GlobalBackGuard() {
       if (e.key !== "Backspace") return;
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (window.__ecaTestActive) return;
+      // Live CBT owns its own Backspace handling across Instructions, Live Attempt, Solutions, and Scorecard
+      if (renderedPathRef.current.startsWith("/test-series/live-cbt")) return;
+      // Never hijack Backspace when any modal/dialog overlay is open
+      if (document.querySelector('[role="dialog"][aria-modal="true"], [data-eca-modal="true"]')) return;
 
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toUpperCase() || "";

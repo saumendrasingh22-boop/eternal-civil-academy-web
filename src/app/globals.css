@@ -760,6 +760,22 @@ html.eca-dark .eca-cbt-resume-card {
   background-color: #161F30 !important;
   border-color: #283754 !important;
 }
+html.eca-dark .eca-cbt-sol-list-row:hover {
+  background-color: #1C273B !important;
+}
+html.eca-dark .eca-cbt-sol-list-row p {
+  color: #E2E8F0 !important;
+}
+html.eca-dark .eca-cbt-filter-footer,
+html.eca-dark .eca-cbt-pdf-hub {
+  background-color: #131B2B !important;
+  border-color: #26344E !important;
+}
+html.eca-dark .eca-cbt-reattempt-banner {
+  background-color: #16233B !important;
+  border-color: #324C7A !important;
+  color: #DCE8FF !important;
+}
 
 /* ============================================================================
    4. ANIMATIONS, PRINT, 2G/3G LITE, TACTILE TAPS & FONT SIZE CONTROLS

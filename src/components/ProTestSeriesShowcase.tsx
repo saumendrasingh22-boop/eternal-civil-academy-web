@@ -223,7 +223,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       try {
         const sp = new URLSearchParams(window.location.search);
         let qSeries = (sp.get("series") || "").trim();
-        const qTest = (sp.get("test") || "").trim();
+        const qTest = (sp.get("test") || sp.get("testId") || "").trim();
         if (!qSeries && window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
           try {
             const rawRet = window.sessionStorage.getItem("eca_return_test_v1");

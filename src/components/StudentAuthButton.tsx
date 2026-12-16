@@ -141,7 +141,11 @@ export default function StudentAuthButton({
         const snap = readLocalStudentSnapshot();
         const hasPurchasedCourse =
           Array.isArray(snap.orders) &&
-          snap.orders.some((o: any) => o && (o.isApproved || o.status === "Approved" || Boolean(o.itemId)));
+          snap.orders.some(
+            (o: any) =>
+              o &&
+              (o.isApproved === true || String(o.status || "").trim().toLowerCase() === "approved")
+          );
         // Free / non-paying users should NEVER see the Purchase Protection popup
         if (!hasPurchasedCourse) {
           setNeedsPinSetup(false);

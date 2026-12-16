@@ -248,6 +248,18 @@ export default function LiveCbtSimulatorPage() {
             hasCompletedAttempt = true;
             if (attRec.lastAnswers && typeof attRec.lastAnswers === "object") setAnswers(attRec.lastAnswers);
             if (attRec.lastQuestionTimes && typeof attRec.lastQuestionTimes === "object") setQuestionTimes(attRec.lastQuestionTimes);
+            const savedTakenSec =
+              typeof attRec.lastTimeTakenSec === "number" && attRec.lastTimeTakenSec > 0
+                ? attRec.lastTimeTakenSec
+                : attRec.lastQuestionTimes && typeof attRec.lastQuestionTimes === "object"
+                ? Object.values(attRec.lastQuestionTimes as Record<string, number>).reduce(
+                    (acc, v) => acc + (typeof v === "number" && v > 0 ? v : 0),
+                    0
+                  )
+                : 0;
+            if (savedTakenSec > 0) {
+              setTimeLeft(Math.max(0, safeFullDur - Math.min(safeFullDur, Math.round(savedTakenSec))));
+            }
             setAttemptInfo({ attempts: attRec.attempts, firstScore: attRec.firstScore, firstMax: attRec.firstMax });
           }
         } catch {}
@@ -582,6 +594,11 @@ export default function LiveCbtSimulatorPage() {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           clearInterval(timer);
+          isSolutionsEntryRef.current = false;
+          recordedSubmitRef.current = false;
+          clearPausedState();
+          setConfirmModal(null);
+          setShowPaletteDrawer(false);
           setSubmitted(true);
           return 0;
         }
@@ -649,6 +666,14 @@ export default function LiveCbtSimulatorPage() {
     const onPopState = () => {
       if (allowLeaveRef.current) return;
       window.history.pushState({ ecaCbtGuard: true }, "", window.location.href);
+      if (showPaletteDrawer) {
+        setShowPaletteDrawer(false);
+        return;
+      }
+      if (confirmModal !== null) {
+        setConfirmModal(null);
+        return;
+      }
       setConfirmModal("pause");
     };
 
@@ -660,6 +685,14 @@ export default function LiveCbtSimulatorPage() {
         return;
       }
       e.preventDefault();
+      if (showPaletteDrawer) {
+        setShowPaletteDrawer(false);
+        return;
+      }
+      if (confirmModal !== null) {
+        setConfirmModal(null);
+        return;
+      }
       setConfirmModal("pause");
     };
 
@@ -670,7 +703,7 @@ export default function LiveCbtSimulatorPage() {
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [submitted, preStartMode, questions.length]);
+  }, [submitted, preStartMode, questions.length, showPaletteDrawer, confirmModal]);
 
   const savePausedState = () => {
     try {
@@ -684,6 +717,9 @@ export default function LiveCbtSimulatorPage() {
         questionTimes,
         currentIdx,
         timeLeft,
+        totalQuestions: questions.length,
+        testTitle: testTitle || undefined,
+        pausedAt: new Date().toISOString(),
         lang,
         savedAt: Date.now(),
       };
@@ -872,6 +908,10 @@ export default function LiveCbtSimulatorPage() {
         Boolean((e.target as HTMLElement | null)?.isContentEditable);
       if (isEditable) return;
       e.preventDefault();
+      if (reportModalOpen) {
+        setReportModalOpen(false);
+        return;
+      }
       if (showScorecardDrawer) {
         setShowScorecardDrawer(false);
         return;
@@ -924,12 +964,20 @@ export default function LiveCbtSimulatorPage() {
         return;
       }
       if (!submitted || allowLeaveRef.current) return;
+      if (reportModalOpen) {
+        setReportModalOpen(false);
+        return;
+      }
       if (showScorecardDrawer) {
         setShowScorecardDrawer(false);
         return;
       }
       if (showSolFilterSheet) {
         setShowSolFilterSheet(false);
+        return;
+      }
+      if (showScorecardModal && !isScorecardEntryRef.current) {
+        setShowScorecardModal(false);
         return;
       }
       if (!showScorecardModal && returnToScorecardRef.current) {
@@ -959,7 +1007,7 @@ export default function LiveCbtSimulatorPage() {
       window.removeEventListener("popstate", onSolutionsPopState);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showScorecardModal, showScorecardDrawer, showSolFilterSheet, submitted, preStartMode, solutionIdx, scorecardTab, questions.length]);
+  }, [showScorecardModal, showScorecardDrawer, showSolFilterSheet, reportModalOpen, submitted, preStartMode, solutionIdx, scorecardTab, questions.length]);
 
   // Restore exact Solutions reading position when reopening Solutions after direct exit (no timeout)
   useEffect(() => {
@@ -1288,6 +1336,7 @@ export default function LiveCbtSimulatorPage() {
             lastMax: analytics.max,
             lastAnswers: answers,
             lastQuestionTimes: questionTimes,
+            lastTimeTakenSec: Math.max(1, (quizDurationSec || 7200) - timeLeft),
             lastSubmittedAt: new Date().toISOString(),
           }
         : {
@@ -1298,6 +1347,7 @@ export default function LiveCbtSimulatorPage() {
             lastMax: analytics.max,
             lastAnswers: answers,
             lastQuestionTimes: questionTimes,
+            lastTimeTakenSec: Math.max(1, (quizDurationSec || 7200) - timeLeft),
             testTitle: testTitle || undefined,
             firstSubmittedAt: new Date().toISOString(),
             lastSubmittedAt: new Date().toISOString(),
@@ -1467,7 +1517,14 @@ export default function LiveCbtSimulatorPage() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setShowScorecardModal(true)}
+              onClick={() => {
+                try {
+                  if (typeof window !== "undefined" && !window.history.state?.ecaSolOverlay) {
+                    window.history.pushState({ ecaSolOverlay: "scorecard" }, "", window.location.href);
+                  }
+                } catch {}
+                setShowScorecardModal(true);
+              }}
               className="inline-flex items-center gap-1 bg-white/10 hover:bg-white/20 border border-white/25 text-white text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg transition"
             >
               <BarChart3 className="w-3.5 h-3.5" />
@@ -1544,6 +1601,11 @@ export default function LiveCbtSimulatorPage() {
             <button
               type="button"
               onClick={() => {
+                try {
+                  if (typeof window !== "undefined" && window.history.state?.ecaSolOverlay !== "filter") {
+                    window.history.pushState({ ecaSolOverlay: "filter" }, "", window.location.href);
+                  }
+                } catch {}
                 setDraftSolFilter(reviewFilter);
                 setShowSolFilterSheet(true);
               }}
@@ -1566,6 +1628,8 @@ export default function LiveCbtSimulatorPage() {
         {/* Premium Filters Bottom-Sheet Modal (All / Wrong / Correct / Skipped / Saved + OK) */}
         {showSolFilterSheet && (
           <div
+            role="dialog"
+            aria-modal="true"
             className="fixed inset-0 z-[10020] bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
             onClick={() => setShowSolFilterSheet(false)}
           >
@@ -1622,7 +1686,7 @@ export default function LiveCbtSimulatorPage() {
                   }
                 )}
               </div>
-              <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-200 bg-slate-50">
+              <div className="eca-cbt-filter-footer flex items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-200 bg-slate-50">
                 <button
                   type="button"
                   onClick={() => setDraftSolFilter("all")}
@@ -1699,12 +1763,17 @@ export default function LiveCbtSimulatorPage() {
             <button
               type="button"
               onClick={() => {
+                try {
+                  if (typeof window !== "undefined" && window.history.state?.ecaSolOverlay !== "report") {
+                    window.history.pushState({ ecaSolOverlay: "report" }, "", window.location.href);
+                  }
+                } catch {}
                 setReportReason("Wrong Answer Key");
                 setReportNote("");
                 setReportModalOpen(true);
               }}
               aria-label="Report Question or Doubt"
-              title={lang === "hi" ? "प्रश्न / उत्तर की रिपोर्ट करें" : "Report Question / Answer Doubt"}
+              title="Report Question / Answer Doubt"
               className="p-1 rounded-lg border border-transparent text-slate-500 hover:bg-red-50 hover:text-[#DC2626] transition"
             >
               <Flag className="w-3.5 h-3.5" />
@@ -1758,9 +1827,12 @@ export default function LiveCbtSimulatorPage() {
 
         {/* 4. Scrollable Question + Options + Toggleable Explanation Area (Swipe Left/Right supported) */}
         <CbtSwipeDeck
-          currentIndex={solutionIdx}
-          totalCount={questions.length}
-          onIndexChange={(idx) => setSolutionIdx(idx)}
+          currentIndex={filteredPos >= 0 ? filteredPos : 0}
+          totalCount={Math.max(1, filteredSolIndices.length)}
+          onIndexChange={(pos) => {
+            const nextIdx = filteredSolIndices[pos];
+            if (typeof nextIdx === "number") setSolutionIdx(nextIdx);
+          }}
           className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
         >
           <div className="max-w-3xl mx-auto eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 space-y-5">
@@ -1776,8 +1848,27 @@ export default function LiveCbtSimulatorPage() {
               return (
                 <>
                   {reattemptMode && !rePick && (
-                    <div className="rounded-xl bg-blue-50 border border-blue-200 px-3.5 py-2 text-xs font-bold text-[#14347A]">
+                    <div className="eca-cbt-reattempt-banner rounded-xl bg-blue-50 border border-blue-200 px-3.5 py-2 text-xs font-bold text-[#14347A]">
                       Re-Attempt Mode ON — Select an option below to check your answer.
+                    </div>
+                  )}
+                  {reattemptMode && Boolean(rePick) && (
+                    <div className="eca-cbt-reattempt-banner rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
+                      <span>Answer locked for this question.</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReattemptPicks((prev) => {
+                            const copy = { ...prev };
+                            delete copy[solQ.id];
+                            return copy;
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#14347A] text-white text-[11px] font-extrabold hover:bg-[#0B1B3D] transition"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Try Again</span>
+                      </button>
                     </div>
                   )}
 
@@ -1800,9 +1891,9 @@ export default function LiveCbtSimulatorPage() {
                         <button
                           key={key}
                           type="button"
-                          disabled={!reattemptMode}
+                          disabled={!reattemptMode || Boolean(rePick)}
                           onClick={() => {
-                            if (!reattemptMode) return;
+                            if (!reattemptMode || rePick) return;
                             setReattemptPicks((prev) => ({ ...prev, [solQ.id]: key }));
                           }}
                           className={`w-full text-left p-3.5 sm:p-4 rounded-xl border-2 flex items-start gap-3 transition ${
@@ -1938,13 +2029,13 @@ export default function LiveCbtSimulatorPage() {
 
         {/* Post-Submit Question Report / Doubt Modal (Solutions Mode Only) */}
         {reportModalOpen && (
-          <div className="fixed inset-0 z-[10010] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+          <div role="dialog" aria-modal="true" className="fixed inset-0 z-[10010] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="eca-cbt-card bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                 <div className="flex items-center gap-2">
                   <Flag className="w-4 h-4 text-[#DC2626]" />
                   <h3 className="text-sm font-extrabold text-[#0B1B3D]">
-                    {lang === "hi" ? `प्रश्न #${activeSolIdx + 1} की रिपोर्ट करें` : `Report Question #${activeSolIdx + 1}`}
+                    {`Report Question #${activeSolIdx + 1}`}
                   </h3>
                 </div>
                 <button
@@ -1984,7 +2075,7 @@ export default function LiveCbtSimulatorPage() {
                   rows={2}
                   value={reportNote}
                   onChange={(e) => setReportNote(e.target.value)}
-                  placeholder={lang === "hi" ? "संक्षिप्त विवरण लिखें (वैकल्पिक)..." : "Add a brief note (optional)..."}
+                  placeholder="Add a brief note (optional)..."
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0B1B3D]"
                 />
               </div>
@@ -1995,7 +2086,7 @@ export default function LiveCbtSimulatorPage() {
                   onClick={() => setReportModalOpen(false)}
                   className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50"
                 >
-                  {lang === "hi" ? "रद्द करें" : "Cancel"}
+                  Cancel
                 </button>
                 <button
                   type="button"
@@ -2003,7 +2094,7 @@ export default function LiveCbtSimulatorPage() {
                   onClick={async () => {
                     setReportBusy(true);
                     try {
-                      await fetch("/api/question-reports", {
+                      const resp = await fetch("/api/question-reports", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({
@@ -2017,20 +2108,22 @@ export default function LiveCbtSimulatorPage() {
                           lang,
                         }),
                       });
+                      if (!resp.ok) {
+                        throw new Error("Report submission failed");
+                      }
                       setReportModalOpen(false);
-                      setReportToast(
-                        lang === "hi"
-                          ? "रिपोर्ट सबमिट हो गई — हमारी टीम जल्द जाँच करेगी।"
-                          : "Report submitted — our academic team will review it."
-                      );
+                      setReportToast("Report submitted — our academic team will review it.");
                       window.setTimeout(() => setReportToast(""), 3000);
+                    } catch {
+                      setReportToast("Could not submit report. Please check your connection and try again.");
+                      window.setTimeout(() => setReportToast(""), 3500);
                     } finally {
                       setReportBusy(false);
                     }
                   }}
                   className="px-4 py-2 rounded-xl bg-[#0B1B3D] hover:bg-[#DC2626] text-white text-xs font-extrabold transition disabled:opacity-60"
                 >
-                  {reportBusy ? "Submitting..." : lang === "hi" ? "रिपोर्ट भेजें" : "Submit Report"}
+                  {reportBusy ? "Submitting..." : "Submit Report"}
                 </button>
               </div>
             </div>
@@ -2083,6 +2176,11 @@ export default function LiveCbtSimulatorPage() {
                     const hasSavedOrMarked = questions.some(
                       (q) => Boolean(savedQuestions[q.id]) || Boolean(markedReview[q.id])
                     );
+                    try {
+                      if (typeof window !== "undefined" && window.history.state?.ecaSolOverlay !== "drawer") {
+                        window.history.pushState({ ecaSolOverlay: "drawer" }, "", window.location.href);
+                      }
+                    } catch {}
                     setDrawerFilter(hasSavedOrMarked ? "saved" : "all");
                     setShowScorecardDrawer(true);
                   }}
@@ -2262,7 +2360,7 @@ export default function LiveCbtSimulatorPage() {
                                 setSolutionIdx(idx);
                                 setShowScorecardModal(false);
                               }}
-                              className="w-full px-3.5 sm:px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 transition"
+                              className="eca-cbt-sol-list-row w-full px-3.5 sm:px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 transition"
                             >
                               <span
                                 className={`w-7 h-7 rounded-full shrink-0 text-xs font-extrabold flex items-center justify-center mt-0.5 ${
@@ -2306,7 +2404,7 @@ export default function LiveCbtSimulatorPage() {
               />
 
               {/* PDF Downloads Hub */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
+              <div className="eca-cbt-pdf-hub bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
                 <div className="text-xs font-extrabold text-[#0B1B3D] uppercase flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-[#E60000]" /> Download PDFs
                 </div>
@@ -2357,11 +2455,13 @@ export default function LiveCbtSimulatorPage() {
             {/* Right-Side Slide-Over Drawer (More than half screen, NOT full screen — Saved/Marked + Filter) */}
             {showScorecardDrawer && (
               <div
+                role="dialog"
+                aria-modal="true"
                 className="fixed inset-0 z-[10015] bg-slate-950/55 flex justify-end"
                 onClick={() => setShowScorecardDrawer(false)}
               >
                 <aside
-                  className="eca-cbt-card bg-white w-[82vw] max-w-[420px] h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
+                  className="eca-cbt-card eca-cbt-drawer bg-white w-[82vw] max-w-[420px] h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
@@ -2461,7 +2561,7 @@ export default function LiveCbtSimulatorPage() {
                               setSolutionIdx(idx);
                               setShowScorecardModal(false);
                             }}
-                            className="w-full px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 transition"
+                            className="eca-cbt-sol-list-row w-full px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 transition"
                           >
                             <span
                               className={`w-7 h-7 rounded-full shrink-0 text-xs font-extrabold flex items-center justify-center mt-0.5 ${
