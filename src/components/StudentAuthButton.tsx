@@ -128,13 +128,29 @@ export default function StudentAuthButton({
       const hasPhoneAndPin = Boolean(meta.pin_configured && meta.phone);
       const checkProfileCompletion = () => {
         if (!enableGlobalModalListener) return;
+        try {
+          if (window.localStorage.getItem(`eca_pin_done_${u.id}`) === "1") {
+            setNeedsPinSetup(false);
+            return;
+          }
+          if (window.sessionStorage.getItem(`eca_pin_dismissed_${u.id}`) === "1") {
+            setNeedsPinSetup(false);
+            return;
+          }
+        } catch {}
         const snap = readLocalStudentSnapshot();
-        const localOk = Boolean((snap.profile as any)?.pinConfigured && snap.profile?.phone);
+        const localOk = Boolean(
+          ((snap.profile as any)?.pinConfigured && snap.profile?.phone) ||
+          (meta.pin_configured && (meta.phone || snap.profile?.phone))
+        );
         if (!hasPhoneAndPin && !localOk) {
           setSetupName(snap.profile?.fullName || summary.name || "");
           setSetupPhone(snap.profile?.phone || String(meta.phone || ""));
           setNeedsPinSetup(true);
         } else {
+          try {
+            window.localStorage.setItem(`eca_pin_done_${u.id}`, "1");
+          } catch {}
           setNeedsPinSetup(false);
         }
       };
@@ -599,15 +615,29 @@ export default function StudentAuthButton({
         setMsg({ type: "err", text: d?.error || "Could not save profile." });
         return;
       }
+      try {
+        if (user?.id) {
+          window.localStorage.setItem(`eca_pin_done_${user.id}`, "1");
+        }
+      } catch {}
       saveStudentProfilePatch({
         fullName: setupName.trim() || undefined,
         phone: cleanPhone,
-      });
+        pinConfigured: true,
+      } as any);
       setNeedsPinSetup(false);
       setSetupPin("");
       setSetupConfirmPin("");
       setMsg(null);
-      await sb.auth.refreshSession();
+      // Re-sign-in cleanly with the newly set PIN because Supabase invalidates old JWTs on password change
+      if (d.email && d.encodedPassword) {
+        await sb.auth.signInWithPassword({
+          email: d.email,
+          password: d.encodedPassword,
+        }).catch(() => {});
+      } else {
+        await sb.auth.refreshSession().catch(() => {});
+      }
     } catch (err: any) {
       setMsg({ type: "err", text: err?.message || "Save failed." });
     } finally {
@@ -1223,16 +1253,32 @@ export default function StudentAuthButton({
         createPortal(
           <div className="fixed inset-0 z-[10055] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
-              <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-center gap-2.5">
-                <ShieldCheck className="w-5 h-5 text-[#FF9933] shrink-0" />
-                <div>
-                  <h2 className="text-sm sm:text-base font-extrabold leading-tight">
-                    Complete Your Student Profile (1-Time)
-                  </h2>
-                  <p className="text-[11px] text-slate-300">
-                    Link your Mobile Number &amp; 4-Digit PIN for instant login &amp; purchase protection
-                  </p>
+              <div className="bg-[#0B1B3D] text-white px-5 py-4 flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-5 h-5 text-[#FF9933] shrink-0" />
+                  <div>
+                    <h2 className="text-sm sm:text-base font-extrabold leading-tight">
+                      Complete Your Student Profile (1-Time)
+                    </h2>
+                    <p className="text-[11px] text-slate-300">
+                      Link your Mobile Number &amp; 4-Digit PIN for instant login &amp; purchase protection
+                    </p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      if (user?.id) window.sessionStorage.setItem(`eca_pin_dismissed_${user.id}`, "1");
+                    } catch {}
+                    setNeedsPinSetup(false);
+                    setMsg(null);
+                  }}
+                  aria-label="Close"
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white shrink-0 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
               <form onSubmit={handleCompleteGoogleProfile} className="p-5 space-y-3">
                 <div className="relative">

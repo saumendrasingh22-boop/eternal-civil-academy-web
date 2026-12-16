@@ -280,7 +280,7 @@ export async function POST(req: NextRequest) {
         pinConfigured: true,
       });
 
-      return NextResponse.json({ ok: true, phone, pinConfigured: true });
+      return NextResponse.json({ ok: true, phone, pinConfigured: true, email: (user.email || "").toLowerCase(), encodedPassword });
     }
 
     // 4. Forgot PIN -> Resolve phone/email and send reset email
