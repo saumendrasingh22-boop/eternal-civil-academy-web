@@ -139,6 +139,14 @@ export default function StudentAuthButton({
           }
         } catch {}
         const snap = readLocalStudentSnapshot();
+        const hasPurchasedCourse =
+          Array.isArray(snap.orders) &&
+          snap.orders.some((o: any) => o && (o.isApproved || o.status === "Approved" || Boolean(o.itemId)));
+        // Free / non-paying users should NEVER see the Purchase Protection popup
+        if (!hasPurchasedCourse) {
+          setNeedsPinSetup(false);
+          return;
+        }
         const localOk = Boolean(
           ((snap.profile as any)?.pinConfigured && snap.profile?.phone) ||
           (meta.pin_configured && (meta.phone || snap.profile?.phone))
@@ -233,8 +241,18 @@ export default function StudentAuthButton({
       }
     };
 
+    const onOrdersUpdated = () => {
+      if (!enableGlobalModalListener) return;
+      sb.auth.getSession().then(({ data }) => {
+        if (data?.session) {
+          applySession(data.session, false);
+        }
+      }).catch(() => {});
+    };
+
     if (enableGlobalModalListener) {
       window.addEventListener("eca-open-login-modal", openTrigger);
+      window.addEventListener("eca-upi-orders-updated", onOrdersUpdated);
       document.addEventListener("visibilitychange", onVisibility);
     }
     window.addEventListener("eca-device-revoked", onRevoked);
@@ -244,6 +262,7 @@ export default function StudentAuthButton({
       listener?.subscription?.unsubscribe();
       if (enableGlobalModalListener) {
         window.removeEventListener("eca-open-login-modal", openTrigger);
+        window.removeEventListener("eca-upi-orders-updated", onOrdersUpdated);
         document.removeEventListener("visibilitychange", onVisibility);
       }
       window.removeEventListener("eca-device-revoked", onRevoked);
@@ -1258,10 +1277,10 @@ export default function StudentAuthButton({
                   <ShieldCheck className="w-5 h-5 text-[#FF9933] shrink-0" />
                   <div>
                     <h2 className="text-sm sm:text-base font-extrabold leading-tight">
-                      Complete Your Student Profile (1-Time)
+                      Purchase Protection
                     </h2>
                     <p className="text-[11px] text-slate-300">
-                      Link your Mobile Number &amp; 4-Digit PIN for instant login &amp; purchase protection
+                      Secure your purchased courses with your Mobile Number &amp; 4-Digit PIN
                     </p>
                   </div>
                 </div>
@@ -1313,7 +1332,7 @@ export default function StudentAuthButton({
                     required
                     value={setupPin}
                     onChange={(e) => setSetupPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                    placeholder="New 4-Digit PIN"
+                    placeholder="Create PIN"
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-center text-sm font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
                   />
                   <input
@@ -1326,6 +1345,9 @@ export default function StudentAuthButton({
                     placeholder="Confirm PIN"
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-center text-sm font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
                   />
+                </div>
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-[11.5px] leading-snug text-amber-950 font-semibold">
+                  <strong className="font-extrabold">Important:</strong> Please remember your Mobile Number and 4-Digit PIN carefully. This will serve as your Profile ID and Purchase Protection for accessing your purchased courses.
                 </div>
                 {msg && (
                   <div className="rounded-xl px-3.5 py-2 text-xs font-bold bg-red-50 border border-red-200 text-[#E60000]">
