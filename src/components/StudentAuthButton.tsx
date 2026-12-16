@@ -28,7 +28,8 @@ import {
   readLocalStudentSnapshot,
   saveStudentProfilePatch,
   pushStudentCloudNow,
-  compressAvatarFile,
+  uploadStudentAvatarToCloud,
+  deleteStudentAvatarFromCloud,
   formatStudentId,
   subscribeStudentSyncUpdates,
   verifyDeviceSession,
@@ -335,9 +336,9 @@ export default function StudentAuthButton({
     if (!file) return;
     setPhotoBusy(true);
     try {
-      const dataUrl = await compressAvatarFile(file);
-      saveStudentProfilePatch({ customAvatarDataUrl: dataUrl });
-      setCustomPhoto(dataUrl);
+      const avatarUrlOrData = await uploadStudentAvatarToCloud(file);
+      saveStudentProfilePatch({ customAvatarDataUrl: avatarUrlOrData });
+      setCustomPhoto(avatarUrlOrData);
       const syncRes = await pushStudentCloudNow(true);
       showPopoverToast(syncRes.ok ? "Photo updated & synced!" : "Photo updated!");
     } catch (err: any) {
@@ -350,7 +351,7 @@ export default function StudentAuthButton({
   const handleRemoveCustomPhoto = async () => {
     saveStudentProfilePatch({ customAvatarDataUrl: "" });
     setCustomPhoto("");
-    await pushStudentCloudNow(true);
+    await Promise.all([deleteStudentAvatarFromCloud(), pushStudentCloudNow(true)]);
     showPopoverToast("Photo removed");
   };
 

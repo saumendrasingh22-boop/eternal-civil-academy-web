@@ -331,6 +331,63 @@ export function compressAvatarFile(file: File): Promise<string> {
 }
 
 /**
+ * Compresses the avatar to a 144x144 JPEG and uploads it to Supabase Storage
+ * (eca-public-media/student-avatars/<userId>.jpg) so the database only stores a
+ * tiny ~100-byte URL instead of a Base64 blob. Gracefully falls back to the
+ * compressed Data URL if the user is offline/unauthenticated or storage fails.
+ */
+export async function uploadStudentAvatarToCloud(file: File): Promise<string> {
+  const dataUrl = await compressAvatarFile(file);
+  try {
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return dataUrl;
+    const { data } = await sb.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) return dataUrl;
+
+    const res = await fetch("/api/student-avatar", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ dataUrl }),
+    });
+    if (!res.ok) return dataUrl;
+    const json = await res.json().catch(() => null);
+    if (json?.ok && typeof json.url === "string" && json.url.startsWith("http")) {
+      return json.url;
+    }
+    return dataUrl;
+  } catch {
+    return dataUrl;
+  }
+}
+
+/**
+ * Deletes the student's uploaded avatar file from Supabase Storage (best-effort)
+ * so removed photos leave zero orphan files behind.
+ */
+export async function deleteStudentAvatarFromCloud(): Promise<void> {
+  try {
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return;
+    const { data } = await sb.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) return;
+
+    await fetch("/api/student-avatar", {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch {
+    // Non-fatal
+  }
+}
+
+/**
  * Saves a profile patch immediately with a fresh updatedAt timestamp, broadcasts real-time
  * update to Navbar/Profile/tabs, updates Supabase auth full_name if changed, and pushes to cloud.
  */
