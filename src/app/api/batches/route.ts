@@ -160,7 +160,7 @@ export async function POST(req: NextRequest) {
         : [],
       description: (incoming.description || "").trim(),
       descriptionHi: (incoming.descriptionHi || "").trim() || undefined,
-      coverImage: (incoming.coverImage || "/covers/indian-polity.jpg").trim(),
+      coverImage: (incoming.coverImage || "").trim(),
       isPaid: priceNum > 0,
       priceInr: priceNum,
       mrpInr: mrpNum,

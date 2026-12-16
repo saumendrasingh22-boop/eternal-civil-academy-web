@@ -135,13 +135,17 @@ export default function BatchDetailPage({ params }: { params: { slug: string } }
             </div>
           </div>
 
-          <div className="md:col-span-4 flex justify-center">
-            <img
-              src={batch.coverImage || "/covers/indian-polity.jpg"}
-              alt={batch.title}
-              className="w-full max-w-[260px] aspect-[16/10] object-cover rounded-xl border-2 border-white/30 shadow-2xl"
-            />
-          </div>
+          {batch.coverImage && (
+            <div className="md:col-span-4 flex justify-center">
+              <div className="w-full max-w-[340px] rounded-xl overflow-hidden border-2 border-white/30 shadow-2xl bg-[#08132B] flex items-center justify-center">
+                <img
+                  src={batch.coverImage}
+                  alt={batch.title}
+                  className="w-full h-auto max-h-64 object-contain"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Details Body */}

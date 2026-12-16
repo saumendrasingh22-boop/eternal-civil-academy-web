@@ -143,9 +143,6 @@ export default function BatchesPage() {
               <h1 className="text-xl sm:text-3xl font-extrabold leading-snug">
                 {activeBatch.title}
               </h1>
-              {activeBatch.titleHi && (
-                <p className="text-xs sm:text-sm font-bold text-amber-200">{activeBatch.titleHi}</p>
-              )}
               <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
                 {activeBatch.description}
               </p>
@@ -236,15 +233,17 @@ export default function BatchesPage() {
               </div>
             </div>
 
-            <div className="md:col-span-4 flex justify-center">
-              <div className="w-full max-w-[300px] aspect-[16/10] rounded-2xl overflow-hidden border-2 border-white/25 shadow-2xl bg-[#08132B]">
-                <img
-                  src={activeBatch.coverImage || "/covers/indian-polity.jpg"}
-                  alt={activeBatch.title}
-                  className="w-full h-full object-cover"
-                />
+            {activeBatch.coverImage && (
+              <div className="md:col-span-4 flex justify-center">
+                <div className="w-full max-w-[360px] rounded-2xl overflow-hidden border-2 border-white/25 shadow-2xl bg-[#08132B] flex items-center justify-center">
+                  <img
+                    src={activeBatch.coverImage}
+                    alt={activeBatch.title}
+                    className="w-full h-auto max-h-64 object-contain"
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
 
@@ -468,28 +467,35 @@ export default function BatchesPage() {
                 className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between"
               >
                 <div>
-                  {/* Cover Header */}
+                  {/* Flexible Cover Header (16:9 default & auto-adjusts to any aspect ratio cleanly) */}
                   <button
                     type="button"
                     onClick={() => openBatchDetail(batch.slug || batch.id)}
-                    className="w-full text-left block relative h-44 bg-[#0B1B3D] overflow-hidden group"
+                    className="w-full text-left block relative bg-[#08132B] overflow-hidden group"
                   >
-                    <img
-                      src={batch.coverImage || "/covers/indian-polity.jpg"}
-                      alt={batch.title}
-                      className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition duration-300"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#08132B] via-[#08132B]/35 to-transparent" />
-                    <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                      <span className="bg-[#E60000] text-white text-[10px] font-extrabold px-2.5 py-1 rounded-full shadow">
+                    {batch.coverImage ? (
+                      <div className="w-full bg-[#08132B] flex items-center justify-center">
+                        <img
+                          src={batch.coverImage}
+                          alt={batch.title}
+                          className="w-full h-auto max-h-60 object-contain group-hover:scale-[1.02] transition duration-300"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-full aspect-video bg-gradient-to-br from-[#08132B] via-[#0B1B3D] to-[#162F66] flex items-center justify-center p-5">
+                        <GraduationCap className="w-12 h-12 text-white/25" />
+                      </div>
+                    )}
+                    <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
+                      <span className="bg-[#E60000] text-white text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow">
                         {batch.examTag}
                       </span>
-                      <span className="bg-white/95 text-[#0B1B3D] text-[10px] font-extrabold px-2.5 py-1 rounded-full shadow">
+                      <span className="bg-white/95 text-[#0B1B3D] text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow">
                         {batch.batchType}
                       </span>
                     </div>
                     <span
-                      className={`absolute top-3 right-3 text-[10px] font-extrabold px-2.5 py-1 rounded-full shadow ${
+                      className={`absolute top-2.5 right-2.5 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full shadow ${
                         batch.status === "Live Now"
                           ? "bg-emerald-600 text-white"
                           : batch.status === "Admissions Open"
@@ -499,11 +505,6 @@ export default function BatchesPage() {
                     >
                       {batch.status}
                     </span>
-                    <div className="absolute bottom-3 left-3 right-3 text-white">
-                      <div className="text-[11px] font-semibold text-yellow-300 truncate">
-                        {batch.faculty}
-                      </div>
-                    </div>
                   </button>
 
                   {/* Body */}

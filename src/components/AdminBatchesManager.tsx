@@ -18,6 +18,7 @@ import {
   Video,
   Unlock,
   Lock,
+  X,
 } from "lucide-react";
 import {
   loadBatches,
@@ -31,23 +32,11 @@ import AdminListToggleBar from "@/components/AdminListToggleBar";
 
 type ViewMode = "list" | "batch_form" | "modules";
 
-const COVER_PRESETS = [
-  "/covers/indian-polity.jpg",
-  "/covers/modern-history.jpg",
-  "/covers/indian-geography.jpg",
-  "/covers/indian-economy.jpg",
-  "/covers/important-articles.jpg",
-  "/covers/ancient-history.jpg",
-  "/covers/environment-ecology.jpg",
-  "/covers/science-tech.jpg",
-];
-
 function emptyBatch(): BatchItem {
   return {
     id: "",
     slug: "",
     title: "",
-    titleHi: "",
     examTag: "UPSC CSE 2027",
     batchType: "Foundation",
     startDate: "Upcoming",
@@ -57,19 +46,17 @@ function emptyBatch(): BatchItem {
     faculty: "Saum Yadav & Team ECA",
     highlights: [
       "Complete Syllabus Coverage (Prelims + Mains)",
-      "Bilingual Class Notes PDF (English & हिन्दी)",
+      "Bilingual Class Notes PDF (English & Hindi)",
       "Weekly Sectional Tests & Personal Mentorship",
     ],
     description: "",
-    descriptionHi: "",
-    coverImage: "/covers/indian-polity.jpg",
+    coverImage: "",
     isPaid: true,
     priceInr: 1499,
     mrpInr: 2999,
     status: "Admissions Open",
     syllabusPdfUrl: "",
     telegramGroupUrl: "https://t.me/EternalCivilAcademy",
-    customPaymentUrl: "",
     isPublished: true,
     modules: [],
     uploadedBy: "admin",
@@ -83,7 +70,6 @@ function emptyModule(nextOrder: number): BatchModuleItem {
     id: "",
     order: nextOrder,
     titleEn: "",
-    titleHi: "",
     moduleType: "Live Class",
     scheduledDate: "",
     videoUrl: "",
@@ -191,7 +177,7 @@ export default function AdminBatchesManager({
   };
 
   const openEditBatchForm = (b: BatchItem) => {
-    setFormBatch({ ...b });
+    setFormBatch({ ...b, titleHi: undefined });
     setHighlightsText((b.highlights || []).join("\n"));
     setView("batch_form");
   };
@@ -210,6 +196,9 @@ export default function AdminBatchesManager({
     const mrpNum = Math.max(priceNum, Number(formBatch.mrpInr) || priceNum);
     const payload: BatchItem = {
       ...formBatch,
+      titleHi: undefined,
+      descriptionHi: undefined,
+      coverImage: (formBatch.coverImage || "").trim(),
       highlights: parsedHighlights,
       priceInr: priceNum,
       mrpInr: mrpNum,
@@ -220,7 +209,7 @@ export default function AdminBatchesManager({
     };
     const saved = await persistBatchToApi(payload);
     if (saved) {
-      flashMsg(`✓ Saved "${saved.title}" to Cloud!`);
+      flashMsg(`✓ Saved "${saved.title}"!`);
       setView("list");
     }
   };
@@ -260,7 +249,6 @@ export default function AdminBatchesManager({
       id: editingModule.id || `mod-${Date.now()}`,
       order: Math.max(1, Number(editingModule.order) || existing.length + 1),
       titleEn: editingModule.titleEn.trim(),
-      titleHi: (editingModule.titleHi || "").trim() || undefined,
       scheduledDate: (editingModule.scheduledDate || "").trim() || undefined,
       videoUrl: (editingModule.videoUrl || "").trim() || undefined,
       pdfUrl: (editingModule.pdfUrl || "").trim() || undefined,
@@ -276,7 +264,7 @@ export default function AdminBatchesManager({
     const saved = await persistBatchToApi({ ...activeBatch, modules: nextModules });
     if (saved) {
       setEditingModule(null);
-      flashMsg(`✓ Saved "${modToSave.titleEn}" in ${activeBatch.title}!`);
+      flashMsg(`✓ Saved "${modToSave.titleEn}"!`);
     }
   };
 
@@ -303,7 +291,7 @@ export default function AdminBatchesManager({
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-      {/* Header matching Test Series Manager */}
+      {/* Header */}
       <div className="bg-gradient-to-r from-[#08132B] via-[#0B1B3D] to-[#162F66] text-white px-5 py-4 border-b-4 border-[#E60000] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-[#FF9933] text-[#0B1B3D] flex items-center justify-center shrink-0">
@@ -311,10 +299,10 @@ export default function AdminBatchesManager({
           </div>
           <div>
             <h2 className="text-base sm:text-lg font-extrabold leading-tight">
-              Batches &amp; Courses Manager (Cloud Synced)
+              Batches Manager
             </h2>
             <p className="text-[11px] text-slate-300">
-              Create, Edit Cover, Update Info, Price, Syllabus PDF &amp; Classes anytime — instant live sync
+              Create &amp; edit batch cover, info, price, syllabus &amp; classes anytime
             </p>
           </div>
         </div>
@@ -335,7 +323,7 @@ export default function AdminBatchesManager({
             type="button"
             onClick={fetchAll}
             className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-bold px-3 py-2 rounded-xl transition"
-            title="Refresh from Cloud"
+            title="Refresh"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
           </button>
@@ -351,7 +339,6 @@ export default function AdminBatchesManager({
         </div>
       </div>
 
-      {/* Status Toast */}
       {statusMsg && (
         <div className="mx-5 mt-4 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -364,19 +351,16 @@ export default function AdminBatchesManager({
         <div className="p-5 space-y-4">
           {loading ? (
             <div className="text-center py-8 text-xs font-bold text-slate-500">
-              Loading batches from cloud...
+              Loading batches...
             </div>
           ) : batches.length === 0 ? (
             <div className="text-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-300">
               <GraduationCap className="w-10 h-10 text-slate-400 mx-auto mb-2" />
-              <p className="text-sm font-extrabold text-[#0B1B3D]">No Batches Published Yet</p>
-              <p className="text-xs text-slate-500 mt-1">
-                Click &quot;+ New Batch&quot; to create your first course with cover, details &amp; classes.
-              </p>
+              <p className="text-sm font-extrabold text-[#0B1B3D]">No Batches Yet</p>
               <button
                 type="button"
                 onClick={openNewBatchForm}
-                className="mt-4 inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
+                className="mt-3 inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
               >
                 <Plus className="w-4 h-4" /> Create First Batch
               </button>
@@ -389,20 +373,17 @@ export default function AdminBatchesManager({
                     key={b.id}
                     className="rounded-2xl border border-slate-200 bg-slate-50/60 overflow-hidden flex flex-col justify-between"
                   >
-                    <div className="flex gap-3.5 p-4">
-                      <div className="w-24 h-28 rounded-xl overflow-hidden bg-[#0B1B3D] shrink-0 border border-slate-200 relative">
-                        <img
-                          src={b.coverImage || "/covers/indian-polity.jpg"}
-                          alt={b.title}
-                          className="w-full h-full object-cover"
-                        />
-                        {b.isPublished === false && (
-                          <span className="absolute bottom-1 left-1 right-1 text-center bg-amber-500 text-[#0B1B3D] text-[9px] font-black rounded px-1 py-0.5">
-                            DRAFT
-                          </span>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="p-4 space-y-3">
+                      {b.coverImage && (
+                        <div className="w-full rounded-xl overflow-hidden bg-[#08132B] border border-slate-200 flex items-center justify-center">
+                          <img
+                            src={b.coverImage}
+                            alt={b.title}
+                            className="w-full h-auto max-h-44 object-contain"
+                          />
+                        </div>
+                      )}
+                      <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                           <span className="bg-[#E60000] text-white font-extrabold px-2 py-0.5 rounded-full">
                             {b.examTag}
@@ -413,15 +394,17 @@ export default function AdminBatchesManager({
                           <span className="bg-emerald-100 text-emerald-800 font-extrabold px-2 py-0.5 rounded-full">
                             {b.isPaid ? `₹${b.priceInr}` : "FREE"}
                           </span>
+                          {b.isPublished === false && (
+                            <span className="bg-amber-400 text-[#0B1B3D] font-black px-2 py-0.5 rounded-full">
+                              DRAFT
+                            </span>
+                          )}
                         </div>
-                        <h3 className="text-sm font-extrabold text-[#0B1B3D] leading-snug line-clamp-2">
+                        <h3 className="text-sm font-extrabold text-[#0B1B3D] leading-snug">
                           {b.title}
                         </h3>
                         <p className="text-[11px] font-semibold text-slate-600 truncate">
                           {b.startDate} • {b.duration} • {b.medium}
-                        </p>
-                        <p className="text-[11px] font-bold text-[#14347A]">
-                          {(b.modules || []).length} Classes / Materials attached
                         </p>
                       </div>
                     </div>
@@ -433,7 +416,7 @@ export default function AdminBatchesManager({
                           onClick={() => openEditBatchForm(b)}
                           className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-[#14347A] text-white text-xs font-extrabold px-3 py-1.5 rounded-lg transition"
                         >
-                          <Edit3 className="w-3.5 h-3.5" /> Edit Cover &amp; Info
+                          <Edit3 className="w-3.5 h-3.5" /> Edit
                         </button>
                         <button
                           type="button"
@@ -484,7 +467,7 @@ export default function AdminBatchesManager({
         </div>
       )}
 
-      {/* VIEW 2: CREATE / EDIT BATCH FORM (Cover + All Info) */}
+      {/* VIEW 2: CLEAN CREATE / EDIT BATCH FORM */}
       {view === "batch_form" && (
         <form onSubmit={handleSaveBatchForm} className="p-5 sm:p-6 space-y-5">
           <div className="flex items-center justify-between border-b border-slate-200 pb-3">
@@ -497,90 +480,77 @@ export default function AdminBatchesManager({
                 checked={formBatch.isPublished !== false}
                 onChange={(e) => setFormBatch((p) => ({ ...p, isPublished: e.target.checked }))}
               />
-              <span>Published (Visible to Students)</span>
+              <span>Published</span>
             </label>
           </div>
 
-          {/* Cover Image Upload + Live Preview */}
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            <div className="md:col-span-4">
-              <div className="aspect-[16/10] w-full rounded-xl overflow-hidden bg-[#0B1B3D] border border-slate-300 shadow-xs">
-                <img
-                  src={formBatch.coverImage || "/covers/indian-polity.jpg"}
-                  alt="Cover Preview"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </div>
-            <div className="md:col-span-8 space-y-2.5">
-              <label className="block text-xs font-extrabold text-[#0B1B3D] flex items-center gap-1.5">
-                <ImageIcon className="w-4 h-4 text-[#E60000]" /> Batch Cover Image (Upload or Paste URL)
+          {/* Flexible Cover Image Upload with On-Image Cut/Remove (X) Icon */}
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-extrabold text-[#0B1B3D] flex items-center gap-1.5">
+                <ImageIcon className="w-4 h-4 text-[#E60000]" /> Cover Image (Auto-adjusts to 16:9 or any size)
               </label>
-              <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  triggerFileUpload("image/*", "Batch Cover Image", (url) =>
+                    setFormBatch((p) => ({ ...p, coverImage: url }))
+                  )
+                }
+                className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-extrabold px-3.5 py-2 rounded-xl transition"
+              >
+                <Upload className="w-3.5 h-3.5" /> {formBatch.coverImage ? "Change Cover" : "Upload Cover"}
+              </button>
+            </div>
+
+            {formBatch.coverImage ? (
+              <div className="relative w-full max-w-md mx-auto rounded-xl overflow-hidden bg-[#08132B] border border-slate-300 shadow-xs flex items-center justify-center">
+                <img
+                  src={formBatch.coverImage}
+                  alt="Cover Preview"
+                  className="w-full h-auto max-h-64 object-contain"
+                />
                 <button
                   type="button"
-                  onClick={() =>
-                    triggerFileUpload("image/*", "Batch Cover Image", (url) =>
-                      setFormBatch((p) => ({ ...p, coverImage: url }))
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-extrabold px-3.5 py-2 rounded-xl transition"
+                  onClick={() => setFormBatch((p) => ({ ...p, coverImage: "" }))}
+                  title="Remove Cover Image"
+                  aria-label="Remove Cover Image"
+                  className="absolute top-2 right-2 w-8 h-8 rounded-full bg-slate-950/80 hover:bg-[#E60000] text-white flex items-center justify-center shadow-md border border-white/25 transition"
                 >
-                  <Upload className="w-3.5 h-3.5" /> Upload New Cover Image
+                  <X className="w-4 h-4 stroke-[2.5]" />
                 </button>
-                <input
-                  type="text"
-                  value={formBatch.coverImage}
-                  onChange={(e) => setFormBatch((p) => ({ ...p, coverImage: e.target.value }))}
-                  placeholder="/covers/indian-polity.jpg or https://..."
-                  className="flex-1 min-w-[200px] border border-slate-300 bg-white rounded-xl px-3 py-2 text-xs font-semibold"
-                />
               </div>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {COVER_PRESETS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setFormBatch((p) => ({ ...p, coverImage: c }))}
-                    className={`text-[10px] font-bold px-2 py-1 rounded-lg border transition ${
-                      formBatch.coverImage === c
-                        ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
-                        : "bg-white text-slate-600 border-slate-300 hover:border-slate-500"
-                    }`}
-                  >
-                    {c.replace("/covers/", "").replace(".jpg", "")}
-                  </button>
-                ))}
-              </div>
-            </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() =>
+                  triggerFileUpload("image/*", "Batch Cover Image", (url) =>
+                    setFormBatch((p) => ({ ...p, coverImage: url }))
+                  )
+                }
+                className="w-full aspect-video max-h-52 rounded-xl border-2 border-dashed border-slate-300 hover:border-[#0B1B3D] bg-white flex flex-col items-center justify-center gap-1.5 text-slate-500 hover:text-[#0B1B3D] transition"
+              >
+                <Upload className="w-6 h-6" />
+                <span className="text-xs font-extrabold">Click to Upload Cover Image</span>
+                <span className="text-[11px] font-medium text-slate-400">Supports 16:9, square, portrait — adjusts automatically</span>
+              </button>
+            )}
           </div>
 
-          {/* Titles */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Batch Title (English) *</label>
-              <input
-                type="text"
-                required
-                value={formBatch.title}
-                onChange={(e) => setFormBatch((p) => ({ ...p, title: e.target.value }))}
-                placeholder="e.g. UPSC CSE 2027 Foundation Batch"
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Batch Title (हिन्दी — Optional)</label>
-              <input
-                type="text"
-                value={formBatch.titleHi || ""}
-                onChange={(e) => setFormBatch((p) => ({ ...p, titleHi: e.target.value }))}
-                placeholder="जैसे: यूपीएससी सीएसई 2027 फाउंडेशन बैच"
-                className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold"
-              />
-            </div>
+          {/* English-only Batch Title */}
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Batch Title *</label>
+            <input
+              type="text"
+              required
+              value={formBatch.title}
+              onChange={(e) => setFormBatch((p) => ({ ...p, title: e.target.value }))}
+              placeholder="e.g. UPSC CSE 2027 Foundation Batch"
+              className="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-semibold"
+            />
           </div>
 
-          {/* Metadata Row 1 */}
+          {/* Core Info Grid */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Exam Tag</label>
@@ -615,7 +585,7 @@ export default function AdminBatchesManager({
               </datalist>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Status Badge</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
               <input
                 type="text"
                 list="eca-batch-status-list"
@@ -641,8 +611,7 @@ export default function AdminBatchesManager({
             </div>
           </div>
 
-          {/* Metadata Row 2 */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Start Date</label>
               <input
@@ -653,20 +622,11 @@ export default function AdminBatchesManager({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Duration / Validity</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Duration</label>
               <input
                 type="text"
                 value={formBatch.duration}
                 onChange={(e) => setFormBatch((p) => ({ ...p, duration: e.target.value }))}
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Mode</label>
-              <input
-                type="text"
-                value={formBatch.mode}
-                onChange={(e) => setFormBatch((p) => ({ ...p, mode: e.target.value }))}
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold"
               />
             </div>
@@ -682,10 +642,6 @@ export default function AdminBatchesManager({
                 <option>Hindi Medium</option>
               </select>
             </div>
-          </div>
-
-          {/* Pricing & Links */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Fee INR (0 = Free)</label>
               <input
@@ -697,7 +653,7 @@ export default function AdminBatchesManager({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">MRP INR (Strike-through)</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">MRP INR</label>
               <input
                 type="number"
                 min={0}
@@ -705,6 +661,33 @@ export default function AdminBatchesManager({
                 onChange={(e) => setFormBatch((p) => ({ ...p, mrpInr: Number(e.target.value) || 0 }))}
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold"
               />
+            </div>
+          </div>
+
+          {/* Syllabus PDF & Telegram Link */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Syllabus / Schedule PDF (Optional)</label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerFileUpload("application/pdf", "Batch Syllabus PDF", (url) =>
+                      setFormBatch((p) => ({ ...p, syllabusPdfUrl: url }))
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-bold px-3 py-2 rounded-xl shrink-0"
+                >
+                  <Upload className="w-3.5 h-3.5" /> Upload PDF
+                </button>
+                <input
+                  type="text"
+                  value={formBatch.syllabusPdfUrl}
+                  onChange={(e) => setFormBatch((p) => ({ ...p, syllabusPdfUrl: e.target.value }))}
+                  placeholder="PDF link..."
+                  className="flex-1 min-w-0 border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                />
+              </div>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Telegram Group URL</label>
@@ -716,54 +699,17 @@ export default function AdminBatchesManager({
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
               />
             </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Custom Payment Link (Opt.)</label>
-              <input
-                type="text"
-                value={formBatch.customPaymentUrl || ""}
-                onChange={(e) => setFormBatch((p) => ({ ...p, customPaymentUrl: e.target.value }))}
-                placeholder="Leave blank for UPI"
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
-              />
-            </div>
           </div>
 
-          {/* Syllabus / Schedule PDF Upload */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2">
-            <label className="block text-xs font-extrabold text-[#0B1B3D] flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-[#E60000]" /> Syllabus / Schedule Brochure PDF (Optional)
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  triggerFileUpload("application/pdf", "Batch Syllabus PDF", (url) =>
-                    setFormBatch((p) => ({ ...p, syllabusPdfUrl: url }))
-                  )
-                }
-                className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-[#0B1B3D] text-white text-xs font-bold px-3 py-2 rounded-xl"
-              >
-                <Upload className="w-3.5 h-3.5" /> Upload PDF
-              </button>
-              <input
-                type="text"
-                value={formBatch.syllabusPdfUrl}
-                onChange={(e) => setFormBatch((p) => ({ ...p, syllabusPdfUrl: e.target.value }))}
-                placeholder="https://... (auto-filled after upload)"
-                className="flex-1 min-w-[200px] border border-slate-300 bg-white rounded-xl px-3 py-2 text-xs"
-              />
-            </div>
-          </div>
-
-          {/* Description & Highlights */}
+          {/* Batch Intro (English) & Key Highlights */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Full Description / Information</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Batch Intro (English)</label>
               <textarea
                 rows={4}
                 value={formBatch.description}
                 onChange={(e) => setFormBatch((p) => ({ ...p, description: e.target.value }))}
-                placeholder="Batch overview, syllabus coverage, mentorship details..."
+                placeholder="Write a clear English introduction for this batch..."
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
               />
             </div>
@@ -791,13 +737,13 @@ export default function AdminBatchesManager({
               disabled={saving}
               className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs sm:text-sm font-extrabold px-5 py-2.5 rounded-xl shadow transition disabled:opacity-60"
             >
-              <Save className="w-4 h-4" /> {saving ? "Saving..." : "Save Batch Changes"}
+              <Save className="w-4 h-4" /> {saving ? "Saving..." : "Save Batch"}
             </button>
           </div>
         </form>
       )}
 
-      {/* VIEW 3: CLASSES / MODULES MANAGER INSIDE A BATCH */}
+      {/* VIEW 3: CLASSES / MODULES MANAGER */}
       {view === "modules" && activeBatch && (
         <div className="p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
@@ -819,9 +765,6 @@ export default function AdminBatchesManager({
               onSubmit={handleSaveModule}
               className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3"
             >
-              <div className="text-xs font-extrabold text-[#0B1B3D]">
-                {editingModule.id ? "Edit Class / Material" : "Add New Class / Material"}
-              </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">Title *</label>
@@ -830,7 +773,7 @@ export default function AdminBatchesManager({
                     required
                     value={editingModule.titleEn}
                     onChange={(e) => setEditingModule((m) => (m ? { ...m, titleEn: e.target.value } : m))}
-                    placeholder="e.g. Lecture 1: Historical Background of Indian Constitution"
+                    placeholder="e.g. Lecture 1: Indian Constitution Overview"
                     className="w-full border border-slate-300 bg-white rounded-xl px-3 py-2 text-xs font-semibold"
                   />
                 </div>
@@ -868,7 +811,7 @@ export default function AdminBatchesManager({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Date / Schedule (Opt.)</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Schedule (Optional)</label>
                   <input
                     type="text"
                     value={editingModule.scheduledDate || ""}
@@ -888,26 +831,26 @@ export default function AdminBatchesManager({
                         setEditingModule((m) => (m ? { ...m, isDemoFree: e.target.checked } : m))
                       }
                     />
-                    <span>Free Demo (Open for All)</span>
+                    <span>Free Demo</span>
                   </label>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Video / Class Link (Opt.)</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Video / Class Link</label>
                   <input
                     type="text"
                     value={editingModule.videoUrl || ""}
                     onChange={(e) =>
                       setEditingModule((m) => (m ? { ...m, videoUrl: e.target.value } : m))
                     }
-                    placeholder="YouTube / Zoom / Live class URL"
+                    placeholder="YouTube / Live class URL"
                     className="w-full border border-slate-300 bg-white rounded-xl px-3 py-2 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Notes / Class PDF (Opt.)</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Notes PDF</label>
                   <div className="flex gap-1.5">
                     <button
                       type="button"
@@ -954,7 +897,7 @@ export default function AdminBatchesManager({
 
           {(activeBatch.modules || []).length === 0 ? (
             <p className="text-xs font-semibold text-slate-500 text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-300">
-              No classes or PDFs added yet. Click &quot;+ Add Class / PDF&quot; to build this batch curriculum.
+              No classes or PDFs added yet.
             </p>
           ) : (
             <div className="space-y-2.5">
