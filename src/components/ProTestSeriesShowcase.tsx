@@ -29,6 +29,7 @@ import {
 } from "@/lib/testSeriesProgramsTypes";
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import { computeExamCutoff } from "@/lib/examCutoffEngine";
+import { silentDownloadPdf } from "@/lib/silentPdfDownload";
 import RazorpayPayButton from "@/components/RazorpayPayButton";
 import SeriesOverallLeaderboard from "@/components/SeriesOverallLeaderboard";
 import DeepShareButton from "@/components/DeepShareButton";
@@ -140,6 +141,34 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       setActiveSectionTab(pendingReturnTest.tab);
       return;
     }
+    // Auto-detect tab if return payload didn't record tab (e.g., direct link / browser Back)
+    if (!pendingReturnTest.tab) {
+      const curProg = programsRef.current.find((p) => p.id === selectedId);
+      const matched = (curProg?.tests || []).find(
+        (t) =>
+          (t.id || "").toLowerCase() === targetId.toLowerCase() ||
+          (t.linkedSmartQuizSlug || "").toLowerCase() === targetId.toLowerCase()
+      );
+      if (matched) {
+        const ttl = `${matched.titleEn || ""} ${matched.titleHi || ""} ${matched.syllabus || ""}`.toLowerCase();
+        const isFull =
+          ttl.includes("full") ||
+          ttl.includes("flt") ||
+          ttl.includes("mock") ||
+          ttl.includes("general studies paper-1") ||
+          ttl.includes("general studies paper-2") ||
+          ttl.includes("csat") ||
+          ttl.includes("सामान्य अध्ययन पेपर-1") ||
+          ttl.includes("सामान्य अध्ययन पेपर-2") ||
+          ttl.includes("पेपर-2") ||
+          ttl.includes("सीसैट");
+        const detectedTab: "sectional" | "full" = isFull ? "full" : "sectional";
+        if (detectedTab !== activeSectionTab) {
+          setActiveSectionTab(detectedTab);
+          return;
+        }
+      }
+    }
     let cancelled = false;
     const doScroll = () => {
       if (cancelled) return false;
@@ -183,8 +212,17 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       if (urlApplied || !Array.isArray(list) || list.length === 0) return;
       try {
         const sp = new URLSearchParams(window.location.search);
-        const qSeries = (sp.get("series") || "").trim();
+        let qSeries = (sp.get("series") || "").trim();
         const qTest = (sp.get("test") || "").trim();
+        if (!qSeries && window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+          try {
+            const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
+            if (rawRet) {
+              const ret = JSON.parse(rawRet);
+              if (ret?.series) qSeries = String(ret.series).trim();
+            }
+          } catch {}
+        }
         if (!qSeries) {
           urlApplied = true;
           return;
@@ -402,17 +440,36 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     setActiveSectionTab("sectional");
   };
 
-  const downloadTestPdf = (programId: string, testId: string, variant: "qEn" | "qHi" | "sEn" | "sHi" | "schedule", utr?: string) => {
-    const params = new URLSearchParams({ programId, variant, _t: String(Date.now()) });
-    if (testId) params.set("testId", testId);
-    if (utr) params.set("utr", utr);
-    const url = `/api/test-series-download?${params.toString()}`;
-    const a = document.createElement("a");
-    a.href = url;
-    a.setAttribute("download", "");
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+  const [downloadingPdfKey, setDownloadingPdfKey] = useState<string>("");
+
+  const downloadTestPdf = async (
+    programId: string,
+    testId: string,
+    variant: "qEn" | "qHi" | "sEn" | "sHi" | "schedule",
+    utr?: string
+  ) => {
+    const busyKey = `${programId}:${testId}:${variant}`;
+    if (downloadingPdfKey === busyKey) return;
+    setDownloadingPdfKey(busyKey);
+    try {
+      const params = new URLSearchParams({ programId, variant, _t: String(Date.now()) });
+      if (testId) params.set("testId", testId);
+      if (utr) params.set("utr", utr);
+      const url = `/api/test-series-download?${params.toString()}`;
+      const fallbackName =
+        variant === "sHi"
+          ? "ECA_Vyakhya_Hindi.pdf"
+          : variant === "sEn"
+          ? "ECA_Solutions_English.pdf"
+          : variant === "qHi"
+          ? "ECA_Question_Paper_Hindi.pdf"
+          : variant === "schedule"
+          ? "ECA_Test_Series_Schedule.pdf"
+          : "ECA_Question_Paper.pdf";
+      await silentDownloadPdf(url, fallbackName);
+    } finally {
+      setDownloadingPdfKey((cur) => (cur === busyKey ? "" : cur));
+    }
   };
 
   if (loading) {

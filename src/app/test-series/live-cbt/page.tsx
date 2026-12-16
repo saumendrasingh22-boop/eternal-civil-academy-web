@@ -9,6 +9,7 @@ import DarkModeToggle from "@/components/DarkModeToggle";
 import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
 import CbtSwipeDeck from "@/components/CbtSwipeDeck";
 import { pushStudentCloudNow } from "@/lib/studentCloudSync";
+import { silentDownloadPdf } from "@/lib/silentPdfDownload";
 import {
   exportMistakesPdfReport,
   exportTestPaperPdf,
@@ -108,6 +109,8 @@ export default function LiveCbtSimulatorPage() {
   const [openExplanationMap, setOpenExplanationMap] = useState<Record<number, boolean>>({});
   const [showScorecardModal, setShowScorecardModal] = useState<boolean>(false);
   const isSolutionsEntryRef = React.useRef<boolean>(false);
+  const isScorecardEntryRef = React.useRef<boolean>(false);
+  const [downloadingPdfKey, setDownloadingPdfKey] = useState<string>("");
   const [preStartMode, setPreStartMode] = useState<"instructions" | "resume" | "started">("instructions");
   const [selectedStartLang, setSelectedStartLang] = useState<"" | "en" | "hi">("");
   const [langWarnMsg, setLangWarnMsg] = useState<string>("");
@@ -192,6 +195,7 @@ export default function LiveCbtSimulatorPage() {
           setOpenExplanationMap({});
           setSubmitted(true);
           if (modeParam === "scorecard") {
+            isScorecardEntryRef.current = true;
             setShowScorecardModal(true);
           }
           setIsHydrated(true);
@@ -566,12 +570,36 @@ export default function LiveCbtSimulatorPage() {
         const spTestId = (sp.get("testId") || "").trim();
         const spSeries = (sp.get("series") || "").trim();
         const slugKey = getCbtSlugKey();
-        if (spTestId && spSeries && !window.sessionStorage.getItem("eca_return_test_v1")) {
+        if (spTestId && spSeries) {
+          const existingRaw = window.sessionStorage.getItem("eca_return_test_v1");
+          let prevTab: string | undefined;
+          try {
+            const parsed = existingRaw ? JSON.parse(existingRaw) : null;
+            if (parsed && parsed.testId === spTestId) prevTab = parsed.tab;
+          } catch {}
           window.sessionStorage.setItem(
             "eca_return_test_v1",
-            JSON.stringify({ series: spSeries, testId: spTestId, slug: slugKey })
+            JSON.stringify({ series: spSeries, testId: spTestId, slug: slugKey, ...(prevTab ? { tab: prevTab } : {}) })
           );
         }
+      }
+    } catch {}
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const spTestId = (sp.get("testId") || "").trim();
+      const spSeries = (sp.get("series") || "").trim();
+      const slugKey = getCbtSlugKey();
+      window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
+      if (spTestId && spSeries) {
+        const existingRaw = window.sessionStorage.getItem("eca_return_test_v1");
+        let prevTab: string | undefined;
+        try {
+          prevTab = existingRaw ? JSON.parse(existingRaw)?.tab : undefined;
+        } catch {}
+        window.sessionStorage.setItem(
+          "eca_return_test_v1",
+          JSON.stringify({ series: spSeries, testId: spTestId, slug: slugKey, ...(prevTab ? { tab: prevTab } : {}) })
+        );
       }
     } catch {}
     allowLeaveRef.current = true;
@@ -579,8 +607,12 @@ export default function LiveCbtSimulatorPage() {
     try {
       document.body.style.overflow = "";
     } catch {}
-    const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
-    const fallbackSeriesUrl = spSeries ? `/test-series?series=${encodeURIComponent(spSeries)}` : "/test-series";
+    const sp = new URLSearchParams(window.location.search);
+    const spSeries = (sp.get("series") || "").trim();
+    const spTestId = (sp.get("testId") || "").trim();
+    const fallbackSeriesUrl = spSeries
+      ? `/test-series?series=${encodeURIComponent(spSeries)}${spTestId ? `&test=${encodeURIComponent(spTestId)}` : ""}`
+      : "/test-series";
     if (window.history.length > 1) {
       window.history.back();
     } else {
@@ -636,6 +668,77 @@ export default function LiveCbtSimulatorPage() {
     }
   };
 
+  // Persist exact return test card on browser Back/pagehide AND handle Backspace key cleanly
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const persistReturnCard = () => {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const spTestId = (sp.get("testId") || "").trim();
+        const spSeries = (sp.get("series") || "").trim();
+        const slugKey = getCbtSlugKey();
+        window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
+        if (spTestId && spSeries) {
+          const existingRaw = window.sessionStorage.getItem("eca_return_test_v1");
+          let prevTab: string | undefined;
+          try {
+            const parsed = existingRaw ? JSON.parse(existingRaw) : null;
+            if (parsed && parsed.testId === spTestId) prevTab = parsed.tab;
+          } catch {}
+          window.sessionStorage.setItem(
+            "eca_return_test_v1",
+            JSON.stringify({ series: spSeries, testId: spTestId, slug: slugKey, ...(prevTab ? { tab: prevTab } : {}) })
+          );
+        }
+      } catch {}
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Backspace") return;
+      const tag = ((e.target as HTMLElement | null)?.tagName || "").toLowerCase();
+      const isEditable =
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        Boolean((e.target as HTMLElement | null)?.isContentEditable);
+      if (isEditable) return;
+      e.preventDefault();
+      if (showScorecardModal) {
+        if (isScorecardEntryRef.current) {
+          handleExitFromSolutions();
+        } else {
+          setShowScorecardModal(false);
+        }
+        return;
+      }
+      if (submitted) {
+        handleExitFromSolutions();
+      } else if (preStartMode !== "started") {
+        handleReturnToSeriesWithoutSaving();
+      } else {
+        setConfirmModal("pause");
+      }
+    };
+
+    window.addEventListener("pagehide", persistReturnCard);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pagehide", persistReturnCard);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showScorecardModal, submitted, preStartMode]);
+
+  const handleSilentPdfDownload = async (key: string, url: string | undefined, fallbackName: string) => {
+    if (!url || downloadingPdfKey === key) return;
+    setDownloadingPdfKey(key);
+    try {
+      await silentDownloadPdf(url, fallbackName);
+    } finally {
+      setDownloadingPdfKey((cur) => (cur === key ? "" : cur));
+    }
+  };
+
   const handleSubmitFinal = () => {
     isSolutionsEntryRef.current = false;
     recordedSubmitRef.current = false;
@@ -652,10 +755,16 @@ export default function LiveCbtSimulatorPage() {
       const sp = new URLSearchParams(window.location.search);
       const spTestId = (sp.get("testId") || "").trim();
       const spSeries = (sp.get("series") || "").trim();
-      if (spTestId && spSeries && !window.sessionStorage.getItem("eca_return_test_v1")) {
+      if (spTestId && spSeries) {
+        const existingRaw = window.sessionStorage.getItem("eca_return_test_v1");
+        let prevTab: string | undefined;
+        try {
+          const parsed = existingRaw ? JSON.parse(existingRaw) : null;
+          if (parsed && parsed.testId === spTestId) prevTab = parsed.tab;
+        } catch {}
         window.sessionStorage.setItem(
           "eca_return_test_v1",
-          JSON.stringify({ series: spSeries, testId: spTestId, slug: getCbtSlugKey() })
+          JSON.stringify({ series: spSeries, testId: spTestId, slug: getCbtSlugKey(), ...(prevTab ? { tab: prevTab } : {}) })
         );
       }
       document.body.style.overflow = "";
@@ -1233,7 +1342,13 @@ export default function LiveCbtSimulatorPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowScorecardModal(false)}
+                  onClick={() => {
+                    if (isScorecardEntryRef.current) {
+                      handleExitFromSolutions();
+                    } else {
+                      setShowScorecardModal(false);
+                    }
+                  }}
                   className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700"
                   aria-label="Close Scorecard"
                 >
@@ -1289,34 +1404,34 @@ export default function LiveCbtSimulatorPage() {
                     <Download className="w-3.5 h-3.5" /> My Mistakes PDF ({mistakesPayload.length})
                   </button>
                   {dittoPdfLinks.question && (
-                    <a
-                      href={dittoPdfLinks.question}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-white border border-slate-300 text-[#0B1B3D] text-xs font-extrabold px-3.5 py-2 rounded-xl"
+                    <button
+                      type="button"
+                      disabled={downloadingPdfKey === "q"}
+                      onClick={() => handleSilentPdfDownload("q", dittoPdfLinks.question, "ECA_Question_Paper.pdf")}
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-[#0B1B3D] text-xs font-extrabold px-3.5 py-2 rounded-xl disabled:opacity-60 transition"
                     >
-                      <Download className="w-3.5 h-3.5" /> Question Paper PDF
-                    </a>
+                      <Download className="w-3.5 h-3.5" /> {downloadingPdfKey === "q" ? "Downloading..." : "Q. Paper PDF"}
+                    </button>
                   )}
                   {dittoPdfLinks.solHi && (
-                    <a
-                      href={dittoPdfLinks.solHi}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-[#0B1B3D] text-white text-xs font-extrabold px-3.5 py-2 rounded-xl"
+                    <button
+                      type="button"
+                      disabled={downloadingPdfKey === "sHi"}
+                      onClick={() => handleSilentPdfDownload("sHi", dittoPdfLinks.solHi, "ECA_Vyakhya_Hindi.pdf")}
+                      className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl disabled:opacity-60 transition"
                     >
-                      <Download className="w-3.5 h-3.5" /> व्याख्या PDF (HI)
-                    </a>
+                      <Download className="w-3.5 h-3.5" /> {downloadingPdfKey === "sHi" ? "Downloading..." : "व्याख्या PDF (HI)"}
+                    </button>
                   )}
                   {dittoPdfLinks.solEn && (
-                    <a
-                      href={dittoPdfLinks.solEn}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-[#0B1B3D] text-white text-xs font-extrabold px-3.5 py-2 rounded-xl"
+                    <button
+                      type="button"
+                      disabled={downloadingPdfKey === "sEn"}
+                      onClick={() => handleSilentPdfDownload("sEn", dittoPdfLinks.solEn, "ECA_Solutions_English.pdf")}
+                      className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl disabled:opacity-60 transition"
                     >
-                      <Download className="w-3.5 h-3.5" /> Sol-PDF (EN)
-                    </a>
+                      <Download className="w-3.5 h-3.5" /> {downloadingPdfKey === "sEn" ? "Downloading..." : "Sol-PDF (EN)"}
+                    </button>
                   )}
                 </div>
               </div>
