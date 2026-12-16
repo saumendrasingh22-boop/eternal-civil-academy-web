@@ -981,51 +981,87 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           </div>
                         )}
 
-                        {/* Row 2 (Single Line): Q. Paper PDF -> व्याख्या PDF (HI) -> Sol-PDF (EN) */}
-                        {hasAnyPdf && (
-                          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar">
-                            {(t.hasQuestionPdfEn || t.questionPdfEnUrl) && (
-                              <button
-                                type="button"
-                                onClick={() => downloadTestPdf(activeProgram.id, t.id, "qEn", unlockState.utr)}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
-                              >
-                                <Download className="w-3 h-3 shrink-0" />
-                                <span>{!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Q. Paper PDF" : "Q-PDF (EN)"}</span>
-                              </button>
-                            )}
-                            {(t.hasQuestionPdfHi || t.questionPdfHiUrl) && (
-                              <button
-                                type="button"
-                                onClick={() => downloadTestPdf(activeProgram.id, t.id, "qHi", unlockState.utr)}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
-                              >
-                                <Download className="w-3 h-3 shrink-0" />
-                                <span>प्रश्न PDF (HI)</span>
-                              </button>
-                            )}
-                            {(t.hasSolutionPdfHi || t.solutionPdfHiUrl) && (
-                              <button
-                                type="button"
-                                onClick={() => downloadTestPdf(activeProgram.id, t.id, "sHi", unlockState.utr)}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
-                              >
-                                <FileText className="w-3 h-3 shrink-0" />
-                                <span>व्याख्या PDF (HI)</span>
-                              </button>
-                            )}
-                            {(t.hasSolutionPdfEn || t.solutionPdfEnUrl) && (
-                              <button
-                                type="button"
-                                onClick={() => downloadTestPdf(activeProgram.id, t.id, "sEn", unlockState.utr)}
-                                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
-                              >
-                                <FileText className="w-3 h-3 shrink-0" />
-                                <span>Sol-PDF (EN)</span>
-                              </button>
-                            )}
-                          </div>
-                        )}
+                        {/* Row 2 (Single Line): Q. Paper PDF -> व्याख्या PDF (HI) -> Sol-PDF (EN) — locked like Solutions until test is submitted */}
+                        {hasAnyPdf && (() => {
+                          const pdfsUnlocked = !slugKey || isAttempted;
+                          const lockedTip = isHi
+                            ? "PDF डाउनलोड करने के लिए पहले टेस्ट सबमिट करें"
+                            : "Submit the test first to unlock PDFs";
+                          const lockedCls =
+                            "eca-sol-btn-locked flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg cursor-not-allowed opacity-80 select-none whitespace-nowrap";
+                          return (
+                            <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar">
+                              {(t.hasQuestionPdfEn || t.questionPdfEnUrl) && (
+                                pdfsUnlocked ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadTestPdf(activeProgram.id, t.id, "qEn", unlockState.utr)}
+                                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
+                                  >
+                                    <Download className="w-3 h-3 shrink-0" />
+                                    <span>{!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Q. Paper PDF" : "Q-PDF (EN)"}</span>
+                                  </button>
+                                ) : (
+                                  <button type="button" disabled aria-disabled="true" title={lockedTip} className={lockedCls}>
+                                    <Lock className="w-3 h-3 shrink-0" />
+                                    <span>{!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Q. Paper PDF" : "Q-PDF (EN)"}</span>
+                                  </button>
+                                )
+                              )}
+                              {(t.hasQuestionPdfHi || t.questionPdfHiUrl) && (
+                                pdfsUnlocked ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadTestPdf(activeProgram.id, t.id, "qHi", unlockState.utr)}
+                                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
+                                  >
+                                    <Download className="w-3 h-3 shrink-0" />
+                                    <span>प्रश्न PDF (HI)</span>
+                                  </button>
+                                ) : (
+                                  <button type="button" disabled aria-disabled="true" title={lockedTip} className={lockedCls}>
+                                    <Lock className="w-3 h-3 shrink-0" />
+                                    <span>प्रश्न PDF (HI)</span>
+                                  </button>
+                                )
+                              )}
+                              {(t.hasSolutionPdfHi || t.solutionPdfHiUrl) && (
+                                pdfsUnlocked ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadTestPdf(activeProgram.id, t.id, "sHi", unlockState.utr)}
+                                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
+                                  >
+                                    <FileText className="w-3 h-3 shrink-0" />
+                                    <span>व्याख्या PDF (HI)</span>
+                                  </button>
+                                ) : (
+                                  <button type="button" disabled aria-disabled="true" title={lockedTip} className={lockedCls}>
+                                    <Lock className="w-3 h-3 shrink-0" />
+                                    <span>व्याख्या PDF (HI)</span>
+                                  </button>
+                                )
+                              )}
+                              {(t.hasSolutionPdfEn || t.solutionPdfEnUrl) && (
+                                pdfsUnlocked ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadTestPdf(activeProgram.id, t.id, "sEn", unlockState.utr)}
+                                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
+                                  >
+                                    <FileText className="w-3 h-3 shrink-0" />
+                                    <span>Sol-PDF (EN)</span>
+                                  </button>
+                                ) : (
+                                  <button type="button" disabled aria-disabled="true" title={lockedTip} className={lockedCls}>
+                                    <Lock className="w-3 h-3 shrink-0" />
+                                    <span>Sol-PDF (EN)</span>
+                                  </button>
+                                )
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         {!slugKey && !hasAnyPdf && (
                           <span className="text-[11px] font-bold text-slate-500">
