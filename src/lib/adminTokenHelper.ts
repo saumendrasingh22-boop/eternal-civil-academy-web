@@ -1,19 +1,7 @@
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 
 const TOKEN_KEY = "eca_supabase_access_token_v1";
-let cachedSupabase: SupabaseClient | null = null;
 const debounceTimers: Record<string, ReturnType<typeof setTimeout>> = {};
-
-function getBrowserSupabase(): SupabaseClient | null {
-  if (typeof window === "undefined") return null;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anon) return null;
-  if (!cachedSupabase) {
-    cachedSupabase = createClient(url, anon);
-  }
-  return cachedSupabase;
-}
 
 export function saveAdminAccessToken(token: string) {
   if (typeof window === "undefined") return;
@@ -39,19 +27,40 @@ export function getAdminAuthHeaders(): Record<string, string> {
   return headers;
 }
 
-export async function getFreshAdminAuthHeaders(): Promise<Record<string, string>> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  let token = getAdminAccessToken();
+export async function getFreshAdminAccessToken(forceRefresh = false): Promise<string> {
+  if (typeof window === "undefined") return "";
   try {
-    const sb = getBrowserSupabase();
+    const sb = getSupabaseBrowserClient();
     if (sb) {
+      if (forceRefresh) {
+        const { data: ref } = await sb.auth.refreshSession();
+        if (ref?.session?.access_token) {
+          saveAdminAccessToken(ref.session.access_token);
+          return ref.session.access_token;
+        }
+      }
       const { data } = await sb.auth.getSession();
-      if (data?.session?.access_token) {
-        token = data.session.access_token;
-        saveAdminAccessToken(token);
+      let t = data?.session?.access_token || "";
+      const exp = data?.session?.expires_at || 0;
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (!t || (exp && exp - nowSec < 300)) {
+        const { data: ref } = await sb.auth.refreshSession();
+        if (ref?.session?.access_token) {
+          t = ref.session.access_token;
+        }
+      }
+      if (t) {
+        saveAdminAccessToken(t);
+        return t;
       }
     }
   } catch {}
+  return getAdminAccessToken();
+}
+
+export async function getFreshAdminAuthHeaders(forceRefresh = false): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const token = await getFreshAdminAccessToken(forceRefresh);
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
@@ -69,12 +78,20 @@ export async function syncCmsKeyNow(
     })
   );
   try {
-    const headers = await getFreshAdminAuthHeaders();
-    const res = await fetch("/api/cms-state", {
+    let headers = await getFreshAdminAuthHeaders(false);
+    let res = await fetch("/api/cms-state", {
       method: "POST",
       headers,
       body: JSON.stringify({ key, value }),
     });
+    if (res.status === 401) {
+      headers = await getFreshAdminAuthHeaders(true);
+      res = await fetch("/api/cms-state", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ key, value }),
+      });
+    }
     if (res.ok) {
       window.dispatchEvent(
         new CustomEvent("eca-cloud-sync-status", {
@@ -115,5 +132,3 @@ export function syncCmsKeyToCloud(key: string, value: unknown, delayMs = 350) {
     syncCmsKeyNow(key, value);
   }, delayMs);
 }
-
-export async function getFreshAdminAccessToken(): Promise<string> { if(typeof window==="undefined") return ""; try { const u=process.env.NEXT_PUBLIC_SUPABASE_URL, a=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY; if(u&&a){ const sb=createClient(u,a); const {data}=await sb.auth.getSession(); let t=data?.session?.access_token||""; const exp=data?.session?.expires_at||0; if(!t||(exp&&exp-Math.floor(Date.now()/1000)<120)){ const {data:r}=await sb.auth.refreshSession(); if(r?.session?.access_token) t=r.session.access_token; } if(t){ saveAdminAccessToken(t); return t; } } } catch {} return getAdminAccessToken(); }

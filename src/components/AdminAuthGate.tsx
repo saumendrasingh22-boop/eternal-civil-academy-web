@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import { ShieldCheck, Lock, LogIn, KeyRound } from "lucide-react";
 import { AdminUserAccount } from "@/lib/adminAccessStore";
 import { saveAdminAccessToken, clearAdminAccessToken } from "@/lib/adminTokenHelper";
@@ -80,10 +80,12 @@ export default function AdminAuthGate({
     try {
       // 1. Live Production Mode: Real Supabase Auth if configured
       if (hasSupabaseAuth) {
-        const supabase = createClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-        );
+        const supabase = getSupabaseBrowserClient();
+        if (!supabase) {
+          setError("Supabase client unavailable.");
+          setLoading(false);
+          return;
+        }
         const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
           password,

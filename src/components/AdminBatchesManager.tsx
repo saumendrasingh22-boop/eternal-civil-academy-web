@@ -143,14 +143,27 @@ export default function AdminBatchesManager({
   const persistBatchToApi = async (batchToSave: BatchItem): Promise<BatchItem | null> => {
     setSaving(true);
     try {
-      const token = await getFreshAdminAccessToken();
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch("/api/batches", {
+      let token = await getFreshAdminAccessToken(false);
+      const makeHeaders = (t: string) => {
+        const h: Record<string, string> = { "Content-Type": "application/json" };
+        if (t) h.Authorization = `Bearer ${t}`;
+        return h;
+      };
+      let res = await fetch("/api/batches", {
         method: "POST",
-        headers,
+        headers: makeHeaders(token),
         body: JSON.stringify({ batch: batchToSave }),
       });
+      if (res.status === 401) {
+        token = await getFreshAdminAccessToken(true);
+        if (token) {
+          res = await fetch("/api/batches", {
+            method: "POST",
+            headers: makeHeaders(token),
+            body: JSON.stringify({ batch: batchToSave }),
+          });
+        }
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         flashMsg(`Save failed: ${data?.error || res.statusText}`);

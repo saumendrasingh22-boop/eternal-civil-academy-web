@@ -91,7 +91,7 @@ export default function CloudStorageUploadModal({
   const [errMsg, setErrMsg] = useState("");
   const autoUploadedRef = useRef<File | null>(null);
 
-  const isImage = Boolean(file && file.type.startsWith("image/"));
+  const isImage = Boolean(file && (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name || "")));
 
   const handleChoose = async (mode: CloudUploadChoice, targetOverride?: File) => {
     const activeFile = targetOverride || file;
@@ -121,11 +121,26 @@ export default function CloudStorageUploadModal({
       fd.append("storageMode", mode);
       fd.append("fileName", uploadFile.name);
 
-      const res = await fetch("/api/test-series-upload", {
+      let res = await fetch("/api/test-series-upload", {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
         body: fd,
       });
+
+      if (res.status === 401) {
+        const refreshedToken = await getFreshAdminAccessToken(true);
+        if (refreshedToken) {
+          const retryFd = new FormData();
+          retryFd.append("file", uploadFile);
+          retryFd.append("storageMode", mode);
+          retryFd.append("fileName", uploadFile.name);
+          res = await fetch("/api/test-series-upload", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${refreshedToken}` },
+            body: retryFd,
+          });
+        }
+      }
 
       const rawText = await res.text();
       let data: any = {};
@@ -145,7 +160,11 @@ export default function CloudStorageUploadModal({
       }
 
       if (!res.ok || !data?.url) {
-        setErrMsg(data?.error || rawText.slice(0, 140) || `Upload failed (${res.status})`);
+        if (res.status === 401) {
+          setErrMsg("Admin session expired — कृपया Admin से एक बार Logout करके दोबारा Sign In करें, फिर तुरंत अपलोड हो जाएगा।");
+        } else {
+          setErrMsg(data?.error || rawText.slice(0, 140) || `Upload failed (${res.status})`);
+        }
         setBusyMode(null);
         setStatusNote("");
         return;
@@ -176,7 +195,7 @@ export default function CloudStorageUploadModal({
       setBusyMode(null);
       return;
     }
-    if (file.type.startsWith("image/") && autoUploadedRef.current !== file) {
+    if ((file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|avif)$/i.test(file.name || "")) && autoUploadedRef.current !== file) {
       autoUploadedRef.current = file;
       handleChoose("github", file);
     }
