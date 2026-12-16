@@ -285,19 +285,94 @@ export default function LiveCbtSimulatorPage() {
         }
       }
       try {
+        const curParams = new URLSearchParams(window.location.search);
+        const isFreshStart = curParams.get("fresh") === "1";
         const raw = window.localStorage.getItem("eca_cbt_paused_v1");
         const all = raw ? JSON.parse(raw) : {};
         const saved = all?.[slug];
-        if (saved && typeof saved === "object" && typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
-          if (saved.answers && typeof saved.answers === "object") setAnswers(saved.answers);
-          if (saved.markedReview && typeof saved.markedReview === "object") setMarkedReview(saved.markedReview);
-          if (saved.questionTimes && typeof saved.questionTimes === "object") setQuestionTimes(saved.questionTimes);
-          if (typeof saved.currentIdx === "number" && saved.currentIdx >= 0) {
-            setCurrentIdx(Math.min(qList.length - 1, saved.currentIdx));
+
+        const wipeStalePaused = () => {
+          try {
+            if (all && all[slug] && !all[slug]._clearedAt) {
+              all[slug] = { _clearedAt: new Date().toISOString() };
+              window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
+              void pushStudentCloudNow(true);
+            }
+          } catch {}
+        };
+
+        if (isFreshStart) {
+          wipeStalePaused();
+          setAnswers({});
+          setMarkedReview({});
+          setQuestionTimes({});
+          setCurrentIdx(0);
+          setTimeLeft(safeFullDur);
+          setPreStartMode("instructions");
+        } else if (saved && typeof saved === "object" && !saved._clearedAt && typeof saved.timeLeft === "number" && saved.timeLeft > 0) {
+          // Verify saved paused state is NOT stale (e.g., already submitted later or test question count changed)
+          let isStale = false;
+          if (typeof saved.totalQuestions === "number" && saved.totalQuestions > 0 && saved.totalQuestions !== qList.length) {
+            isStale = true;
           }
-          setTimeLeft(saved.timeLeft);
-          setPreStartMode("resume");
+          if (!isStale) {
+            try {
+              const rawAtt = window.localStorage.getItem("eca_cbt_attempts_v1");
+              const attRec = rawAtt ? JSON.parse(rawAtt)?.[slug] : null;
+              const attTs = Date.parse(attRec?.lastAttemptedAt || attRec?.updatedAt || "") || 0;
+              const pzTs = Math.max(Date.parse(saved.pausedAt || "") || 0, Number(saved.savedAt || 0));
+              if (attTs > 0 && pzTs > 0 && attTs >= pzTs) {
+                isStale = true;
+              }
+            } catch {}
+          }
+
+          // Filter answers & markedReview strictly to valid question IDs in this test
+          const validIds = new Set(qList.map((q) => String(q.id)));
+          const cleanAnswers: Record<number, "A" | "B" | "C" | "D" | "E"> = {};
+          if (saved.answers && typeof saved.answers === "object") {
+            for (const [k, v] of Object.entries(saved.answers)) {
+              if (validIds.has(String(k)) && (v === "A" || v === "B" || v === "C" || v === "D" || v === "E")) {
+                cleanAnswers[Number(k)] = v;
+              }
+            }
+          }
+          const cleanMarked: Record<number, boolean> = {};
+          if (saved.markedReview && typeof saved.markedReview === "object") {
+            for (const [k, v] of Object.entries(saved.markedReview)) {
+              if (validIds.has(String(k)) && Boolean(v)) {
+                cleanMarked[Number(k)] = true;
+              }
+            }
+          }
+          const hasRealProgress =
+            Object.keys(cleanAnswers).length > 0 ||
+            Object.keys(cleanMarked).length > 0 ||
+            saved.timeLeft < safeFullDur - 5;
+
+          if (isStale || !hasRealProgress) {
+            wipeStalePaused();
+            setAnswers({});
+            setMarkedReview({});
+            setQuestionTimes({});
+            setCurrentIdx(0);
+            setTimeLeft(safeFullDur);
+            setPreStartMode("instructions");
+          } else {
+            setAnswers(cleanAnswers);
+            setMarkedReview(cleanMarked);
+            if (saved.questionTimes && typeof saved.questionTimes === "object") setQuestionTimes(saved.questionTimes);
+            if (typeof saved.currentIdx === "number" && saved.currentIdx >= 0) {
+              setCurrentIdx(Math.min(qList.length - 1, saved.currentIdx));
+            }
+            setTimeLeft(Math.min(safeFullDur, saved.timeLeft));
+            setPreStartMode("resume");
+          }
         } else {
+          setAnswers({});
+          setMarkedReview({});
+          setQuestionTimes({});
+          setCurrentIdx(0);
           setTimeLeft(safeFullDur);
           setPreStartMode("instructions");
         }
@@ -774,12 +849,10 @@ export default function LiveCbtSimulatorPage() {
       if (typeof window === "undefined") return;
       const slugKey = getCbtSlugKey();
       const raw = window.localStorage.getItem("eca_cbt_paused_v1");
-      if (!raw) return;
-      const all = JSON.parse(raw);
-      if (all && all[slugKey]) {
-        delete all[slugKey];
-        window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
-      }
+      const all = raw ? JSON.parse(raw) : {};
+      all[slugKey] = { _clearedAt: new Date().toISOString() };
+      window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
+      void pushStudentCloudNow(true);
     } catch {}
   };
 
@@ -2938,6 +3011,21 @@ export default function LiveCbtSimulatorPage() {
                 Back
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearPausedState();
+                setAnswers({});
+                setMarkedReview({});
+                setQuestionTimes({});
+                setCurrentIdx(0);
+                setTimeLeft(quizDurationSec > 0 ? quizDurationSec : Math.max(600, questions.length * 60));
+                setPreStartMode("instructions");
+              }}
+              className="w-full py-2 text-xs font-bold text-slate-500 hover:text-[#E60000] transition text-center"
+            >
+              Start Fresh (Reset Progress)
+            </button>
           </div>
         </div>
       </div>

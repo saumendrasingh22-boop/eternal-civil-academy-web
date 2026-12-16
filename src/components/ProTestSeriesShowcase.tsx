@@ -774,7 +774,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               const slugKey = t.linkedSmartQuizSlug || "";
               const st = slugKey ? attemptStats[slugKey] : undefined;
               const pz = slugKey ? pausedStats[slugKey] : undefined;
-              const isPaused = Boolean(pz && pz.timeLeft > 0);
+              const isPaused = Boolean(pz && !(pz as any)._clearedAt && pz.timeLeft > 0);
               const isAttempted = Boolean(st && st.attempts > 0);
               const rawScoreVal = st ? Number(st.lastScore ?? st.firstScore ?? 0) : 0;
               const rawMaxVal = st ? Number(st.lastMax ?? st.firstMax ?? t.maxMarks ?? t.totalQuestions ?? 100) : Number(t.maxMarks ?? t.totalQuestions ?? 100);
@@ -995,7 +995,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                         {slugKey && (
                           <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-nowrap sm:items-center sm:gap-2">
                             <Link
-                              href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}`}
+                              href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}${isPaused ? "" : "&fresh=1"}`}
                               onMouseEnter={() => prewarmSmartQuiz(slugKey)}
                               onFocus={() => prewarmSmartQuiz(slugKey)}
                               onPointerDown={() => prewarmSmartQuiz(slugKey)}

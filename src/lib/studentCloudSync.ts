@@ -444,17 +444,51 @@ function mergeAttempts(localObj: Record<string, any>, cloudObj: Record<string, a
   return out;
 }
 
-function mergePaused(localObj: Record<string, any>, cloudObj: Record<string, any>) {
-  const out: Record<string, any> = { ...cloudObj };
-  for (const [slug, lRec] of Object.entries(localObj || {})) {
-    const cRec = out[slug];
-    if (!cRec) {
-      out[slug] = lRec;
+function mergePaused(
+  localObj: Record<string, any>,
+  cloudObj: Record<string, any>,
+  mergedAttempts?: Record<string, any>
+) {
+  const recTs = (r: any): number =>
+    Math.max(
+      Date.parse(r?._clearedAt || "") || 0,
+      Date.parse(r?.pausedAt || "") || 0,
+      Number(r?.savedAt || 0)
+    );
+
+  const slugs = new Set<string>([
+    ...Object.keys(cloudObj || {}),
+    ...Object.keys(localObj || {}),
+  ]);
+  const out: Record<string, any> = {};
+
+  for (const slug of Array.from(slugs)) {
+    const lRec = localObj?.[slug];
+    const cRec = cloudObj?.[slug];
+    let winner: any = null;
+    if (lRec && cRec) {
+      winner = recTs(lRec) >= recTs(cRec) ? lRec : cRec;
     } else {
-      const lTs = Date.parse(lRec?.pausedAt || "") || 0;
-      const cTs = Date.parse(cRec?.pausedAt || "") || 0;
-      out[slug] = lTs >= cTs ? lRec : cRec;
+      winner = lRec || cRec;
     }
+    if (!winner) continue;
+
+    // Respect explicit clear tombstone so submitted/reset tests NEVER resurrect from cloud
+    if (winner._clearedAt) {
+      out[slug] = { _clearedAt: winner._clearedAt };
+      continue;
+    }
+
+    // If this test was already submitted AFTER it was paused, drop the stale paused state
+    const att = mergedAttempts?.[slug];
+    const attTs = Date.parse(att?.lastAttemptedAt || att?.updatedAt || "") || 0;
+    const pzTs = recTs(winner);
+    if (attTs > 0 && pzTs > 0 && attTs >= pzTs) {
+      out[slug] = { _clearedAt: new Date(attTs).toISOString() };
+      continue;
+    }
+
+    out[slug] = winner;
   }
   return out;
 }
@@ -564,10 +598,11 @@ export async function pullAndMergeStudentCloud(
       updatedAt: Math.max(localTs, cloudTs) || Date.now(),
     };
 
+    const mergedAttempts = mergeAttempts(localSnap.attempts, cloud.attempts || {});
     const merged: StudentCloudPayload = {
       profile: mergedProfile,
-      attempts: mergeAttempts(localSnap.attempts, cloud.attempts || {}),
-      paused: mergePaused(localSnap.paused, cloud.paused || {}),
+      attempts: mergedAttempts,
+      paused: mergePaused(localSnap.paused, cloud.paused || {}, mergedAttempts),
       savedQuestions: mergeSavedQuestions(localSnap.savedQuestions, cloud.savedQuestions || {}),
       bookmarks: mergeBookmarks(localSnap.bookmarks, cloud.bookmarks || []),
       orders: mergeOrders(localSnap.orders, cloud.orders || []),
