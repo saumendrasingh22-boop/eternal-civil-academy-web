@@ -267,11 +267,11 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       if (isOpen && isTestTimeReached(t)) {
         prioritySlugs.push(sk);
       }
-      if (prioritySlugs.length >= 6) break;
+      if (prioritySlugs.length >= 9) break;
     }
 
     if (prioritySlugs.length === 0) return;
-    return prewarmSmartQuizBatch(prioritySlugs, 5);
+    return prewarmSmartQuizBatch(prioritySlugs, 8);
   }, [selectedId, programs, activeSectionTab, pausedStats, refreshTick]);
 
   useEffect(() => {

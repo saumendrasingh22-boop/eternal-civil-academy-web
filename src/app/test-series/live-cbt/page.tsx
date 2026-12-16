@@ -13,6 +13,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabaseBrowser";
 import { silentDownloadPdf } from "@/lib/silentPdfDownload";
 import {
   readCachedSmartQuiz,
+  readCachedSmartQuizHead,
   writeCachedSmartQuiz,
   fetchSmartQuizFast,
   fetchSmartQuizHeadFast,
@@ -394,7 +395,12 @@ export default function LiveCbtSimulatorPage() {
       if (rawMeta) cachedMeta = JSON.parse(rawMeta);
     } catch {}
 
-    const cachedQuiz: any = readCachedSmartQuiz(slug);
+    const modeParamAtMount = (sp.get("mode") || "").toLowerCase();
+    const needsFullAtMount = modeParamAtMount === "solutions" || modeParamAtMount === "scorecard";
+    const fullCachedQuiz: any = readCachedSmartQuiz(slug);
+    const headCachedQuiz: any = !fullCachedQuiz && !needsFullAtMount ? readCachedSmartQuizHead(slug) : null;
+    const cachedQuiz: any = fullCachedQuiz || headCachedQuiz;
+    const isInitialFromHeadOnly = Boolean(!fullCachedQuiz && headCachedQuiz);
     let isLockedByProgram = false;
     let foundProgMatch = false;
     let resolvedTitle = cachedMeta?.titleEn || cachedMeta?.titleHi || "";
@@ -504,8 +510,10 @@ export default function LiveCbtSimulatorPage() {
           solHi: prev.solHi || sHiPdf,
         }));
       }
+      const cachedTotalQ = Math.max(cachedQuiz.questions.length, Number(cachedQuiz.totalQuestions || 0));
+      setExpectedTotalQuestions(cachedTotalQ);
       setQuestions(cachedQuiz.questions);
-      hydrateAttemptOnce(cachedQuiz.questions, initDurSec);
+      hydrateAttemptOnce(cachedQuiz.questions, initDurSec, cachedTotalQ);
     }
 
     // 1. DECOUPLED NON-BLOCKING LOADER (Zero Promise.allSettled waterfall!):
@@ -517,7 +525,23 @@ export default function LiveCbtSimulatorPage() {
     //     Stage 1: Load ONLY first 10 questions (~15 KB, ~100ms) -> open test IMMEDIATELY!
     //     Stage 2: As soon as Stage 1 renders, load all remaining questions (Q.11..N + explanations)
     //              silently in the background without interrupting the student!
-    if (!cachedQuiz && !isLockedByProgram) {
+    // If painted at 0ms from 10-question Head cache, immediately load remaining Q.11..N in background!
+    if (isInitialFromHeadOnly && !isLockedByProgram) {
+      setIsLoadingRemaining(true);
+      fetchSmartQuizFast(slug)
+        .then((fullQuiz) => {
+          if (cancelled || isLockedByProgram) return;
+          if (fullQuiz && Array.isArray(fullQuiz.questions) && fullQuiz.questions.length > 0) {
+            writeCachedSmartQuiz(slug, fullQuiz);
+            setExpectedTotalQuestions(fullQuiz.questions.length);
+            setQuestions(fullQuiz.questions);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setIsLoadingRemaining(false);
+        });
+    } else if (!cachedQuiz && !isLockedByProgram) {
       const modeParamNow = (sp.get("mode") || "").toLowerCase();
       const needsFullImmediately = modeParamNow === "solutions" || modeParamNow === "scorecard";
       let pausedBeyondTen = false;

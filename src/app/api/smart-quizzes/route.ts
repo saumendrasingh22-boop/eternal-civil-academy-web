@@ -6,6 +6,7 @@ import type { BilingualCbtQuestion } from "@/lib/siteData";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
+export const preferredRegion = "bom1";
 
 const STATE_KEY = "smart_quizzes_v1";
 const QUIZ_CACHE_TTL_MS = 3 * 60 * 1000; // 3-minute warm server cache per quiz slug
@@ -177,7 +178,11 @@ export async function GET(req: NextRequest) {
         if (hit && hit.expiresAt > Date.now()) {
           return NextResponse.json(
             { quiz: shapeQuizPayload(hit.quiz) },
-            { headers: { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" } }
+            { headers: {
+  "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=86400",
+  "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
+  "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400"
+} }
           );
         }
       }
@@ -191,7 +196,11 @@ export async function GET(req: NextRequest) {
           headers:
             bypassCache || !found
               ? { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
-              : { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" },
+              : {
+  "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=86400",
+  "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
+  "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400"
+},
         }
       );
     }

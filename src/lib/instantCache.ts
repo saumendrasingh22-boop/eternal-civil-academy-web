@@ -1,8 +1,11 @@
 "use client";
 
 const MEMORY_QUIZ_CACHE_MAX = 16;
+const MEMORY_HEAD_CACHE_MAX = 32;
 const memoryQuizCache = new Map<string, any>();
+const memoryHeadCache = new Map<string, any>();
 const inFlightQuizPromises = new Map<string, Promise<any | null>>();
+const inFlightHeadPromises = new Map<string, Promise<{ quiz: any | null; isPartial: boolean }>>();
 
 function normalizeSlug(slug: string): string {
   return (slug || "").trim().toLowerCase();
@@ -25,6 +28,7 @@ function compactQuizForStorage(quiz: any) {
     solutionPdfEnUrl: quiz?.solutionPdfEnUrl,
     solutionPdfHiUrl: quiz?.solutionPdfHiUrl,
     pdfUrls: quiz?.pdfUrls,
+    totalQuestions: quiz?.totalQuestions,
     questions: quiz?.questions,
   };
 }
@@ -40,6 +44,20 @@ function setMemoryQuiz(slug: string, quiz: any): void {
     const oldest = memoryQuizCache.keys().next().value;
     if (!oldest) break;
     memoryQuizCache.delete(oldest);
+  }
+}
+
+function setMemoryHead(slug: string, quiz: any): void {
+  const key = normalizeSlug(slug);
+  if (!key || !quiz || !Array.isArray(quiz.questions) || quiz.questions.length === 0) return;
+  if (memoryHeadCache.has(key)) {
+    memoryHeadCache.delete(key);
+  }
+  memoryHeadCache.set(key, quiz);
+  while (memoryHeadCache.size > MEMORY_HEAD_CACHE_MAX) {
+    const oldest = memoryHeadCache.keys().next().value;
+    if (!oldest) break;
+    memoryHeadCache.delete(oldest);
   }
 }
 
@@ -76,7 +94,7 @@ export function writeCachedSmartQuiz(slug: string, quiz: any): void {
 }
 
 /**
- * 0ms synchronous lookup for a cached Smart Quiz:
+ * 0ms synchronous lookup for a FULL cached Smart Quiz:
  * 1) In-memory JS Map (instant, zero JSON.parse, survives Next.js Link navigation)
  * 2) sessionStorage fallback (survives full browser refresh)
  */
@@ -106,7 +124,19 @@ export function readCachedSmartQuiz(slug: string): any | null {
 }
 
 /**
- * Fetches a Smart Quiz with full deduplication:
+ * 0ms synchronous lookup for a prewarmed 10-question Head slice (~15 KB).
+ * Allows Live CBT to open at literal 0ms with ZERO loading screen while Q.11..N load silently!
+ */
+export function readCachedSmartQuizHead(slug: string): any | null {
+  if (typeof window === "undefined") return null;
+  const clean = (slug || "").trim();
+  if (!clean) return null;
+  const hit = memoryHeadCache.get(normalizeSlug(clean));
+  return hit && Array.isArray(hit.questions) && hit.questions.length > 0 ? hit : null;
+}
+
+/**
+ * Fetches a FULL Smart Quiz with full deduplication:
  * - Returns immediately if already in memory cache
  * - Reuses any in-flight prefetch promise (zero duplicate network requests!)
  * - Populates both memory cache and LRU sessionStorage on completion
@@ -148,9 +178,8 @@ export function fetchSmartQuizFast(slug: string): Promise<any | null> {
 
 /**
  * Stage 1 Progressive Loader: fetches ONLY the first N questions (~15 KB, lite mode without heavy explanations)
- * so a brand-new test opens in ~100ms, then the caller triggers fetchSmartQuizFast(slug) sequentially
- * to load the remaining questions silently in the background.
- * If the full quiz is already cached in memory/sessionStorage, returns it at 0ms with isPartial: false.
+ * so a brand-new test opens in ~100ms (or 0ms if prewarmed into memoryHeadCache!),
+ * then the caller triggers fetchSmartQuizFast(slug) sequentially to load the remaining questions silently.
  */
 export function fetchSmartQuizHeadFast(
   slug: string,
@@ -165,18 +194,48 @@ export function fetchSmartQuizHeadFast(
     return Promise.resolve({ quiz: fullCached, isPartial: false });
   }
 
-  return fetch(`/api/smart-quizzes?slug=${encodeURIComponent(clean)}&limit=${limit}&lite=1`)
+  const headCached = readCachedSmartQuizHead(clean);
+  if (headCached) {
+    return Promise.resolve({ quiz: headCached, isPartial: Boolean(headCached.isPartial) });
+  }
+
+  const memKey = normalizeSlug(clean);
+  const existingHead = inFlightHeadPromises.get(memKey);
+  if (existingHead) return existingHead;
+
+  const headReq = fetch(`/api/smart-quizzes?slug=${encodeURIComponent(clean)}&limit=${limit}&lite=1`)
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => {
       const matched = d?.quiz || null;
       if (!matched) return { quiz: null, isPartial: false };
       const isPartial = Boolean(matched.isPartial);
-      if (!isPartial && Array.isArray(matched.questions) && matched.questions.length > 0) {
-        writeCachedSmartQuiz(clean, matched);
+      if (Array.isArray(matched.questions) && matched.questions.length > 0) {
+        if (isPartial) {
+          setMemoryHead(clean, matched);
+        } else {
+          writeCachedSmartQuiz(clean, matched);
+        }
       }
       return { quiz: matched, isPartial };
     })
-    .catch(() => ({ quiz: null, isPartial: false }));
+    .catch(() => ({ quiz: null, isPartial: false }))
+    .finally(() => {
+      inFlightHeadPromises.delete(memKey);
+    });
+
+  // If full quiz is already in-flight, race so whichever arrives first wins immediately!
+  const existingFull = inFlightQuizPromises.get(memKey);
+  const finalPromise = existingFull
+    ? Promise.race([
+        headReq,
+        existingFull.then((fullQuiz) =>
+          fullQuiz ? { quiz: fullQuiz, isPartial: false } : headReq
+        ),
+      ])
+    : headReq;
+
+  inFlightHeadPromises.set(memKey, finalPromise);
+  return finalPromise;
 }
 
 export function readInstantCache<T>(key: string, maxAgeMs = 24 * 60 * 60 * 1000): T | null {
@@ -205,24 +264,29 @@ export function writeInstantCache<T>(key: string, data: T): void {
 }
 
 /**
- * Pre-warms a Smart Quiz JSON into memory + sessionStorage via Vercel Edge CDN cache
- * right when a student opens a Test Series or hovers/touches Attempt / Resume / Solutions
- * so Live CBT renders at 0ms.
+ * Pre-warms a Smart Quiz right when a student hovers/touches Attempt / Resume / Solutions:
+ * Fires the tiny ~15 KB 10-question Head FIRST (ready in ~100ms for 0ms instant open)
+ * AND warms the full quiz right behind it!
  */
 export function prewarmSmartQuiz(slug: string): void {
   if (typeof window === "undefined") return;
   const clean = (slug || "").trim();
   if (!clean) return;
   if (readCachedSmartQuiz(clean)) return;
-  void fetchSmartQuizFast(clean);
+  if (!readCachedSmartQuizHead(clean)) {
+    void fetchSmartQuizHeadFast(clean, 10).then(({ isPartial }) => {
+      if (isPartial) void fetchSmartQuizFast(clean);
+    });
+  } else {
+    void fetchSmartQuizFast(clean);
+  }
 }
 
 /**
- * Silently pre-warms a prioritized list of quiz slugs in staggered idle slices
- * so opening a Test Series warms up the Paused test + top unlocked tests
- * without ever blocking scrolling or UI responsiveness.
+ * Silently pre-warms the tiny ~15 KB 10-question Head of the top prioritized tests
+ * as soon as a Test Series opens so clicking ANY visible test renders at literal 0ms!
  */
-export function prewarmSmartQuizBatch(slugs: string[], maxCount = 5): () => void {
+export function prewarmSmartQuizBatch(slugs: string[], maxCount = 8): () => void {
   if (typeof window === "undefined" || !Array.isArray(slugs) || slugs.length === 0) {
     return () => {};
   }
@@ -240,35 +304,20 @@ export function prewarmSmartQuizBatch(slugs: string[], maxCount = 5): () => void
   let cancelled = false;
   const timers: number[] = [];
 
-  const runStaggered = () => {
-    unique.forEach((slug, i) => {
-      const tid = window.setTimeout(() => {
-        if (!cancelled) prewarmSmartQuiz(slug);
-      }, i * 180);
-      timers.push(tid);
-    });
-  };
-
-  const ric = (window as any).requestIdleCallback;
-  let idleId: number | null = null;
-  if (typeof ric === "function") {
-    idleId = ric(() => {
-      if (!cancelled) runStaggered();
-    }, { timeout: 600 });
-  } else {
+  // Fire top 2 tiny 15 KB heads immediately (0ms delay), stagger the rest gently
+  unique.forEach((slug, i) => {
+    const delay = i < 2 ? 0 : (i - 1) * 120;
     const tid = window.setTimeout(() => {
-      if (!cancelled) runStaggered();
-    }, 120);
+      if (cancelled) return;
+      if (!readCachedSmartQuiz(slug) && !readCachedSmartQuizHead(slug)) {
+        void fetchSmartQuizHeadFast(slug, 10);
+      }
+    }, delay);
     timers.push(tid);
-  }
+  });
 
   return () => {
     cancelled = true;
     timers.forEach((t) => window.clearTimeout(t));
-    if (idleId !== null && typeof (window as any).cancelIdleCallback === "function") {
-      try {
-        (window as any).cancelIdleCallback(idleId);
-      } catch {}
-    }
   };
 }

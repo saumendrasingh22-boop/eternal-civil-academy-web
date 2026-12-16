@@ -15,6 +15,7 @@ import {
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
+export const preferredRegion = "bom1";
 
 const STATE_KEY = "test_series_programs_v1";
 const PROGRAMS_CACHE_TTL_MS = 3 * 60 * 1000; // 3-minute warm server RAM cache
@@ -174,9 +175,13 @@ export async function GET(req: NextRequest) {
       ? all
       : all.filter((p) => p.isPublished !== false).map((p) => sanitizeForPublic(p, nowMs));
 
-    const cacheHeaders = bypassCache
+    const cacheHeaders: Record<string, string> = bypassCache
       ? { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
-      : { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" };
+      : {
+        "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=86400",
+        "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
+      };
 
     if (slug) {
       const found = visible.find((p) => p.slug === slug || p.id === slug) || null;
