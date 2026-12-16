@@ -654,6 +654,18 @@ export default function LiveCbtSimulatorPage() {
     }
   }, [submitted]);
 
+  // Desktop/Laptop (>= 1024px ONLY): auto-dock Question Palette side-by-side when live exam starts (0% mobile change)
+  const desktopPaletteInitRef = React.useRef<boolean>(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!submitted && preStartMode === "started" && questions.length > 0 && !desktopPaletteInitRef.current) {
+      desktopPaletteInitRef.current = true;
+      if (window.innerWidth >= 1024) {
+        setShowPaletteDrawer(true);
+      }
+    }
+  }, [submitted, preStartMode, questions.length]);
+
   // Intercept browser Back button, phone Back gesture, and keyboard Backspace -> open simple Pause Yes/No modal
   useEffect(() => {
     if (submitted || preStartMode !== "started" || questions.length === 0 || typeof window === "undefined") return;
@@ -1835,7 +1847,7 @@ export default function LiveCbtSimulatorPage() {
           }}
           className="flex-1 overflow-y-auto [overflow-anchor:none] px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
         >
-          <div className="max-w-3xl mx-auto eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 space-y-5">
+          <div className="max-w-3xl md:max-w-5xl lg:max-w-6xl xl:max-w-[1360px] mx-auto eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 lg:p-8 space-y-5">
             <div className="text-[15px] sm:text-lg font-bold text-slate-900 leading-relaxed">
               {renderExamStem(solQText)}
             </div>
@@ -2000,7 +2012,7 @@ export default function LiveCbtSimulatorPage() {
 
         {/* 5. Bottom Navigation Bar: Previous | Q X / N | Next */}
         <footer className="eca-cbt-footer bg-white border-t border-slate-200 px-3 sm:px-5 py-2.5 shrink-0">
-          <div className="max-w-3xl mx-auto flex items-center justify-between gap-2.5">
+          <div className="max-w-3xl md:max-w-5xl lg:max-w-6xl xl:max-w-[1360px] mx-auto flex items-center justify-between gap-2.5">
             <button
               type="button"
               disabled={filteredPos <= 0}
@@ -2215,7 +2227,7 @@ export default function LiveCbtSimulatorPage() {
 
             {/* Full-Screen Scrollable Scorecard Body */}
             <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6">
-              <div className="max-w-4xl mx-auto space-y-5">
+              <div className="max-w-4xl md:max-w-5xl lg:max-w-6xl xl:max-w-[1380px] mx-auto space-y-5">
 
               {isGuestUser && !dismissedGuestBanner && (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
@@ -2726,7 +2738,7 @@ export default function LiveCbtSimulatorPage() {
 
         {/* Scrollable Real Instructions */}
         <main className="flex-1 overflow-y-auto px-5 sm:px-8 py-5 sm:py-8">
-          <div className="max-w-3xl mx-auto space-y-5 sm:space-y-6">
+          <div className="max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl mx-auto space-y-5 sm:space-y-6">
             <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-slate-200 text-sm sm:text-base font-extrabold text-slate-800">
               <span>Duration: {instrDurationMins} Mins.</span>
               <span>Maximum Marks: {Number(instrMaxMarks).toFixed(1)}</span>
@@ -2763,7 +2775,7 @@ export default function LiveCbtSimulatorPage() {
 
         {/* Sticky Bottom Language Dropdown + Agree and Continue Button */}
         <footer className="eca-cbt-footer bg-white border-t border-slate-200 px-4 sm:px-6 pt-3.5 pb-4 sm:pb-5 shrink-0 shadow-[0_-4px_14px_rgba(0,0,0,0.06)]">
-          <div className="max-w-2xl mx-auto space-y-3">
+          <div className="max-w-2xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl mx-auto space-y-3">
             {languageMode === "bilingual" ? (
               <div className="relative">
                 <select
@@ -3077,9 +3089,9 @@ export default function LiveCbtSimulatorPage() {
         currentIndex={currentIdx}
         totalCount={questions.length}
         onIndexChange={(idx) => setCurrentIdx(idx)}
-        className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
+        className={`flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[340px]" : ""}`}
       >
-        <div className="eca-cbt-card max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs">
+        <div className="eca-cbt-card max-w-4xl lg:max-w-none mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 lg:p-8 shadow-xs">
           <div className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
             {renderExamStem(questionText)}
           </div>
@@ -3131,7 +3143,7 @@ export default function LiveCbtSimulatorPage() {
 
       {/* 4. Single-Row Premium Bottom Bar: ONLY 3 Bold, Clean Outlined Buttons (Mark Review | Previous | Save & Next) — NO Clear Button */}
       <footer className={`eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[320px]" : ""}`}>
-        <div className="max-w-4xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="max-w-4xl lg:max-w-none mx-auto px-3 sm:px-6 py-2.5 sm:py-3 grid grid-cols-3 gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() =>

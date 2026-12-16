@@ -1031,3 +1031,17 @@ html.dark .text-\[\#C81E1E\]:not(.bg-white) {
   border-color: #4b6184 !important;
   color: #e2e8f0 !important;
 }
+
+/* ============================================================================
+   5. DESKTOP & LAPTOP FULL-SCREEN FIT (>= 1024px ONLY — 0% MOBILE CHANGE)
+   ============================================================================ */
+@media (min-width: 1024px) {
+  .max-w-5xl {
+    max-width: min(92vw, 1360px) !important;
+  }
+}
+@media (min-width: 1280px) {
+  .max-w-7xl {
+    max-width: min(94vw, 1520px) !important;
+  }
+}
