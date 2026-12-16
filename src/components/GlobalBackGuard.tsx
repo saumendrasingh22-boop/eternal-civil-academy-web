@@ -90,12 +90,21 @@ export default function GlobalBackGuard() {
     }
   }, [pathname]);
 
-  // 1. Keep manual scrollRestoration on Test Series routes so browser never clamps scrollY onto Footer during Back
+  // 1. Keep manual scrollRestoration on Home ("/") and Test Series routes so browser never clamps scrollY onto Footer
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
       if ("scrollRestoration" in window.history) {
-        window.history.scrollRestoration = pathname.startsWith("/test-series") ? "manual" : "auto";
+        window.history.scrollRestoration =
+          pathname === "/" || pathname.startsWith("/test-series") ? "manual" : "auto";
+      }
+      if (pathname === "/" && !window.location.hash) {
+        window.scrollTo(0, 0);
+        requestAnimationFrame(() => {
+          if (window.location.pathname === "/" && !window.location.hash) {
+            window.scrollTo(0, 0);
+          }
+        });
       }
     } catch {}
   }, [pathname]);

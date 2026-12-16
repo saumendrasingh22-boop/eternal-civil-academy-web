@@ -1045,3 +1045,8 @@ html.dark .text-\[\#C81E1E\]:not(.bg-white) {
     max-width: min(94vw, 1520px) !important;
   }
 }
+
+/* Prevent browser CSS scroll-anchoring from pinning viewport onto Footer during async hydration */
+footer {
+  overflow-anchor: none;
+}
