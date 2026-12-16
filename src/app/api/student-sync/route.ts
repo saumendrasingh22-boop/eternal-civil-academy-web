@@ -5,6 +5,13 @@ export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
 const MAX_PAYLOAD_BYTES = 260_000; // ~250 KB cap per student to protect Supabase free tier
+const MAX_ACTIVE_DEVICES = 2; // Strictly allow at most 2 concurrent devices (e.g., 1 Mobile + 1 Laptop)
+
+interface ActiveDeviceEntry {
+  deviceId: string;
+  label: string;
+  lastSeen: string;
+}
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,12 +34,51 @@ async function verifyStudentToken(req: NextRequest) {
   return { user: data.user, sb };
 }
 
+function normalizeDevices(raw: any): ActiveDeviceEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: ActiveDeviceEntry[] = [];
+  for (const item of raw) {
+    const id = String(item?.deviceId || "").trim().slice(0, 80);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      deviceId: id,
+      label: String(item?.label || "Device").trim().slice(0, 48),
+      lastSeen: String(item?.lastSeen || new Date().toISOString()),
+    });
+  }
+  return out.slice(-MAX_ACTIVE_DEVICES);
+}
+
+function upsertDeviceList(
+  existing: ActiveDeviceEntry[],
+  deviceId: string,
+  deviceLabel: string
+): ActiveDeviceEntry[] {
+  const cleanId = deviceId.trim().slice(0, 80);
+  if (!cleanId) return existing.slice(-MAX_ACTIVE_DEVICES);
+  const filtered = existing.filter((d) => d.deviceId !== cleanId);
+  filtered.push({
+    deviceId: cleanId,
+    label: (deviceLabel || "Device").trim().slice(0, 48),
+    lastSeen: new Date().toISOString(),
+  });
+  return filtered.slice(-MAX_ACTIVE_DEVICES);
+}
+
 export async function GET(req: NextRequest) {
   try {
     const verified = await verifyStudentToken(req);
     if (!verified) {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
+
+    const url = new URL(req.url);
+    const deviceId = (url.searchParams.get("deviceId") || "").trim().slice(0, 80);
+    const deviceLabel = (url.searchParams.get("deviceLabel") || "Device").trim().slice(0, 48);
+    const shouldRegister = url.searchParams.get("register") === "1";
+
     const rowKey = `student_sync:${verified.user.id}`;
     const { data, error } = await verified.sb
       .from("site_cms_state")
@@ -44,11 +90,71 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     }
 
+    const existingVal = data?.state_value && typeof data.state_value === "object" ? data.state_value : null;
+    let activeDevices = normalizeDevices(existingVal?.activeDevices);
+
+    if (deviceId) {
+      const isAlreadyActive = activeDevices.some((d) => d.deviceId === deviceId);
+
+      if (shouldRegister) {
+        // Explicit login/registration: add or refresh this device and evict oldest if > 2
+        activeDevices = upsertDeviceList(activeDevices, deviceId, deviceLabel);
+        const nextVal = {
+          ...(existingVal || {
+            profile: {},
+            attempts: {},
+            paused: {},
+            savedQuestions: {},
+            bookmarks: [],
+            orders: [],
+          }),
+          activeDevices,
+        };
+        await verified.sb.from("site_cms_state").upsert(
+          {
+            state_key: rowKey,
+            state_value: nextVal,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "state_key" }
+        );
+      } else if (!isAlreadyActive) {
+        if (activeDevices.length >= MAX_ACTIVE_DEVICES) {
+          // 2 newer devices have taken the slots — evict this older device
+          return NextResponse.json(
+            {
+              ok: false,
+              revoked: true,
+              error: "DEVICE_LIMIT_EXCEEDED",
+              maxDevices: MAX_ACTIVE_DEVICES,
+              activeDevices,
+            },
+            { status: 403 }
+          );
+        }
+        // Fewer than 2 devices registered (e.g. existing user before v92): register gracefully
+        activeDevices = upsertDeviceList(activeDevices, deviceId, deviceLabel);
+        if (existingVal) {
+          await verified.sb.from("site_cms_state").upsert(
+            {
+              state_key: rowKey,
+              state_value: { ...existingVal, activeDevices },
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "state_key" }
+          );
+        }
+      }
+    }
+
     return NextResponse.json({
       ok: true,
+      revoked: false,
       userId: verified.user.id,
       email: verified.user.email || "",
-      data: data?.state_value || null,
+      data: existingVal,
+      activeDevices,
+      maxDevices: MAX_ACTIVE_DEVICES,
       updatedAt: data?.updated_at || null,
     });
   } catch (e: any) {
@@ -69,9 +175,58 @@ export async function POST(req: NextRequest) {
     }
 
     const body = JSON.parse(rawText || "{}");
+    const deviceId = String(body?.deviceId || "").trim().slice(0, 80);
+    const deviceLabel = String(body?.deviceLabel || "Device").trim().slice(0, 48);
+    const action = String(body?.action || "sync");
+
+    const rowKey = `student_sync:${verified.user.id}`;
+    const { data: existingRow } = await verified.sb
+      .from("site_cms_state")
+      .select("state_value")
+      .eq("state_key", rowKey)
+      .maybeSingle();
+
+    const existingVal =
+      existingRow?.state_value && typeof existingRow.state_value === "object" ? existingRow.state_value : null;
+    let activeDevices = normalizeDevices(existingVal?.activeDevices);
+
+    // Handle explicit device logout: immediately free up this device's slot
+    if (action === "logout") {
+      if (deviceId && existingVal) {
+        activeDevices = activeDevices.filter((d) => d.deviceId !== deviceId);
+        await verified.sb.from("site_cms_state").upsert(
+          {
+            state_key: rowKey,
+            state_value: { ...existingVal, activeDevices },
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "state_key" }
+        );
+      }
+      return NextResponse.json({ ok: true, activeDevices });
+    }
+
     const payload = body?.data && typeof body.data === "object" ? body.data : null;
     if (!payload) {
       return NextResponse.json({ ok: false, error: "Invalid sync payload" }, { status: 400 });
+    }
+
+    // Enforce 2-device limit on POST as well
+    if (deviceId) {
+      const isAlreadyActive = activeDevices.some((d) => d.deviceId === deviceId);
+      if (!isAlreadyActive && activeDevices.length >= MAX_ACTIVE_DEVICES && !body?.forceRegister) {
+        return NextResponse.json(
+          {
+            ok: false,
+            revoked: true,
+            error: "DEVICE_LIMIT_EXCEEDED",
+            maxDevices: MAX_ACTIVE_DEVICES,
+            activeDevices,
+          },
+          { status: 403 }
+        );
+      }
+      activeDevices = upsertDeviceList(activeDevices, deviceId, deviceLabel);
     }
 
     const safePayload = {
@@ -82,10 +237,10 @@ export async function POST(req: NextRequest) {
         payload.savedQuestions && typeof payload.savedQuestions === "object" ? payload.savedQuestions : {},
       bookmarks: Array.isArray(payload.bookmarks) ? payload.bookmarks.slice(0, 200) : [],
       orders: Array.isArray(payload.orders) ? payload.orders.slice(0, 100) : [],
+      activeDevices,
       syncedAt: new Date().toISOString(),
     };
 
-    const rowKey = `student_sync:${verified.user.id}`;
     const { error } = await verified.sb.from("site_cms_state").upsert(
       {
         state_key: rowKey,
@@ -99,7 +254,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ ok: true, syncedAt: safePayload.syncedAt });
+    return NextResponse.json({
+      ok: true,
+      revoked: false,
+      activeDevices,
+      maxDevices: MAX_ACTIVE_DEVICES,
+      syncedAt: safePayload.syncedAt,
+    });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e?.message || "Server error" }, { status: 500 });
   }

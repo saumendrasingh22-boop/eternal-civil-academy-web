@@ -14,6 +14,12 @@ export interface StudentProfileMeta {
   updatedAt?: number;
 }
 
+export interface ActiveDeviceInfo {
+  deviceId: string;
+  label: string;
+  lastSeen: string;
+}
+
 export interface StudentCloudPayload {
   profile: StudentProfileMeta;
   attempts: Record<string, any>;
@@ -21,6 +27,7 @@ export interface StudentCloudPayload {
   savedQuestions: Record<string, any>;
   bookmarks: any[];
   orders: any[];
+  activeDevices?: ActiveDeviceInfo[];
   syncedAt?: string;
 }
 
@@ -31,6 +38,8 @@ const KEYS = {
   savedQuestions: "eca_saved_questions_v1",
   bookmarks: "eca_saved_bookmarks_v1",
   orders: "eca_upi_payment_orders_v3",
+  deviceId: "eca_device_id_v1",
+  activeDeviceCount: "eca_active_device_count_v1",
 };
 
 const CHANNEL_NAME = "eca_student_profile_rt_v1";
@@ -53,6 +62,146 @@ function writeJson(key: string, val: any): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Persistent unique ID for this browser/device (used to enforce 2-device concurrent login limit).
+ */
+export function getOrCreateDeviceId(): string {
+  if (typeof window === "undefined") return "server";
+  try {
+    const existing = window.localStorage.getItem(KEYS.deviceId);
+    if (existing && existing.length >= 8) return existing;
+    const generated =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    window.localStorage.setItem(KEYS.deviceId, generated);
+    return generated;
+  } catch {
+    return `dev_tmp_${Date.now().toString(36)}`;
+  }
+}
+
+export function getDeviceLabel(): string {
+  if (typeof navigator === "undefined") return "Web Browser";
+  const ua = navigator.userAgent || "";
+  if (/Android/i.test(ua)) return "Android Mobile";
+  if (/iPhone/i.test(ua)) return "iPhone";
+  if (/iPad/i.test(ua)) return "iPad";
+  if (/Windows/i.test(ua)) return "Windows PC";
+  if (/Macintosh|Mac OS/i.test(ua)) return "Mac";
+  if (/Linux/i.test(ua)) return "Linux";
+  return "Web Browser";
+}
+
+export function getCachedActiveDeviceCount(): number {
+  if (typeof window === "undefined") return 1;
+  try {
+    const n = Number(window.localStorage.getItem(KEYS.activeDeviceCount) || 1);
+    return Number.isFinite(n) && n >= 1 ? Math.min(2, n) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+function setCachedActiveDeviceCount(devices?: ActiveDeviceInfo[]) {
+  if (typeof window === "undefined" || !Array.isArray(devices)) return;
+  try {
+    window.localStorage.setItem(KEYS.activeDeviceCount, String(Math.max(1, Math.min(2, devices.length))));
+  } catch {}
+}
+
+/**
+ * Signs out ONLY this evicted device locally (scope: 'local') so the 2 newer active devices stay logged in,
+ * and notifies UI components to show a clear message.
+ */
+async function handleDeviceRevokedLocally() {
+  if (typeof window === "undefined") return;
+  try {
+    const sb = getSupabaseBrowserClient();
+    if (sb) {
+      await sb.auth.signOut({ scope: "local" });
+    }
+  } catch {}
+  try {
+    window.sessionStorage.removeItem("eca_cloud_pulled_uid_v2");
+  } catch {}
+  window.dispatchEvent(new Event("eca-device-revoked"));
+}
+
+/**
+ * Unregisters this device on server before local logout so its slot is freed immediately.
+ */
+export async function logoutCurrentDeviceOnly(): Promise<void> {
+  if (typeof window === "undefined") return;
+  try {
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return;
+    const { data } = await sb.auth.getSession();
+    const token = data?.session?.access_token;
+    if (token) {
+      await fetch("/api/student-sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: "logout",
+          deviceId: getOrCreateDeviceId(),
+          deviceLabel: getDeviceLabel(),
+        }),
+      }).catch(() => {});
+    }
+    await sb.auth.signOut({ scope: "local" });
+  } catch {}
+  try {
+    window.sessionStorage.removeItem("eca_cloud_pulled_uid_v2");
+  } catch {}
+}
+
+let lastVerifyTs = 0;
+
+/**
+ * Lightweight session check (throttled to 45s) called on tab focus to verify this device
+ * hasn't been evicted by a 3rd device login.
+ */
+export async function verifyDeviceSession(force = false): Promise<boolean> {
+  if (typeof window === "undefined") return true;
+  const now = Date.now();
+  if (!force && now - lastVerifyTs < 45_000) return true;
+  lastVerifyTs = now;
+
+  try {
+    const sb = getSupabaseBrowserClient();
+    if (!sb) return true;
+    const { data } = await sb.auth.getSession();
+    const token = data?.session?.access_token;
+    if (!token) return true;
+
+    const deviceId = getOrCreateDeviceId();
+    const deviceLabel = getDeviceLabel();
+    const res = await fetch(
+      `/api/student-sync?deviceId=${encodeURIComponent(deviceId)}&deviceLabel=${encodeURIComponent(deviceLabel)}`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      }
+    );
+    const json = await res.json().catch(() => null);
+    if (res.status === 403 && json?.revoked) {
+      await handleDeviceRevokedLocally();
+      return false;
+    }
+    if (json?.activeDevices) {
+      setCachedActiveDeviceCount(json.activeDevices);
+    }
+    return true;
+  } catch {
+    return true;
   }
 }
 
@@ -177,7 +326,6 @@ export function saveStudentProfilePatch(patch: Partial<StudentProfileMeta>): Stu
   writeJson(KEYS.profile, next);
   broadcastProfileUpdate(next);
 
-  // Also persist edited fullName into Supabase Auth metadata so Google's old default name never overrides it
   if (typeof patch.fullName === "string" && patch.fullName.trim()) {
     try {
       const sb = getSupabaseBrowserClient();
@@ -267,23 +415,40 @@ function mergeBookmarks(localArr: any[], cloudArr: any[]) {
 }
 
 /**
- * Pulls student cloud state on login, smart-merges with local device data using
- * updatedAt timestamps (so newer edits & photo removals ALWAYS win), updates localStorage,
- * broadcasts real-time updates, and pushes the merged result.
+ * Pulls student cloud state on login, registers/validates this device under the 2-device limit,
+ * smart-merges with local device data using updatedAt timestamps, broadcasts real-time updates,
+ * and pushes the merged result.
  */
 export async function pullAndMergeStudentCloud(
   accessToken: string,
-  authMeta?: { id?: string; email?: string; fullName?: string; avatarUrl?: string }
+  authMeta?: { id?: string; email?: string; fullName?: string; avatarUrl?: string; registerDevice?: boolean }
 ): Promise<StudentCloudPayload | null> {
   if (typeof window === "undefined" || !accessToken) return null;
   try {
-    const res = await fetch("/api/student-sync", {
-      method: "GET",
-      headers: { Authorization: `Bearer ${accessToken}` },
-      cache: "no-store",
-    });
-    const json = res.ok ? await res.json() : null;
-    const cloud: Partial<StudentCloudPayload> = json?.data || {};
+    const deviceId = getOrCreateDeviceId();
+    const deviceLabel = getDeviceLabel();
+    const regFlag = authMeta?.registerDevice ? "&register=1" : "";
+
+    const res = await fetch(
+      `/api/student-sync?deviceId=${encodeURIComponent(deviceId)}&deviceLabel=${encodeURIComponent(deviceLabel)}${regFlag}`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${accessToken}` },
+        cache: "no-store",
+      }
+    );
+    const json = await res.json().catch(() => null);
+
+    if (res.status === 403 && json?.revoked) {
+      await handleDeviceRevokedLocally();
+      return null;
+    }
+
+    if (json?.activeDevices) {
+      setCachedActiveDeviceCount(json.activeDevices);
+    }
+
+    const cloud: Partial<StudentCloudPayload> = res.ok && json?.data ? json.data : {};
 
     // Re-read local snapshot AFTER fetch completes so edits made during fetch are never clobbered
     const localSnap = readLocalStudentSnapshot();
@@ -307,7 +472,6 @@ export async function pullAndMergeStudentCloud(
         authMeta?.fullName ||
         (authMeta?.email ? authMeta.email.split("@")[0] : ""),
       avatarUrl: authMeta?.avatarUrl || primary.avatarUrl || secondary.avatarUrl || "",
-      // Respect explicit photo removal ("") when the newer record cleared customAvatarDataUrl
       customAvatarDataUrl:
         typeof primary.customAvatarDataUrl === "string"
           ? primary.customAvatarDataUrl
@@ -329,6 +493,7 @@ export async function pullAndMergeStudentCloud(
       savedQuestions: mergeSavedQuestions(localSnap.savedQuestions, cloud.savedQuestions || {}),
       bookmarks: mergeBookmarks(localSnap.bookmarks, cloud.bookmarks || []),
       orders: mergeOrders(localSnap.orders, cloud.orders || []),
+      activeDevices: json?.activeDevices || cloud.activeDevices,
     };
 
     writeJson(KEYS.profile, merged.profile);
@@ -342,14 +507,26 @@ export async function pullAndMergeStudentCloud(
     broadcastProfileUpdate(merged.profile);
 
     // Push merged state back to cloud
-    await fetch("/api/student-sync", {
+    const postRes = await fetch("/api/student-sync", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${accessToken}`,
       },
-      body: JSON.stringify({ data: merged }),
-    }).catch(() => {});
+      body: JSON.stringify({
+        data: merged,
+        deviceId,
+        deviceLabel,
+        forceRegister: Boolean(authMeta?.registerDevice),
+      }),
+    }).catch(() => null);
+
+    if (postRes) {
+      const postJson = await postRes.json().catch(() => null);
+      if (postJson?.activeDevices) {
+        setCachedActiveDeviceCount(postJson.activeDevices);
+      }
+    }
 
     return merged;
   } catch {
@@ -361,7 +538,7 @@ let pushTimer: number | null = null;
 
 /**
  * On-demand cloud push (called on Test Submit, Test Pause, Payment Unlock, Photo Upload, or Profile Save).
- * Returns { ok, error } when immediate=true so UI can confirm real cloud sync.
+ * Returns { ok, error } and auto-signs out locally if this device was evicted by a 3rd device login.
  */
 export function pushStudentCloudNow(immediate = false): Promise<{ ok: boolean; error?: string }> {
   if (typeof window === "undefined") return Promise.resolve({ ok: false, error: "Client only" });
@@ -380,11 +557,22 @@ export function pushStudentCloudNow(immediate = false): Promise<{ ok: boolean; e
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ data: snapshot }),
+        body: JSON.stringify({
+          data: snapshot,
+          deviceId: getOrCreateDeviceId(),
+          deviceLabel: getDeviceLabel(),
+        }),
       });
+      const j = await res.json().catch(() => ({}));
+      if (res.status === 403 && j?.revoked) {
+        await handleDeviceRevokedLocally();
+        return { ok: false, error: "Logged out: 2-device limit reached." };
+      }
       if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
         return { ok: false, error: j?.error || `Sync error (${res.status})` };
+      }
+      if (j?.activeDevices) {
+        setCachedActiveDeviceCount(j.activeDevices);
       }
       return { ok: true };
     } catch (e: any) {

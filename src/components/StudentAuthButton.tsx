@@ -27,6 +27,8 @@ import {
   compressAvatarFile,
   formatStudentId,
   subscribeStudentSyncUpdates,
+  verifyDeviceSession,
+  logoutCurrentDeviceOnly,
 } from "@/lib/studentCloudSync";
 
 interface AuthUserSummary {
@@ -60,6 +62,7 @@ export default function StudentAuthButton({
   const [nameDraft, setNameDraft] = useState("");
   const [popoverToast, setPopoverToast] = useState("");
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [revokedNotice, setRevokedNotice] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const menuWrapperRef = useRef<HTMLDivElement | null>(null);
@@ -85,7 +88,7 @@ export default function StudentAuthButton({
       return () => unsubSync();
     }
 
-    const applySession = (session: any, forcePull: boolean) => {
+    const applySession = (session: any, registerDevice: boolean) => {
       const u = session?.user;
       if (!u) {
         setUser(null);
@@ -102,7 +105,7 @@ export default function StudentAuthButton({
       setUser(summary);
 
       const syncedUser = window.sessionStorage.getItem("eca_cloud_pulled_uid_v2");
-      const needsPull = forcePull || syncedUser !== u.id;
+      const needsPull = syncedUser !== u.id;
       if (needsPull && session?.access_token) {
         try {
           window.sessionStorage.setItem("eca_cloud_pulled_uid_v2", u.id);
@@ -112,6 +115,7 @@ export default function StudentAuthButton({
           email: summary.email,
           fullName: summary.name,
           avatarUrl: summary.googleAvatarUrl,
+          registerDevice,
         }).then(() => refreshLocalProfile());
       } else {
         refreshLocalProfile();
@@ -120,18 +124,30 @@ export default function StudentAuthButton({
 
     sb.auth.getSession().then(({ data }) => {
       if (data?.session) {
+        // Returning session: validate against 2-device limit (registerDevice=false)
         applySession(data.session, false);
+        if (enableGlobalModalListener) {
+          void verifyDeviceSession(true);
+        }
       }
     });
 
     const { data: listener } = sb.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_IN" && session) {
-        // Only pull once per user per tab session so tab switches never overwrite fresh local edits
-        applySession(session, false);
+        // Explicit sign-in registers this device (and evicts oldest if > 2 devices)
+        const isFreshLogin = window.sessionStorage.getItem("eca_fresh_login_pending") === "1";
+        if (isFreshLogin) {
+          try {
+            window.sessionStorage.removeItem("eca_fresh_login_pending");
+            window.sessionStorage.removeItem("eca_cloud_pulled_uid_v2");
+          } catch {}
+        }
+        applySession(session, isFreshLogin);
         setModalOpen(false);
         setOtpSent(false);
         setOtpCode("");
         setMsg(null);
+        setRevokedNotice(false);
       } else if (event === "USER_UPDATED" && session) {
         applySession(session, false);
       } else if (event === "SIGNED_OUT") {
@@ -150,16 +166,34 @@ export default function StudentAuthButton({
       setModalOpen(true);
     };
 
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void verifyDeviceSession(false);
+      }
+    };
+
+    const onRevoked = () => {
+      setUser(null);
+      setProfileMenuOpen(false);
+      if (enableGlobalModalListener) {
+        setRevokedNotice(true);
+      }
+    };
+
     if (enableGlobalModalListener) {
       window.addEventListener("eca-open-login-modal", openTrigger);
+      document.addEventListener("visibilitychange", onVisibility);
     }
+    window.addEventListener("eca-device-revoked", onRevoked);
 
     return () => {
       unsubSync();
       listener?.subscription?.unsubscribe();
       if (enableGlobalModalListener) {
         window.removeEventListener("eca-open-login-modal", openTrigger);
+        document.removeEventListener("visibilitychange", onVisibility);
       }
+      window.removeEventListener("eca-device-revoked", onRevoked);
     };
   }, [enableGlobalModalListener]);
 
@@ -230,9 +264,7 @@ export default function StudentAuthButton({
   };
 
   const handleLogout = async () => {
-    const sb = getSupabaseBrowserClient();
-    if (!sb) return;
-    await sb.auth.signOut();
+    await logoutCurrentDeviceOnly();
     setUser(null);
     setProfileMenuOpen(false);
   };
@@ -246,6 +278,9 @@ export default function StudentAuthButton({
     setBusy(true);
     setMsg(null);
     try {
+      try {
+        window.sessionStorage.setItem("eca_fresh_login_pending", "1");
+      } catch {}
       const redirectTo = `${window.location.origin}${window.location.pathname}${window.location.search}`;
       const { error } = await sb.auth.signInWithOAuth({
         provider: "google",
@@ -311,6 +346,9 @@ export default function StudentAuthButton({
     setBusy(true);
     setMsg(null);
     try {
+      try {
+        window.sessionStorage.setItem("eca_fresh_login_pending", "1");
+      } catch {}
       const { error } = await sb.auth.verifyOtp({
         email: email.trim().toLowerCase(),
         token: code,
@@ -669,6 +707,60 @@ export default function StudentAuthButton({
                 <p className="text-[11px] text-slate-500 text-center leading-relaxed">
                   Your existing local test attempts, paused tests &amp; unlocked courses are automatically merged safely into your account.
                 </p>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {mounted &&
+        revokedNotice &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10060] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setRevokedNotice(false)}
+          >
+            <div
+              className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="bg-[#E60000] text-white px-5 py-3.5 flex items-center justify-between">
+                <h3 className="text-sm font-black">2-Device Limit Reached</h3>
+                <button
+                  type="button"
+                  onClick={() => setRevokedNotice(false)}
+                  aria-label="Close notice"
+                  className="p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-5 space-y-3.5">
+                <p className="text-xs sm:text-sm font-bold text-slate-800 leading-relaxed">
+                  आपका अकाउंट 2 अन्य डिवाइस पर लॉगिन हो गया है (अधिकतम 2 डिवाइस की अनुमति है), इसलिए इस डिवाइस से ऑटो-लॉगआउट कर दिया गया है।
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  Your account is active on 2 other devices. Log in again to use it on this device.
+                </p>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRevokedNotice(false);
+                      setModalOpen(true);
+                    }}
+                    className="flex-1 bg-[#0B1B3D] hover:bg-[#14347A] text-white text-xs font-extrabold py-2.5 rounded-xl transition"
+                  >
+                    Login Again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRevokedNotice(false)}
+                    className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700"
+                  >
+                    OK
+                  </button>
+                </div>
               </div>
             </div>
           </div>,

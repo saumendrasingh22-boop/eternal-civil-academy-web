@@ -28,6 +28,8 @@ import {
   compressAvatarFile,
   formatStudentId,
   subscribeStudentSyncUpdates,
+  logoutCurrentDeviceOnly,
+  getCachedActiveDeviceCount,
   type StudentProfileMeta,
 } from "@/lib/studentCloudSync";
 
@@ -45,6 +47,7 @@ export default function StudentProfilePage() {
   const [syncing, setSyncing] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [activeDeviceCount, setActiveDeviceCount] = useState(1);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadLocal = () => {
@@ -60,6 +63,7 @@ export default function StudentProfilePage() {
     }
     setSavedQCount(qCount);
     setApprovedOrders((snap.orders || []).filter((o: any) => o?.status === "Approved"));
+    setActiveDeviceCount(getCachedActiveDeviceCount());
   };
 
   useEffect(() => {
@@ -187,9 +191,7 @@ export default function StudentProfilePage() {
   };
 
   const handleLogout = async () => {
-    const sb = getSupabaseBrowserClient();
-    if (!sb) return;
-    await sb.auth.signOut();
+    await logoutCurrentDeviceOnly();
     setAuthUser(null);
   };
 
@@ -272,6 +274,11 @@ export default function StudentProfilePage() {
                 <Cloud className="w-3 h-3 text-[#FF9933]" />
                 <span>{authUser ? "Cloud Sync Active" : "Local Device Mode"}</span>
               </span>
+              {authUser && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 px-2.5 py-0.5 rounded-full">
+                  <span>Devices: {activeDeviceCount}/2</span>
+                </span>
+              )}
               <button
                 type="button"
                 disabled={photoBusy}
