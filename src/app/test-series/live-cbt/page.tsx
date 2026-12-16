@@ -40,6 +40,8 @@ import {
   ChevronLeft,
   MinusCircle,
   Star,
+  Filter,
+  ChevronRight,
 } from "lucide-react";
 
 
@@ -114,6 +116,15 @@ export default function LiveCbtSimulatorPage() {
   const [solutionIdx, setSolutionIdx] = useState<number>(0);
   const [openExplanationMap, setOpenExplanationMap] = useState<Record<number, boolean>>({});
   const [showScorecardModal, setShowScorecardModal] = useState<boolean>(false);
+  const [scorecardTab, setScorecardTab] = useState<"analysis" | "solutions" | "leaderboard">("analysis");
+  const [solListFilter, setSolListFilter] = useState<"all" | "correct" | "wrong" | "skipped">("all");
+  const [showScorecardDrawer, setShowScorecardDrawer] = useState<boolean>(false);
+  const [drawerFilter, setDrawerFilter] = useState<"saved" | "all" | "correct" | "wrong" | "skipped">("saved");
+  const [showSolFilterSheet, setShowSolFilterSheet] = useState<boolean>(false);
+  const [draftSolFilter, setDraftSolFilter] = useState<"all" | "mistakes" | "correct" | "skipped" | "saved">("all");
+  const returnToScorecardRef = React.useRef<{ tab: "analysis" | "solutions" | "leaderboard"; scrollIdx?: number } | null>(null);
+  const [reattemptMode, setReattemptMode] = useState<boolean>(false);
+  const [reattemptPicks, setReattemptPicks] = useState<Record<string, "A" | "B" | "C" | "D" | "E">>({});
   const isSolutionsEntryRef = React.useRef<boolean>(false);
   const isScorecardEntryRef = React.useRef<boolean>(false);
   const [downloadingPdfKey, setDownloadingPdfKey] = useState<string>("");
@@ -660,6 +671,25 @@ export default function LiveCbtSimulatorPage() {
     };
   }, [submitted, preStartMode, questions.length]);
 
+  const savePausedState = () => {
+    try {
+      if (typeof window === "undefined" || !isHydrated || submitted || preStartMode !== "started" || questions.length === 0 || timeLeft <= 0) return;
+      const slugKey = getCbtSlugKey();
+      const raw = window.localStorage.getItem("eca_cbt_paused_v1");
+      const all = raw ? JSON.parse(raw) : {};
+      all[slugKey] = {
+        answers,
+        markedReview,
+        questionTimes,
+        currentIdx,
+        timeLeft,
+        lang,
+        savedAt: Date.now(),
+      };
+      window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
+    } catch {}
+  };
+
   const clearPausedState = () => {
     try {
       if (typeof window === "undefined") return;
@@ -806,6 +836,31 @@ export default function LiveCbtSimulatorPage() {
       } catch {}
     };
 
+    const onDirectExitOrHide = () => {
+      persistReturnCard();
+      try {
+        if (!submitted && preStartMode === "started" && questions.length > 0) {
+          // Direct exit during live attempt -> auto-pause immediately at exact question & time
+          savePausedState();
+        } else if (submitted) {
+          // Direct exit while reading Solutions -> remember exact question position (zero timeout)
+          const slugKey = getCbtSlugKey();
+          if (slugKey) {
+            window.localStorage.setItem(
+              `eca_sol_pos_${slugKey}`,
+              JSON.stringify({ solutionIdx, showScorecardModal, scorecardTab })
+            );
+          }
+        }
+      } catch {}
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        onDirectExitOrHide();
+      }
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Backspace") return;
       const tag = ((e.target as HTMLElement | null)?.tagName || "").toLowerCase();
@@ -816,6 +871,14 @@ export default function LiveCbtSimulatorPage() {
         Boolean((e.target as HTMLElement | null)?.isContentEditable);
       if (isEditable) return;
       e.preventDefault();
+      if (showScorecardDrawer) {
+        setShowScorecardDrawer(false);
+        return;
+      }
+      if (showSolFilterSheet) {
+        setShowSolFilterSheet(false);
+        return;
+      }
       if (showScorecardModal) {
         if (isScorecardEntryRef.current) {
           handleExitFromSolutions();
@@ -825,6 +888,21 @@ export default function LiveCbtSimulatorPage() {
         return;
       }
       if (submitted) {
+        const ret = returnToScorecardRef.current;
+        if (ret) {
+          returnToScorecardRef.current = null;
+          setScorecardTab(ret.tab);
+          setShowScorecardModal(true);
+          if (typeof ret.scrollIdx === "number") {
+            const targetIdx = ret.scrollIdx;
+            window.setTimeout(() => {
+              document
+                .getElementById(`sol-list-item-${targetIdx}`)
+                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+            }, 120);
+          }
+          return;
+        }
         handleExitFromSolutions();
       } else if (preStartMode !== "started") {
         handleReturnToSeriesWithoutSaving();
@@ -833,14 +911,37 @@ export default function LiveCbtSimulatorPage() {
       }
     };
 
-    window.addEventListener("pagehide", persistReturnCard);
+    window.addEventListener("pagehide", onDirectExitOrHide);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      window.removeEventListener("pagehide", persistReturnCard);
+      window.removeEventListener("pagehide", onDirectExitOrHide);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("keydown", onKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showScorecardModal, submitted, preStartMode]);
+  }, [showScorecardModal, showScorecardDrawer, showSolFilterSheet, submitted, preStartMode, solutionIdx, scorecardTab, questions.length]);
+
+  // Restore exact Solutions reading position when reopening Solutions after direct exit (no timeout)
+  useEffect(() => {
+    if (!submitted || questions.length === 0) return;
+    try {
+      const slugKey = getCbtSlugKey();
+      if (!slugKey) return;
+      const raw = window.localStorage.getItem(`eca_sol_pos_${slugKey}`);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (
+        isSolutionsEntryRef.current &&
+        typeof saved?.solutionIdx === "number" &&
+        saved.solutionIdx >= 0 &&
+        saved.solutionIdx < questions.length
+      ) {
+        setSolutionIdx(saved.solutionIdx);
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitted, questions.length]);
 
   // Phase 1: Laptop Keyboard Shortcuts (1-5 / A-E select option, Left/Right nav, M=Mark, C=Clear, B=Save)
   useEffect(() => {
@@ -995,14 +1096,22 @@ export default function LiveCbtSimulatorPage() {
     } catch {}
     allowLeaveRef.current = true;
     (window as any).__ecaTestActive = false;
+    const sp = new URLSearchParams(window.location.search);
+    const spSeries = (sp.get("series") || "").trim();
+    const spTestId = (sp.get("testId") || "").trim();
+    if (spSeries) {
+      const exactTestUrl = spTestId
+        ? `/test-series?series=${encodeURIComponent(spSeries)}&testId=${encodeURIComponent(spTestId)}`
+        : `/test-series?series=${encodeURIComponent(spSeries)}`;
+      window.location.replace(exactTestUrl);
+      return;
+    }
     const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
     const stepsBack = hasGuard ? -2 : -1;
-    const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
-    const fallbackSeriesUrl = spSeries ? `/test-series?series=${encodeURIComponent(spSeries)}` : "/test-series";
     if (window.history.length > (hasGuard ? 2 : 1)) {
       window.history.go(stepsBack);
     } else {
-      window.location.replace(fallbackSeriesUrl);
+      window.location.replace("/test-series");
     }
   };
 
@@ -1257,8 +1366,25 @@ export default function LiveCbtSimulatorPage() {
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <button
               type="button"
-              onClick={handleExitFromSolutions}
-              aria-label="Back to Test Series"
+              onClick={() => {
+                const ret = returnToScorecardRef.current;
+                if (ret) {
+                  returnToScorecardRef.current = null;
+                  setScorecardTab(ret.tab);
+                  setShowScorecardModal(true);
+                  if (typeof ret.scrollIdx === "number") {
+                    const targetIdx = ret.scrollIdx;
+                    window.setTimeout(() => {
+                      document
+                        .getElementById(`sol-list-item-${targetIdx}`)
+                        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }, 120);
+                  }
+                  return;
+                }
+                handleExitFromSolutions();
+              }}
+              aria-label="Back"
               className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white shrink-0 transition"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -1329,85 +1455,159 @@ export default function LiveCbtSimulatorPage() {
           </div>
         </header>
 
-        {/* 2. Smart Filter Chips + Horizontal Scrollable Question Circles Bar */}
-        <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-          {([
-            ["all", `All (${questions.length})`],
-            ["mistakes", `Wrong (${res.wrong})`],
-            ["correct", `Correct (${res.correct})`],
-            ["skipped", `Skipped (${res.skipped})`],
-            ["saved", `Saved (${savedCount})`],
-          ] as Array<["all" | "mistakes" | "correct" | "skipped" | "saved", string]>).map(([fk, label]) => {
-            const on = reviewFilter === fk;
-            return (
-              <button
-                key={fk}
-                type="button"
-                onClick={() => {
-                  setReviewFilter(fk);
-                  const firstIdx = questions.findIndex((q) => {
-                    const u = answers[q.id];
-                    if (fk === "all") return true;
-                    if (fk === "mistakes") return Boolean(u && u !== q.correct);
-                    if (fk === "correct") return Boolean(u && u === q.correct);
-                    if (fk === "skipped") return !u;
-                    return Boolean(savedQuestions[q.id]);
-                  });
-                  if (firstIdx >= 0) setSolutionIdx(firstIdx);
-                }}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap border transition ${
-                  on
-                    ? fk === "mistakes"
-                      ? "bg-[#DC2626] text-white border-[#DC2626]"
-                      : fk === "correct"
-                      ? "bg-emerald-600 text-white border-emerald-600"
-                      : "bg-[#0B1B3D] text-white border-[#0B1B3D]"
-                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
+        {/* 2. Horizontal Scrollable Question Circles Bar + Pinned Right-Side Premium Filters Button */}
+        <div className="eca-cbt-strip bg-white border-b border-slate-200 flex items-center shrink-0">
+          <div className="flex-1 pl-3 pr-2 sm:pl-5 py-2 flex items-center gap-2 overflow-x-auto eca-no-scrollbar min-w-0">
+            {filteredSolIndices.length === 0 ? (
+              <span className="text-xs font-bold text-slate-500 py-1">
+                No questions in this filter.
+              </span>
+            ) : (
+              filteredSolIndices.map((idx) => {
+                const q = questions[idx];
+                const uAns = answers[q.id];
+                const isOk = Boolean(uAns && uAns === q.correct);
+                const isBad = Boolean(uAns && uAns !== q.correct);
+                const isActive = idx === activeSolIdx;
+                return (
+                  <button
+                    key={q.id}
+                    id={`sol-circle-${idx}`}
+                    type="button"
+                    onClick={() => setSolutionIdx(idx)}
+                    className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full shrink-0 text-xs font-extrabold border-2 flex items-center justify-center transition ${
+                      isOk
+                        ? "bg-emerald-600 border-emerald-600 text-white"
+                        : isBad
+                        ? "bg-[#DC2626] border-[#DC2626] text-white"
+                        : "eca-cbt-sol-unattempted bg-slate-100 border-slate-300 text-slate-700"
+                    } ${isActive ? "ring-2 ring-offset-2 ring-[#0B1B3D] dark:ring-amber-400 scale-105" : "opacity-85 hover:opacity-100"}`}
+                  >
+                    <span>{idx + 1}</span>
+                    {isOk && (
+                      <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-white text-emerald-700 border border-emerald-600 flex items-center justify-center">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div className="shrink-0 border-l border-slate-200 px-2.5 sm:px-3.5 py-2 flex items-center">
+            <button
+              type="button"
+              onClick={() => {
+                setDraftSolFilter(reviewFilter);
+                setShowSolFilterSheet(true);
+              }}
+              aria-label="Filter Questions"
+              className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-extrabold border transition ${
+                reviewFilter !== "all"
+                  ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                  : "bg-slate-50 hover:bg-slate-100 text-[#0B1B3D] border-slate-300"
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5" />
+              <span>Filters</span>
+              {reviewFilter !== "all" && (
+                <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+              )}
+            </button>
+          </div>
         </div>
 
-        <div className="eca-cbt-strip bg-white border-b border-slate-200 pl-3 pr-6 sm:pl-5 sm:pr-8 py-2 flex items-center gap-2 overflow-x-auto eca-no-scrollbar shrink-0">
-          {filteredSolIndices.length === 0 ? (
-            <span className="text-xs font-bold text-slate-500 py-1">
-              {lang === "hi" ? "इस फ़िल्टर में कोई प्रश्न नहीं है।" : "No questions in this filter."}
-            </span>
-          ) : (
-            filteredSolIndices.map((idx) => {
-              const q = questions[idx];
-              const uAns = answers[q.id];
-              const isOk = Boolean(uAns && uAns === q.correct);
-              const isBad = Boolean(uAns && uAns !== q.correct);
-              const isActive = idx === activeSolIdx;
-              return (
+        {/* Premium Filters Bottom-Sheet Modal (All / Wrong / Correct / Skipped / Saved + OK) */}
+        {showSolFilterSheet && (
+          <div
+            className="fixed inset-0 z-[10020] bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setShowSolFilterSheet(false)}
+          >
+            <div
+              className="eca-cbt-card bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200">
+                <h3 className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">Filters</h3>
                 <button
-                  key={q.id}
-                  id={`sol-circle-${idx}`}
                   type="button"
-                  onClick={() => setSolutionIdx(idx)}
-                  className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full shrink-0 text-xs font-extrabold border-2 flex items-center justify-center transition ${
-                    isOk
-                      ? "bg-emerald-600 border-emerald-600 text-white"
-                      : isBad
-                      ? "bg-[#DC2626] border-[#DC2626] text-white"
-                      : "eca-cbt-sol-unattempted bg-slate-100 border-slate-300 text-slate-700"
-                  } ${isActive ? "ring-2 ring-offset-2 ring-[#0B1B3D] dark:ring-amber-400 scale-105" : "opacity-85 hover:opacity-100"}`}
+                  onClick={() => setShowSolFilterSheet(false)}
+                  aria-label="Close Filters"
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
                 >
-                  <span>{idx + 1}</span>
-                  {isOk && (
-                    <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-white text-emerald-700 border border-emerald-600 flex items-center justify-center">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </span>
-                  )}
+                  <X className="w-4 h-4" />
                 </button>
-              );
-            })
-          )}
-        </div>
+              </div>
+              <div className="divide-y divide-slate-100 px-5 py-1">
+                {([
+                  ["all", "All", questions.length, "bg-[#0B1B3D]"],
+                  ["mistakes", "Wrong", res.wrong, "bg-[#DC2626]"],
+                  ["correct", "Correct", res.correct, "bg-emerald-600"],
+                  ["skipped", "Skipped", res.skipped, "bg-slate-400"],
+                  ["saved", "Saved", savedCount, "bg-amber-500"],
+                ] as Array<["all" | "mistakes" | "correct" | "skipped" | "saved", string, number, string]>).map(
+                  ([fk, label, count, dotClass]) => {
+                    const checked = draftSolFilter === fk;
+                    return (
+                      <button
+                        key={fk}
+                        type="button"
+                        onClick={() => setDraftSolFilter(fk)}
+                        className="w-full py-3.5 flex items-center justify-between gap-3 text-left"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition ${
+                              checked
+                                ? "bg-[#14347A] border-[#14347A] text-white"
+                                : "border-slate-300 bg-white"
+                            }`}
+                          >
+                            {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          </span>
+                          <span className={`w-2.5 h-2.5 rounded-full ${dotClass}`} />
+                          <span className="text-sm font-bold text-slate-800">{label}</span>
+                        </div>
+                        <span className="text-xs font-extrabold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  }
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-t border-slate-200 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setDraftSolFilter("all")}
+                  className="px-4 py-2 text-xs sm:text-sm font-extrabold text-[#14347A] hover:underline"
+                >
+                  Clear All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReviewFilter(draftSolFilter);
+                    const firstIdx = questions.findIndex((q) => {
+                      const u = answers[q.id];
+                      if (draftSolFilter === "all") return true;
+                      if (draftSolFilter === "mistakes") return Boolean(u && u !== q.correct);
+                      if (draftSolFilter === "correct") return Boolean(u && u === q.correct);
+                      if (draftSolFilter === "skipped") return !u;
+                      return Boolean(savedQuestions[q.id]);
+                    });
+                    if (firstIdx >= 0) setSolutionIdx(firstIdx);
+                    setShowSolFilterSheet(false);
+                  }}
+                  className="px-6 py-2.5 rounded-xl bg-[#14347A] hover:bg-[#0B1B3D] text-white text-xs sm:text-sm font-extrabold shadow-xs transition"
+                >
+                  OK
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* 3. Question Meta Strip: [Q Circle | Status | Time | Save] -- [ECA Logo] -- [Lang | Dark/Light] */}
         <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-1.5 flex items-center justify-between gap-2 shrink-0">
@@ -1523,108 +1723,122 @@ export default function LiveCbtSimulatorPage() {
               {renderExamStem(solQText)}
             </div>
 
-            {/* Options with Green (Correct) & Red (Wrong User Pick) highlights */}
-            <div className="space-y-3">
-              {solOptionKeys.map((key) => {
-                const rawOptText = (solOpts as any)?.[key];
-                if (!rawOptText && !(isBpscSeries && key === "E")) return null;
-                const optText =
-                  rawOptText ||
-                  (key === "E"
-                    ? lang === "hi"
-                      ? "प्रयास नहीं किया"
-                      : "Not Attempted"
-                    : "");
-                const isRightOpt = key === solQ.correct;
-                const isUserWrongOpt = key === solUserAns && solUserAns !== solQ.correct;
+            {/* Options: Normal Solutions Review OR Interactive Re-Attempt Mode */}
+            {(() => {
+              const rePick = reattemptPicks[solQ.id];
+              const hideAnswersForReattempt = reattemptMode && !rePick;
+              const activeUserPick = reattemptMode ? rePick : solUserAns;
+              return (
+                <>
+                  {reattemptMode && !rePick && (
+                    <div className="rounded-xl bg-blue-50 border border-blue-200 px-3.5 py-2 text-xs font-bold text-[#14347A]">
+                      Re-Attempt Mode ON — Select an option below to check your answer.
+                    </div>
+                  )}
 
-                return (
-                  <div
-                    key={key}
-                    className={`w-full text-left p-3.5 sm:p-4 rounded-xl border-2 flex items-start gap-3 transition ${
-                      isRightOpt
-                        ? "eca-cbt-sol-opt-correct border-emerald-500 bg-emerald-50/90 text-slate-900"
-                        : isUserWrongOpt
-                        ? "eca-cbt-sol-opt-wrong border-[#DC2626] bg-red-50/90 text-slate-900"
-                        : "eca-cbt-opt border-slate-200 bg-white text-slate-800"
-                    }`}
-                  >
-                    <span
-                      className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 ${
-                        isRightOpt
-                          ? "bg-emerald-600 text-white"
-                          : isUserWrongOpt
-                          ? "bg-[#DC2626] text-white"
-                          : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {key}
-                    </span>
-                    <div className="flex-1 min-w-0">
-                      <span className="text-sm sm:text-base font-medium leading-snug block">
-                        {renderInlineBold(optText)}
-                      </span>
-                      {isRightOpt && (
-                        <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                          <Check className="w-3.5 h-3.5" />
-                          {solUserAns === key
-                            ? lang === "hi"
-                              ? "सही उत्तर (आपका चयन)"
-                              : "Correct Answer (Your Choice)"
-                            : lang === "hi"
-                            ? "सही उत्तर"
-                            : "Correct Answer"}
+                  <div className="space-y-3">
+                    {solOptionKeys.map((key) => {
+                      const rawOptText = (solOpts as any)?.[key];
+                      if (!rawOptText && !(isBpscSeries && key === "E")) return null;
+                      const optText =
+                        rawOptText ||
+                        (key === "E"
+                          ? lang === "hi"
+                            ? "प्रयास नहीं किया"
+                            : "Not Attempted"
+                          : "");
+                      const isRightOpt = !hideAnswersForReattempt && key === solQ.correct;
+                      const isUserWrongOpt =
+                        !hideAnswersForReattempt && key === activeUserPick && activeUserPick !== solQ.correct;
+
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          disabled={!reattemptMode}
+                          onClick={() => {
+                            if (!reattemptMode) return;
+                            setReattemptPicks((prev) => ({ ...prev, [solQ.id]: key }));
+                          }}
+                          className={`w-full text-left p-3.5 sm:p-4 rounded-xl border-2 flex items-start gap-3 transition ${
+                            reattemptMode && !rePick ? "cursor-pointer hover:border-[#14347A]" : "cursor-default"
+                          } ${
+                            isRightOpt
+                              ? "eca-cbt-sol-opt-correct border-emerald-500 bg-emerald-50/90 text-slate-900"
+                              : isUserWrongOpt
+                              ? "eca-cbt-sol-opt-wrong border-[#DC2626] bg-red-50/90 text-slate-900"
+                              : "eca-cbt-opt border-slate-200 bg-white text-slate-800"
+                          }`}
+                        >
+                          <span
+                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 ${
+                              isRightOpt
+                                ? "bg-emerald-600 text-white"
+                                : isUserWrongOpt
+                                ? "bg-[#DC2626] text-white"
+                                : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
+                            }`}
+                          >
+                            {key}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <span className="text-sm sm:text-base font-medium leading-snug block">
+                              {renderInlineBold(optText)}
+                            </span>
+                            {isRightOpt && (
+                              <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                <Check className="w-3.5 h-3.5" />
+                                {activeUserPick === key
+                                  ? "Correct Answer (Your Choice)"
+                                  : "Correct Answer"}
+                              </span>
+                            )}
+                            {isUserWrongOpt && (
+                              <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-[#DC2626] dark:text-red-300">
+                                ✗ Your Answer (Wrong)
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Explanation hidden until attempted when in Re-Attempt Mode */}
+                  {!hideAnswersForReattempt && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenExplanationMap((prev) => ({ ...prev, [solQ.id]: prev[solQ.id] === false ? true : false }))
+                        }
+                        className="eca-cbt-sol-exp-btn w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl border-2 border-[#0B1B3D]/25 bg-slate-50 hover:bg-slate-100 text-[#0B1B3D] text-xs sm:text-sm font-extrabold transition"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <FileText className="w-4 h-4 text-[#E60000]" />
+                          {isExpOpen ? "Hide Explanation" : "View Explanation"}
                         </span>
-                      )}
-                      {isUserWrongOpt && (
-                        <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-[#DC2626] dark:text-red-300">
-                          ✗ {lang === "hi" ? "आपका उत्तर (गलत)" : "Your Answer (Wrong)"}
-                        </span>
+                        <ChevronDown
+                          className={`w-4 h-4 transition-transform duration-200 ${isExpOpen ? "rotate-180" : ""}`}
+                        />
+                      </button>
+
+                      {isExpOpen && (
+                        <div className="eca-cbt-sol-exp-box mt-2.5 p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/80 text-[15px] sm:text-base text-slate-800 leading-[1.75]">
+                          {solExp ? (
+                            renderExamExplanation(solExp)
+                          ) : (
+                            <span className="text-slate-500 font-semibold">
+                              Detailed explanation is not available for this question.
+                            </span>
+                          )}
+                        </div>
                       )}
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* User-Controlled Toggleable Explanation Section RIGHT BELOW the Question/Options */}
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenExplanationMap((prev) => ({ ...prev, [solQ.id]: prev[solQ.id] === false ? true : false }))
-                }
-                className="eca-cbt-sol-exp-btn w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl border-2 border-[#0B1B3D]/25 bg-slate-50 hover:bg-slate-100 text-[#0B1B3D] text-xs sm:text-sm font-extrabold transition"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-[#E60000]" />
-                  {lang === "hi"
-                    ? isExpOpen
-                      ? "व्याख्या बंद करें"
-                      : "व्याख्या देखें (View Explanation)"
-                    : isExpOpen
-                    ? "Hide Explanation"
-                    : "View Explanation"}
-                </span>
-                <ChevronDown
-                  className={`w-4 h-4 transition-transform duration-200 ${isExpOpen ? "rotate-180" : ""}`}
-                />
-              </button>
-
-              {isExpOpen && (
-                <div className="eca-cbt-sol-exp-box mt-2.5 p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/80 text-[15px] sm:text-base text-slate-800 leading-[1.75]">
-                  {solExp ? (
-                    renderExamExplanation(solExp)
-                  ) : (
-                    <span className="text-slate-500 font-semibold">
-                      {lang === "hi"
-                        ? "इस प्रश्न की व्याख्या अभी उपलब्ध नहीं है।"
-                        : "Detailed explanation is not available for this question."}
-                    </span>
                   )}
-                </div>
-              )}
-            </div>
+                </>
+              );
+            })()}
           </div>
         </CbtSwipeDeck>
 
@@ -1642,13 +1856,25 @@ export default function LiveCbtSimulatorPage() {
               Previous
             </button>
 
-            <span className="text-xs sm:text-sm font-extrabold text-slate-600 dark:text-slate-300 tabular-nums">
-              {filteredSolIndices.length > 0
-                ? reviewFilter === "all"
-                  ? `${activeSolIdx + 1} / ${questions.length}`
-                  : `Q.${activeSolIdx + 1} (${filteredPos + 1}/${filteredSolIndices.length})`
-                : `0 / 0`}
-            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setReattemptMode((prev) => {
+                  const next = !prev;
+                  if (next) setReattemptPicks({});
+                  return next;
+                });
+              }}
+              className={`px-3 py-2 rounded-xl text-[11px] sm:text-xs font-extrabold border-2 transition whitespace-nowrap inline-flex items-center gap-1.5 ${
+                reattemptMode
+                  ? "bg-[#14347A] border-[#14347A] text-white shadow-xs"
+                  : "bg-slate-50 border-slate-300 text-[#0B1B3D] hover:bg-slate-100"
+              }`}
+              title="Practice questions again while keeping your original Green/Red indicators"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{reattemptMode ? "Re-Attempt: ON" : "Re-Attempt Mode"}</span>
+            </button>
 
             <button
               type="button"
@@ -1806,6 +2032,21 @@ export default function LiveCbtSimulatorPage() {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <DarkModeToggle />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const hasSavedOrMarked = questions.some(
+                      (q) => Boolean(savedQuestions[q.id]) || Boolean(markedReview[q.id])
+                    );
+                    setDrawerFilter(hasSavedOrMarked ? "saved" : "all");
+                    setShowScorecardDrawer(true);
+                  }}
+                  aria-label="Open Marked & Saved Questions"
+                  title="Marked & Saved Questions"
+                  className="p-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white shrink-0 transition"
+                >
+                  <Menu className="w-5 h-5" strokeWidth={2.75} />
+                </button>
               </div>
             </header>
 
@@ -1898,7 +2139,120 @@ export default function LiveCbtSimulatorPage() {
                     pct: s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0,
                   }));
                 })()}
-                onOpenSolutions={() => setShowScorecardModal(false)}
+                activeTabOverride={scorecardTab}
+                onTabChange={(t) => setScorecardTab(t)}
+                onOpenSolutions={() => setScorecardTab("solutions")}
+                solutionsListSlot={
+                  <div className="space-y-3.5">
+                    {/* Exact Filter Order: All -> Correct -> Wrong -> Skipped */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto eca-no-scrollbar pb-1">
+                      {([
+                        ["all", `All (${questions.length})`],
+                        ["correct", `Correct (${res.correct})`],
+                        ["wrong", `Wrong (${res.wrong})`],
+                        ["skipped", `Skipped (${res.skipped})`],
+                      ] as Array<["all" | "correct" | "wrong" | "skipped", string]>).map(([fk, label]) => {
+                        const on = solListFilter === fk;
+                        return (
+                          <button
+                            key={fk}
+                            type="button"
+                            onClick={() => setSolListFilter(fk)}
+                            className={`px-3 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap border transition ${
+                              on
+                                ? fk === "correct"
+                                  ? "bg-emerald-600 text-white border-emerald-600"
+                                  : fk === "wrong"
+                                  ? "bg-[#DC2626] text-white border-[#DC2626]"
+                                  : "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                                : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Long Scrollable Question List */}
+                    <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-xs">
+                      {(() => {
+                        const listItems = questions
+                          .map((q, idx) => ({ q, idx }))
+                          .filter(({ q }) => {
+                            const u = answers[q.id];
+                            if (solListFilter === "all") return true;
+                            if (solListFilter === "correct") return Boolean(u && u === q.correct);
+                            if (solListFilter === "wrong") return Boolean(u && u !== q.correct);
+                            return !u;
+                          });
+
+                        if (listItems.length === 0) {
+                          return (
+                            <div className="py-10 text-center text-xs font-bold text-slate-500">
+                              No questions in this filter.
+                            </div>
+                          );
+                        }
+
+                        return listItems.map(({ q, idx }) => {
+                          const u = answers[q.id];
+                          const isOk = Boolean(u && u === q.correct);
+                          const isBad = Boolean(u && u !== q.correct);
+                          const rawStem = (lang === "hi" ? q.questionHi : q.questionEn) || q.questionEn || q.questionHi || "";
+                          const snippet = rawStem.replace(/\s+/g, " ").trim();
+                          return (
+                            <button
+                              key={q.id}
+                              id={`sol-list-item-${idx}`}
+                              type="button"
+                              onClick={() => {
+                                returnToScorecardRef.current = { tab: "solutions", scrollIdx: idx };
+                                setReviewFilter("all");
+                                setSolutionIdx(idx);
+                                setShowScorecardModal(false);
+                              }}
+                              className="w-full px-3.5 sm:px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 transition"
+                            >
+                              <span
+                                className={`w-7 h-7 rounded-full shrink-0 text-xs font-extrabold flex items-center justify-center mt-0.5 ${
+                                  isOk
+                                    ? "bg-emerald-600 text-white"
+                                    : isBad
+                                    ? "bg-[#DC2626] text-white"
+                                    : "bg-slate-200 text-slate-700"
+                                }`}
+                              >
+                                {idx + 1}
+                              </span>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs sm:text-sm font-semibold text-slate-800 line-clamp-2 leading-snug">
+                                  {snippet}
+                                </p>
+                              </div>
+                              <div className="shrink-0 flex items-center gap-1.5 mt-0.5">
+                                {isOk ? (
+                                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 font-black">
+                                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                  </span>
+                                ) : isBad ? (
+                                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-red-100 text-[#DC2626] font-black">
+                                    <X className="w-3.5 h-3.5 stroke-[3]" />
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                                    Skipped
+                                  </span>
+                                )}
+                                <ChevronRight className="w-4 h-4 text-slate-400" />
+                              </div>
+                            </button>
+                          );
+                        });
+                      })()}
+                    </div>
+                  </div>
+                }
               />
 
               {/* PDF Downloads Hub */}
@@ -1949,6 +2303,135 @@ export default function LiveCbtSimulatorPage() {
               </div>
               </div>
             </div>
+
+            {/* Right-Side Slide-Over Drawer (More than half screen, NOT full screen — Saved/Marked + Filter) */}
+            {showScorecardDrawer && (
+              <div
+                className="fixed inset-0 z-[10015] bg-slate-950/55 flex justify-end"
+                onClick={() => setShowScorecardDrawer(false)}
+              >
+                <aside
+                  className="eca-cbt-card bg-white w-[82vw] max-w-[420px] h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+                    <h3 className="text-sm font-extrabold text-[#0B1B3D]">
+                      Saved &amp; Marked Questions
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setShowScorecardDrawer(false)}
+                      aria-label="Close Drawer"
+                      className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Drawer Filter Strip */}
+                  <div className="px-3.5 py-2.5 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto eca-no-scrollbar shrink-0">
+                    {(() => {
+                      const markedOrSavedCount = questions.filter(
+                        (q) => Boolean(savedQuestions[q.id]) || Boolean(markedReview[q.id])
+                      ).length;
+                      return (
+                        [
+                          ["saved", `Saved/Marked (${markedOrSavedCount})`, "bg-amber-500"],
+                          ["all", `All (${questions.length})`, "bg-[#0B1B3D]"],
+                          ["correct", `Correct (${res.correct})`, "bg-emerald-600"],
+                          ["wrong", `Wrong (${res.wrong})`, "bg-[#DC2626]"],
+                          ["skipped", `Skipped (${res.skipped})`, "bg-slate-400"],
+                        ] as Array<["saved" | "all" | "correct" | "wrong" | "skipped", string, string]>
+                      ).map(([fk, label, dot]) => {
+                        const active = drawerFilter === fk;
+                        return (
+                          <button
+                            key={fk}
+                            type="button"
+                            onClick={() => setDrawerFilter(fk)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap border transition ${
+                              active
+                                ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                                : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                            }`}
+                          >
+                            <span className={`w-2 h-2 rounded-full ${dot}`} />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      });
+                    })()}
+                  </div>
+
+                  {/* Drawer Question List */}
+                  <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                    {(() => {
+                      const drawerItems = questions
+                        .map((q, idx) => ({ q, idx }))
+                        .filter(({ q }) => {
+                          const u = answers[q.id];
+                          if (drawerFilter === "saved") {
+                            return Boolean(savedQuestions[q.id]) || Boolean(markedReview[q.id]);
+                          }
+                          if (drawerFilter === "all") return true;
+                          if (drawerFilter === "correct") return Boolean(u && u === q.correct);
+                          if (drawerFilter === "wrong") return Boolean(u && u !== q.correct);
+                          return !u;
+                        });
+
+                      if (drawerItems.length === 0) {
+                        return (
+                          <div className="px-4 py-12 text-center text-xs font-bold text-slate-500">
+                            {drawerFilter === "saved"
+                              ? "No saved or marked questions in this test yet."
+                              : "No questions in this filter."}
+                          </div>
+                        );
+                      }
+
+                      return drawerItems.map(({ q, idx }) => {
+                        const u = answers[q.id];
+                        const isOk = Boolean(u && u === q.correct);
+                        const isBad = Boolean(u && u !== q.correct);
+                        const rawStem = (lang === "hi" ? q.questionHi : q.questionEn) || q.questionEn || q.questionHi || "";
+                        const snippet = rawStem.replace(/\s+/g, " ").trim();
+                        return (
+                          <button
+                            key={q.id}
+                            type="button"
+                            onClick={() => {
+                              returnToScorecardRef.current = { tab: scorecardTab };
+                              setShowScorecardDrawer(false);
+                              setReviewFilter("all");
+                              setSolutionIdx(idx);
+                              setShowScorecardModal(false);
+                            }}
+                            className="w-full px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 transition"
+                          >
+                            <span
+                              className={`w-7 h-7 rounded-full shrink-0 text-xs font-extrabold flex items-center justify-center mt-0.5 ${
+                                isOk
+                                  ? "bg-emerald-600 text-white"
+                                  : isBad
+                                  ? "bg-[#DC2626] text-white"
+                                  : "bg-amber-500 text-white"
+                              }`}
+                            >
+                              {idx + 1}
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-semibold text-slate-800 line-clamp-2 leading-snug">
+                                {snippet}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      });
+                    })()}
+                  </div>
+                </aside>
+              </div>
+            )}
           </div>
         )}
       </div>

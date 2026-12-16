@@ -69,6 +69,9 @@ interface CbtLeaderboardCardProps {
   examTag?: string;
   subjectBreakdown?: SubjectPerfItem[];
   onOpenSolutions?: () => void;
+  solutionsListSlot?: React.ReactNode;
+  activeTabOverride?: "analysis" | "solutions" | "leaderboard";
+  onTabChange?: (tab: "analysis" | "solutions" | "leaderboard") => void;
 }
 
 type CompareMetric = "score" | "accuracy" | "attempted" | "correct" | "wrong" | "time";
@@ -124,12 +127,20 @@ export default function CbtLeaderboardCard({
   examTag = "",
   subjectBreakdown = [],
   onOpenSolutions,
+  solutionsListSlot,
+  activeTabOverride,
+  onTabChange,
 }: CbtLeaderboardCardProps) {
   const isHi = lang === "hi";
   const totalQs = Math.max(1, correct + wrong + skipped);
   const attemptedQs = correct + wrong;
 
-  const [activeTab, setActiveTab] = useState<"analysis" | "leaderboard">("analysis");
+  const [internalTab, setInternalTab] = useState<"analysis" | "solutions" | "leaderboard">(activeTabOverride || "analysis");
+  const activeTab = activeTabOverride || internalTab;
+  const setActiveTab = (t: "analysis" | "solutions" | "leaderboard") => {
+    setInternalTab(t);
+    if (onTabChange) onTabChange(t);
+  };
   const [category, setCategory] = useState<CutoffCategory>("General");
   const [compareMetric, setCompareMetric] = useState<CompareMetric>("score");
   const [strengthFilter, setStrengthFilter] = useState<StrengthFilter>("all");
@@ -386,16 +397,26 @@ export default function CbtLeaderboardCard({
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          "Analysis"
+          Analysis
         </button>
 
-        {onOpenSolutions && (
+        {(solutionsListSlot || onOpenSolutions) && (
           <button
             type="button"
-            onClick={onOpenSolutions}
-            className="flex-1 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 border-transparent text-slate-500 hover:text-[#0B1B3D] transition"
+            onClick={() => {
+              if (solutionsListSlot) {
+                setActiveTab("solutions");
+              } else if (onOpenSolutions) {
+                onOpenSolutions();
+              }
+            }}
+            className={`flex-1 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 transition ${
+              activeTab === "solutions"
+                ? "border-[#14347A] text-[#0B1B3D]"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
           >
-            "Solutions"
+            Solutions
           </button>
         )}
 
@@ -408,7 +429,7 @@ export default function CbtLeaderboardCard({
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          "Leaderboard"
+          Leaderboard
         </button>
       </div>
 
@@ -446,6 +467,11 @@ export default function CbtLeaderboardCard({
           </form>
           {errorMsg && <div className="text-xs font-bold text-[#E60000]">{errorMsg}</div>}
         </div>
+      )}
+
+      {/* ==================== TAB 2: SOLUTIONS LIST ==================== */}
+      {activeTab === "solutions" && solutionsListSlot && (
+        <div>{solutionsListSlot}</div>
       )}
 
       {/* ==================== TAB 1: ANALYSIS ==================== */}
