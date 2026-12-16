@@ -765,7 +765,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   id={`shared-test-${t.id}`}
                   className={`eca-card-perf relative bg-white rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col gap-3.5 transition ${
                     isSharedTarget
-                      ? "border-[#FF9933] ring-2 ring-[#FF9933]/70 bg-amber-50/50"
+                      ? "eca-sky-selected-card"
                       : canAccess
                       ? "border-slate-200"
                       : "border-slate-200 bg-slate-50/50"

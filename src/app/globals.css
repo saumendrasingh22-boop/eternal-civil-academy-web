@@ -811,7 +811,7 @@ html.eca-lite-net .shadow-lg {
 }
 
 button, a, [role="button"] {
-  -webkit-tap-highlight-color: transparent;
+  -webkit-tap-highlight-color: rgba(56, 189, 248, 0.24);
 }
 button:not(:disabled),
 nav a,
@@ -831,7 +831,13 @@ header a:active,
 a[class*="rounded-"]:active,
 [role="button"]:active {
   transform: scale(0.965);
-  filter: brightness(0.97);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.52);
+}
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid #38BDF8;
+  outline-offset: 2px;
 }
 .eca-cbt-opt:active,
 .eca-cbt-opt-selected:active {
@@ -857,12 +863,32 @@ header nav button:active {
   transform: scale(0.91) !important;
 }
 .eca-main-tab:active,
-.eca-main-tab.eca-tab-pressed {
-  background-color: rgba(18, 35, 68, 0.06);
+.eca-main-tab.eca-tab-pressed,
+.eca-desktop-tab:active,
+header nav a:active,
+header nav button:active {
+  background-color: rgba(56, 189, 248, 0.20) !important;
+  box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.55) !important;
 }
 html.eca-dark .eca-main-tab:active,
-html.eca-dark .eca-main-tab.eca-tab-pressed {
-  background-color: rgba(255, 255, 255, 0.07);
+html.eca-dark .eca-main-tab.eca-tab-pressed,
+html.eca-dark .eca-desktop-tab:active,
+html.eca-dark header nav a:active,
+html.eca-dark header nav button:active {
+  background-color: rgba(56, 189, 248, 0.22) !important;
+  box-shadow: 0 0 0 1.5px rgba(56, 189, 248, 0.60) !important;
+}
+
+/* Soft Sky-Blue Selected / Highlighted Card (replaces orange/amber highlight in Light & Dark modes) */
+.eca-sky-selected-card {
+  border-color: #38BDF8 !important;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45) !important;
+  background-color: #F0F9FF !important;
+}
+html.eca-dark .eca-sky-selected-card {
+  border-color: #38BDF8 !important;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.40) !important;
+  background-color: rgba(56, 189, 248, 0.09) !important;
 }
 
 .eca-back-icon-btn {
