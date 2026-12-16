@@ -62,10 +62,18 @@ export default function BatchesPageClient() {
     const onUpiUpdate = () => setRefreshTick((t) => t + 1);
     window.addEventListener("eca-batches-updated", onBatchesUpdate);
     window.addEventListener("eca-upi-orders-updated", onUpiUpdate);
+    const onAppRefresh = () => {
+      fetchBatchesLive().then((live) => {
+        setBatches(live);
+        setRefreshTick((t) => t + 1);
+      });
+    };
+    window.addEventListener("eca-app-refresh-data", onAppRefresh);
     window.addEventListener("popstate", syncUrl);
     return () => {
       window.removeEventListener("eca-batches-updated", onBatchesUpdate);
       window.removeEventListener("eca-upi-orders-updated", onUpiUpdate);
+      window.removeEventListener("eca-app-refresh-data", onAppRefresh);
       window.removeEventListener("popstate", syncUrl);
     };
   }, []);

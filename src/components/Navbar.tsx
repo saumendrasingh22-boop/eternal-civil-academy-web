@@ -35,18 +35,14 @@ export default function Navbar() {
     if (isSameTab) {
       e.preventDefault();
       e.stopPropagation();
-      setRefreshingTab(true);
-      window.setTimeout(() => {
-        try {
-          if (curPath === targetPath && window.location.search === targetSearch) {
-            window.location.reload();
-          } else {
-            window.location.assign(href);
-          }
-        } catch {
-          window.location.reload();
+      try {
+        window.dispatchEvent(new CustomEvent("eca-tab-reset", { detail: { href } }));
+        if (curPath !== targetPath || window.location.search !== targetSearch) {
+          router.replace(href);
         }
-      }, 35);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.dispatchEvent(new CustomEvent("eca-app-refresh"));
+      } catch {}
       return;
     }
     try {

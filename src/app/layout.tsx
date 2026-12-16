@@ -4,6 +4,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import MobileBottomNav from "@/components/MobileBottomNav";
+import PullToRefresh from "@/components/PullToRefresh";
 import Footer from "@/components/Footer";
 const AnnouncementAndPopup = dynamic(() => import("@/components/AnnouncementAndPopup"), { ssr: false });
 import CloudStateHydrator from "@/components/CloudStateHydrator";
@@ -134,6 +135,7 @@ export default function RootLayout({
         <CloudStateHydrator />
         <SiteAnalyticsBeacon />
         <AnnouncementAndPopup />
+        <PullToRefresh />
         <Navbar />
         <main className="min-h-screen">{children}</main>
         <Footer />

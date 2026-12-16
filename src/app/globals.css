@@ -766,3 +766,8 @@ html.eca-dark .eca-desktop-tab-active {
   font-size: 1.08rem !important;
   line-height: 1.72 !important;
 }
+
+/* Native-App Feel: suppress browser pull-to-refresh bar so in-app PullToRefresh runs without Chrome URL bar */
+html, body {
+  overscroll-behavior-y: contain;
+}
