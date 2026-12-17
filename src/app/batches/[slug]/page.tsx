@@ -262,7 +262,7 @@ export default function BatchDetailPage({ params }: { params: { slug: string } }
                 <div className="text-[11px] font-bold text-slate-500 uppercase">Course Fee</div>
                 {batch.isPaid ? (
                   <div className="flex items-baseline gap-2 mt-1">
-                    <span className="text-2xl font-black text-[#0B1B3D]">₹{batch.priceInr}</span>
+                    <span className="text-2xl font-black eca-price-red text-[#B83838]">₹{batch.priceInr}</span>
                     {batch.mrpInr > batch.priceInr && (
                       <span className="text-sm text-slate-400 line-through font-semibold">
                         ₹{batch.mrpInr}

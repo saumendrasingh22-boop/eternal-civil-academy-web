@@ -113,10 +113,10 @@ html:not(.eca-dark) .hover\:border-\[\#E60000\]:hover {
 }
 /* Keep Semantic Danger / CBT Submit (#C81E1E) & Wrong-Answer Red intact */
 html:not(.eca-dark) .bg-\[\#C81E1E\] {
-  background-color: #C23B3B !important;
+  background-color: #B04A4A !important;
 }
 html:not(.eca-dark) .hover\:bg-\[\#B01818\]:hover {
-  background-color: #A83131 !important;
+  background-color: #963C3C !important;
 }
 html:not(.eca-dark) .text-red-600,
 html:not(.eca-dark) .text-red-700 {
@@ -543,11 +543,11 @@ html.eca-dark .text-red-600 {
   color: #E09292 !important;
 }
 html.eca-dark .bg-\[\#C81E1E\] {
-  background-color: #A83A3A !important;
+  background-color: #9E4646 !important;
   color: #F1F5F9 !important;
 }
 html.eca-dark .hover\:bg-\[\#B01818\]:hover {
-  background-color: #923131 !important;
+  background-color: #883A3A !important;
 }
 html.eca-dark .bg-emerald-600,
 html.eca-dark .bg-green-600 {
@@ -1190,31 +1190,39 @@ html.eca-dark .eca-tert-action-btn:hover {
    - Every Locked Paid badge and Paid Unlock/Buy ₹ button stays crisp Crimson Red
    ============================================================================ */
 html:not(.eca-dark) .eca-locked-red-btn {
-  background-color: #C81E1E !important;
-  border-color: #C81E1E !important;
+  background-color: #B83838 !important;
+  border-color: #B83838 !important;
   color: #FFFFFF !important;
 }
 html:not(.eca-dark) .eca-locked-red-btn:hover {
-  background-color: #A61717 !important;
-  border-color: #A61717 !important;
+  background-color: #9E2F2F !important;
+  border-color: #9E2F2F !important;
 }
 html.eca-dark .eca-locked-red-btn {
-  background-color: #B83232 !important;
-  border-color: #C94040 !important;
+  background-color: #B03E3E !important;
+  border-color: #C24D4D !important;
   color: #FFFFFF !important;
 }
 html.eca-dark .eca-locked-red-btn:hover {
-  background-color: #9E2929 !important;
-  border-color: #B83232 !important;
+  background-color: #993434 !important;
+  border-color: #B03E3E !important;
+}
+
+/* Price / Amount (₹199, ₹299, etc.) across Test Series, Batches & Unlock Cards */
+html:not(.eca-dark) .eca-price-red {
+  color: #B83838 !important;
+}
+html.eca-dark .eca-price-red {
+  color: #E06B6B !important;
 }
 
 html:not(.eca-dark) .eca-locked-red-badge {
-  background-color: #FEF2F2 !important;
-  color: #C81E1E !important;
-  border: 1px solid #FECACA !important;
+  background-color: #F8EFEF !important;
+  color: #9E3E3E !important;
+  border: 1px solid #E6CBCB !important;
 }
 html.eca-dark .eca-locked-red-badge {
-  background-color: rgba(200, 48, 48, 0.16) !important;
-  color: #F87171 !important;
-  border: 1px solid rgba(248, 113, 113, 0.35) !important;
+  background-color: rgba(176, 74, 74, 0.16) !important;
+  color: #DDA0A0 !important;
+  border: 1px solid rgba(221, 160, 160, 0.30) !important;
 }

@@ -177,7 +177,7 @@ export default function TestSeriesPage() {
                       <Clock className="w-3.5 h-3.5" /> {test.durationMinutes} Mins • {test.questions.length} MCQs
                     </span>
                   </div>
-                  <h2 className="text-base sm:text-lg font-extrabold text-[#0B1B3D]">
+                  <h2 className="text-base sm:text-lg font-extrabold eca-price-red text-[#B83838]">
                     {test.title}
                   </h2>
                   <p className="text-xs text-slate-500 font-semibold mt-1">

@@ -423,7 +423,7 @@ export default function HomePage() {
                                   ₹{program.originalPriceInr}
                                 </span>
                               )}
-                            <span className="text-base font-black text-[#0B1B3D]">
+                            <span className="text-base font-black eca-price-red text-[#B83838]">
                               ₹{program.priceInr}
                             </span>
                           </>
@@ -704,7 +704,7 @@ export default function HomePage() {
                   {book.isPaid ? (
                     <Link
                       href="/material?tab=premium-notes"
-                      className="w-full inline-flex items-center justify-center bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-bold py-2 rounded-xl transition"
+                      className="eca-locked-red-btn w-full inline-flex items-center justify-center bg-[#B83838] hover:bg-[#9E2F2F] text-white text-xs font-bold py-2 rounded-xl transition"
                     >
                       Unlock via UPI (₹{book.priceInr})
                     </Link>

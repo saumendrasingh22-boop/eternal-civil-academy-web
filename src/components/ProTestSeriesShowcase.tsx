@@ -683,7 +683,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               ) : (
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-xl font-black text-white leading-none">₹{activeProgram.priceInr}</span>
+                    <span className="text-xl font-black eca-price-red text-[#E06B6B] leading-none">₹{activeProgram.priceInr}</span>
                     {activeProgram.originalPriceInr && activeProgram.originalPriceInr > activeProgram.priceInr && (
                       <span className="text-[11px] text-slate-300 line-through leading-none">₹{activeProgram.originalPriceInr}</span>
                     )}
@@ -1451,7 +1451,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                     {prog.originalPriceInr && prog.originalPriceInr > prog.priceInr && (
                       <span className="text-xs text-slate-400 line-through font-bold">₹{prog.originalPriceInr}</span>
                     )}
-                    <span className="text-lg font-black text-[#E60000]">
+                    <span className={`text-lg font-black ${prog.priceInr === 0 ? "text-emerald-600" : "eca-price-red text-[#B83838]"}`}>
                       {prog.priceInr === 0 ? "FREE" : `₹${prog.priceInr}`}
                     </span>
                   </div>
