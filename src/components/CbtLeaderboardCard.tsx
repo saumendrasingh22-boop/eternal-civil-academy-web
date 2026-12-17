@@ -312,15 +312,9 @@ export default function CbtLeaderboardCard({
 
   const bottleStatusText =
     cutoff.bottleStatus === "green"
-      ? isHi
-        ? `Cut-off पार! (+${formatNum(cutoff.gapMarks)} अंक ऊपर)`
-        : `Cut-off Cleared! (+${formatNum(cutoff.gapMarks)} above)`
+      ? `Cut-off Cleared! (+${formatNum(cutoff.gapMarks)} above)`
       : cutoff.bottleStatus === "yellow"
-      ? isHi
-        ? `Cut-off के बहुत पास! सिर्फ़ ${formatNum(Math.abs(cutoff.gapMarks))} अंक पीछे`
-        : `Very Close! Just ${formatNum(Math.abs(cutoff.gapMarks))} marks behind Cut-off`
-      : isHi
-      ? `Cut-off से ${formatNum(Math.abs(cutoff.gapMarks))} अंक पीछे`
+      ? `Very Close! Just ${formatNum(Math.abs(cutoff.gapMarks))} marks behind Cut-off`
       : `${formatNum(Math.abs(cutoff.gapMarks))} marks behind Cut-off`;
 
   // Compare chart values: You vs Topper vs Average
@@ -515,7 +509,7 @@ export default function CbtLeaderboardCard({
               maxLength={60}
               value={nameInput}
               onChange={(e) => setNameInput(e.target.value)}
-              placeholder={isHi ? "अपना पूरा नाम लिखें..." : "Enter your Full Name..."}
+              placeholder="Enter your Full Name..."
               className="flex-1 rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-bold text-[#0B1B3D]"
             />
             <button
@@ -523,7 +517,7 @@ export default function CbtLeaderboardCard({
               disabled={savingName || nameInput.trim().length < 2}
               className="bg-[#E60000] hover:bg-red-700 disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold px-4 py-2 rounded-xl transition shrink-0"
             >
-              {savingName ? "..." : isHi ? "रैंक देखें →" : "Unlock Rank →"}
+              {savingName ? "..." : "Unlock Rank →"}
             </button>
           </form>
           {errorMsg && <div className="text-xs font-bold text-[#E60000]">{errorMsg}</div>}
@@ -574,7 +568,7 @@ export default function CbtLeaderboardCard({
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] font-extrabold text-slate-600">
-                  {isHi ? "कट-ऑफ स्कोर मीटर" : "Cut-off Score Meter"} ({cutoff.category})
+                  Cut-off Score Meter ({cutoff.category})
                 </span>
                 <span className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${bottleBadgeClass}`}>
                   {bottleStatusText}
@@ -636,11 +630,7 @@ export default function CbtLeaderboardCard({
                 <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">All-India Rank</div>
                 <div className="text-[11px] font-semibold text-slate-500">
                   {hasUnlockedRank
-                    ? isHi
-                      ? "ऑल-इंडिया लाइव रैंक"
-                      : "All-India Live Rank"
-                    : isHi
-                    ? "ऊपर नाम दर्ज करके अनलॉक करें"
+                    ? "All-India Live Rank"
                     : "Enter name above to unlock"}
                 </div>
               </div>
@@ -715,12 +705,10 @@ export default function CbtLeaderboardCard({
           <div className="rounded-2xl bg-gradient-to-r from-[#0B1B3D] via-[#102552] to-[#14347A] text-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
             <div>
               <h4 className="text-sm sm:text-base font-black">
-                {isHi ? "अपने दोस्तों को चैलेंज करें!" : "Challenge your Friends!"}
+                Challenge your Friends!
               </h4>
               <p className="text-xs text-slate-300 mt-0.5">
-                {isHi
-                  ? "अपना स्कोर शेयर करें और देखें कि क्या वे आपका रिकॉर्ड तोड़ सकते हैं।"
-                  : "Invite friends to take this mock test & compare scores live!"}
+                Invite friends to take this mock test &amp; compare scores live!
               </p>
             </div>
             <button
@@ -772,14 +760,10 @@ export default function CbtLeaderboardCard({
             {!hasCohortData ? (
               <div className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-5 text-center space-y-1">
                 <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">
-                  {isHi
-                    ? "Topper और Average से तुलना देखने के लिए ऊपर अपनी रैंक अनलॉक करें"
-                    : "Unlock your All-India Rank above to compare with Topper & Average"}
+                  Unlock your All-India Rank above to compare with Topper &amp; Average
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  {isHi
-                    ? `आपका स्कोर: ${formatNum(score)} / ${maxMarks} • सटीकता: ${accuracy}%`
-                    : `Your Score: ${formatNum(score)} / ${maxMarks} • Accuracy: ${accuracy}%`}
+                  Your Score: {formatNum(score)} / {maxMarks} • Accuracy: {accuracy}%
                 </p>
               </div>
             ) : (
@@ -839,7 +823,7 @@ export default function CbtLeaderboardCard({
                   {simulatedRank !== null ? `#${simulatedRank}` : "—"}
                 </div>
                 <div className="text-[9px] font-bold text-slate-300 uppercase">
-                  {simulatedRank !== null ? "Predicted Rank" : isHi ? "रैंक अनलॉक करें" : "Unlock Rank"}
+                  {simulatedRank !== null ? "Predicted Rank" : "Unlock Rank"}
                 </div>
               </div>
             </div>
@@ -859,11 +843,7 @@ export default function CbtLeaderboardCard({
               <span>Marks: {formatNum(simMarks)} / {maxMarks}</span>
               <span className="text-[#14347A]">
                 {simMarks >= cutoff.cutoffLow
-                  ? isHi
-                    ? "✓ Cut-off से ऊपर"
-                    : "✓ Above Cut-off"
-                  : isHi
-                  ? `Cut-off के लिए +${formatNum(cutoff.cutoffLow - simMarks)} अंक`
+                  ? "✓ Above Cut-off"
                   : `+${formatNum(cutoff.cutoffLow - simMarks)} for Cut-off`}
               </span>
             </div>
@@ -910,7 +890,7 @@ export default function CbtLeaderboardCard({
 
               {filteredSubjects.length === 0 ? (
                 <div className="text-xs font-semibold text-slate-500 py-3 text-center">
-                  {isHi ? "इस श्रेणी में कोई विषय नहीं है।" : "No topics in this filter."}
+                  No topics in this filter.
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -941,9 +921,9 @@ export default function CbtLeaderboardCard({
         </div>
       )}
 
-      {/* ==================== TAB 2: PRO LEADERBOARD ==================== */}
+      {/* ==================== TAB 3: SCOREBOARD (TOP 30) ==================== */}
       {activeTab === "leaderboard" && (
-        <div className="space-y-4">
+        <div className="space-y-4 pb-24">
           {!hasUnlockedRank ? (
             <div className="text-center py-8 text-xs sm:text-sm font-bold text-slate-500">
               {isHi
@@ -1066,9 +1046,10 @@ export default function CbtLeaderboardCard({
                 </div>
               </div>
 
-              {/* #25 Sticky Bottom Footer Bar: ALWAYS shows current candidate's own Name, Rank (even #500) & Marks */}
+              {/* #25 Fixed Bottom Footer Bar: ALWAYS pinned at bottom showing current candidate's own Name, Rank (even #500) & Marks */}
               {(myEntry || studentName) && (
-                <div className="sticky bottom-0 z-20 rounded-2xl bg-[#0B1B3D] text-white border border-sky-400/35 shadow-[0_-6px_20px_rgba(11,27,61,0.28)] px-4 py-3 flex items-center justify-between gap-3">
+                <div className="fixed bottom-0 left-0 right-0 z-[10010] px-3 sm:px-6 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2 bg-gradient-to-t from-slate-100/95 via-slate-100/85 to-transparent dark:from-[#0E1420]/95 dark:via-[#0E1420]/85 pointer-events-none">
+                <div className="pointer-events-auto max-w-4xl mx-auto rounded-2xl bg-[#0B1B3D] text-white border border-sky-400/40 shadow-[0_-6px_24px_rgba(11,27,61,0.35)] px-4 py-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="inline-flex items-center justify-center min-w-[44px] h-9 px-2 rounded-xl bg-sky-500/20 border border-sky-300/40 text-sky-200 text-xs sm:text-sm font-black tabular-nums shrink-0">
                       #{myEntry?.rank ?? rank ?? "--"}
@@ -1096,6 +1077,7 @@ export default function CbtLeaderboardCard({
                       Official Score
                     </div>
                   </div>
+                </div>
                 </div>
               )}
             </>

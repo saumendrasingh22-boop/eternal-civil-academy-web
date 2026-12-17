@@ -870,6 +870,10 @@ a:focus-visible,
   outline: 2px solid #38BDF8;
   outline-offset: 2px;
 }
+.eca-cbt-opt,
+.eca-cbt-opt-selected {
+  -webkit-tap-highlight-color: transparent;
+}
 .eca-cbt-opt:active,
 .eca-cbt-opt-selected:active {
   transform: scale(0.985) !important;
@@ -1231,13 +1235,17 @@ html.eca-dark .eca-paper-texture .eca-cbt-sol-exp-box {
   color: rgba(214, 210, 200, 0.88) !important;
   text-shadow: 0 -0.5px 0 rgba(0, 0, 0, 0.35);
 }
-html.eca-dark .eca-paper-texture .eca-cbt-opt {
+html.eca-dark .eca-paper-texture .eca-cbt-opt,
+html.eca-dark .eca-paper-texture .eca-cbt-opt:focus:not(:focus-visible),
+html.eca-dark .eca-paper-texture .eca-cbt-opt:active {
   background-color: #31302D !important;
   background-image: url("/textures/eca-paper-dark-card.jpg") !important;
   background-repeat: repeat !important;
   background-size: 320px 320px !important;
   border-color: #46443F !important;
   color: #DDD9D0 !important;
+  outline: none !important;
+  box-shadow: none !important;
 }
 @media (hover: hover) and (pointer: fine) {
   html.eca-dark .eca-paper-texture .eca-cbt-opt:hover {
@@ -1323,4 +1331,18 @@ html.eca-dark .eca-palette-active-ring {
 .eca-analyze-bar {
   transform-origin: bottom center;
   animation: ecaBarPulse 1.05s ease-in-out infinite;
+}
+
+/* #18 Extend CBT Font Scale (A- / A+) to Solutions Explanation Box */
+.eca-cbt-fs-sm .eca-cbt-card .eca-cbt-sol-exp-box {
+  font-size: 0.90rem !important;
+  line-height: 1.65 !important;
+}
+.eca-cbt-fs-md .eca-cbt-card .eca-cbt-sol-exp-box {
+  font-size: 1.03rem !important;
+  line-height: 1.75 !important;
+}
+.eca-cbt-fs-xl .eca-cbt-card .eca-cbt-sol-exp-box {
+  font-size: 1.18rem !important;
+  line-height: 1.8 !important;
 }

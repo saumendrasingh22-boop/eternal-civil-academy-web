@@ -2725,13 +2725,7 @@ export default function LiveCbtSimulatorPage() {
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (isScorecardEntryRef.current) {
-                      handleExitFromSolutions();
-                    } else {
-                      setShowScorecardModal(false);
-                    }
-                  }}
+                  onClick={handleExitFromSolutions}
                   className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white shrink-0 transition"
                   aria-label="Back"
                 >
