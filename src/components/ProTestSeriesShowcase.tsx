@@ -599,7 +599,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   href={activeProgram.customPaymentUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="eca-sky-btn inline-flex items-center justify-center gap-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                  className="eca-locked-red-btn inline-flex items-center justify-center gap-1.5 bg-[#C81E1E] hover:bg-[#A61717] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   {isHi ? `₹${activeProgram.priceInr} में एनरोल करें` : `Enroll & Unlock — ₹${activeProgram.priceInr}`}
@@ -639,7 +639,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
             <div className="space-y-2 max-w-3xl">
               <div className="flex items-start justify-between gap-2 w-full">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="eca-sky-btn bg-[#2563EB] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
+                  <span className="eca-sky-btn bg-[#148E99] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
                     {activeProgram.examTag}
                   </span>
                   <span className="bg-white/15 text-amber-200 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
@@ -693,7 +693,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       href={activeProgram.customPaymentUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="eca-sky-btn inline-flex items-center justify-center gap-1.5 bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-extrabold px-3.5 py-2 rounded-lg shadow transition"
+                      className="eca-locked-red-btn inline-flex items-center justify-center gap-1.5 bg-[#C81E1E] hover:bg-[#A61717] text-white text-xs font-extrabold px-3.5 py-2 rounded-lg shadow transition"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       {isHi ? "अभी पेमेंट करें" : "Enroll & Unlock"}
@@ -852,7 +852,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           <CheckCircle2 className="w-3 h-3" /> {isHi ? "अनलॉक" : "UNLOCKED"}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 bg-red-50 text-[#E60000] font-extrabold px-2.5 py-0.5 rounded-md">
+                        <span className="eca-locked-red-badge inline-flex items-center gap-1 bg-red-50 text-[#C81E1E] font-extrabold px-2.5 py-0.5 rounded-md">
                           <Lock className="w-3 h-3" /> {isHi ? "लॉक्ड (पेड)" : "LOCKED (PAID)"}
                         </span>
                       )}
@@ -971,7 +971,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                             href={activeProgram.customPaymentUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                            className="eca-locked-red-btn inline-flex items-center gap-1.5 bg-[#C81E1E] hover:bg-[#A61717] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
                           >
                             <Lock className="w-3.5 h-3.5" />
                             {isHi ? `पेमेंट कर अनलॉक करें (₹${activeProgram.priceInr})` : `Unlock via Payment (₹${activeProgram.priceInr})`}
@@ -1003,8 +1003,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                               onClick={saveCbtNavMeta}
                               className={`inline-flex items-center justify-center gap-1 text-white text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl shadow transition whitespace-nowrap ${
                                 isPaused
-                                  ? "bg-sky-600 hover:bg-sky-700"
-                                  : "eca-sky-btn bg-[#2563EB] hover:bg-[#1D4ED8]"
+                                  ? "eca-sky-btn bg-[#148E99] hover:bg-[#0F7680]"
+                                  : "eca-sky-btn bg-[#148E99] hover:bg-[#0F7680]"
                               }`}
                             >
                               <Play className="w-3.5 h-3.5 shrink-0" />
@@ -1065,7 +1065,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                 onClick={saveCbtNavMeta}
                                 className="eca-tert-action-btn inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] border border-slate-300 text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl transition whitespace-nowrap"
                               >
-                                <Award className="w-3.5 h-3.5 shrink-0 text-[#3B82F6]" />
+                                <Award className="w-3.5 h-3.5 shrink-0 text-[#148E99]" />
                                 <span>{isHi ? "स्कोरकार्ड" : "Scorecard"}</span>
                               </Link>
                             ) : (

@@ -440,7 +440,7 @@ export default function RazorpayPayButton({
                   className={`w-full inline-flex items-center justify-center gap-2 disabled:opacity-60 text-white text-sm font-extrabold px-4 py-3 rounded-xl shadow-md transition ${
                     appliedCoupon?.isFree
                       ? "bg-emerald-600 hover:bg-emerald-700"
-                      : "bg-[#E60000] hover:bg-red-700"
+                      : "eca-locked-red-btn bg-[#C81E1E] hover:bg-[#A61717]"
                   }`}
                 >
                   {loading ? (
@@ -474,7 +474,7 @@ export default function RazorpayPayButton({
         type="button"
         disabled={loading}
         onClick={openModal}
-        className={`inline-flex items-center justify-center gap-1.5 disabled:opacity-60 bg-[#E60000] hover:bg-red-700 text-white font-extrabold shadow transition ${
+        className={`inline-flex items-center justify-center gap-1.5 disabled:opacity-60 eca-locked-red-btn bg-[#C81E1E] hover:bg-[#A61717] text-white font-extrabold shadow transition ${
           compact
             ? "text-xs px-3.5 py-2 rounded-lg"
             : "text-xs sm:text-sm px-4 py-2.5 rounded-xl"
