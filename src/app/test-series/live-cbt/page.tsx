@@ -193,6 +193,157 @@ export default function LiveCbtSimulatorPage() {
   const [preStartMode, setPreStartMode] = useState<"instructions" | "resume" | "started">("instructions");
   const [selectedStartLang, setSelectedStartLang] = useState<"" | "en" | "hi">("");
   const [langWarnMsg, setLangWarnMsg] = useState<string>("");
+  const [showBpscSkipWarning, setShowBpscSkipWarning] = useState<boolean>(false);
+  const prevLiveIdxRef = React.useRef<number>(0);
+  const bpscSkippedIdsRef = React.useRef<Set<number>>(new Set());
+  const bpscWarnShownRef = React.useRef<boolean>(false);
+  const palettePanelRef = React.useRef<HTMLDivElement | null>(null);
+  const paletteBackdropRef = React.useRef<HTMLDivElement | null>(null);
+  const paletteDragRef = React.useRef<{
+    startX: number;
+    startY: number;
+    lastX: number;
+    startTime: number;
+    axis: "none" | "x" | "y";
+    dragging: boolean;
+  }>({ startX: 0, startY: 0, lastX: 0, startTime: 0, axis: "none", dragging: false });
+
+  const isStrictBpscExam = React.useMemo(() => {
+    if (isBpscSeries) return true;
+    if (/\bbpsc\b/i.test(testTitle || "")) return true;
+    if (typeof window !== "undefined") {
+      const spSeries = new URLSearchParams(window.location.search).get("series") || "";
+      if (/\bbpsc\b/i.test(spSeries) || /bpsc/i.test(spSeries)) return true;
+    }
+    return false;
+  }, [isBpscSeries, testTitle]);
+
+  // #13 Strictly BPSC-Only: warn once if candidate moves forward past >2 unattempted questions
+  useEffect(() => {
+    if (submitted || preStartMode !== "started") {
+      prevLiveIdxRef.current = currentIdx;
+      return;
+    }
+    const prevIdx = prevLiveIdxRef.current;
+    prevLiveIdxRef.current = currentIdx;
+    if (!isStrictBpscExam) return;
+    if (currentIdx > prevIdx && prevIdx >= 0 && prevIdx < questions.length) {
+      const leftQ = questions[prevIdx];
+      if (leftQ && !answers[leftQ.id]) {
+        bpscSkippedIdsRef.current.add(leftQ.id);
+      }
+      let stillUnattempted = 0;
+      bpscSkippedIdsRef.current.forEach((qId) => {
+        if (!answers[qId]) stillUnattempted += 1;
+      });
+      if (stillUnattempted > 2 && !bpscWarnShownRef.current) {
+        bpscWarnShownRef.current = true;
+        setShowBpscSkipWarning(true);
+      }
+    }
+  }, [currentIdx, preStartMode, submitted, isStrictBpscExam, questions, answers]);
+
+  // Reset inline drag transform whenever palette opens/closes cleanly
+  useEffect(() => {
+    const panel = palettePanelRef.current;
+    const backdrop = paletteBackdropRef.current;
+    if (panel) {
+      panel.style.transition = "";
+      panel.style.transform = "";
+    }
+    if (backdrop) {
+      backdrop.style.transition = "";
+      backdrop.style.opacity = "";
+    }
+  }, [showPaletteDrawer]);
+
+  const handlePaletteTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!showPaletteDrawer || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    paletteDragRef.current = {
+      startX: t.clientX,
+      startY: t.clientY,
+      lastX: t.clientX,
+      startTime: Date.now(),
+      axis: "none",
+      dragging: true,
+    };
+  };
+
+  const handlePaletteTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const g = paletteDragRef.current;
+    if (!g.dragging || !showPaletteDrawer || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - g.startX;
+    const dy = t.clientY - g.startY;
+    g.lastX = t.clientX;
+
+    if (g.axis === "none") {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (dx > 0 && dx > Math.abs(dy) * 1.15) {
+        g.axis = "x";
+      } else {
+        g.axis = "y";
+        return;
+      }
+    }
+
+    if (g.axis !== "x") return;
+    const clampedDx = Math.max(0, dx);
+    const panel = palettePanelRef.current;
+    const backdrop = paletteBackdropRef.current;
+    if (panel) {
+      panel.style.transition = "none";
+      panel.style.transform = `translate3d(${clampedDx}px, 0, 0)`;
+    }
+    if (backdrop && panel) {
+      const ratio = Math.max(0, 1 - clampedDx / Math.max(180, panel.clientWidth));
+      backdrop.style.transition = "none";
+      backdrop.style.opacity = String(ratio);
+    }
+  };
+
+  const handlePaletteTouchEnd = () => {
+    const g = paletteDragRef.current;
+    if (!g.dragging) return;
+    g.dragging = false;
+    if (g.axis !== "x") {
+      g.axis = "none";
+      return;
+    }
+    g.axis = "none";
+
+    const dx = Math.max(0, g.lastX - g.startX);
+    const elapsed = Math.max(16, Date.now() - g.startTime);
+    const velocity = dx / elapsed;
+    const panel = palettePanelRef.current;
+    const backdrop = paletteBackdropRef.current;
+    const panelW = panel?.clientWidth || 280;
+    const shouldClose = dx >= Math.min(76, panelW * 0.26) || (dx >= 28 && velocity >= 0.35);
+
+    if (shouldClose) {
+      if (panel) {
+        panel.style.transition = "transform 190ms cubic-bezier(0.22, 1, 0.36, 1)";
+        panel.style.transform = `translate3d(${panelW + 16}px, 0, 0)`;
+      }
+      if (backdrop) {
+        backdrop.style.transition = "opacity 180ms ease-out";
+        backdrop.style.opacity = "0";
+      }
+      window.setTimeout(() => {
+        setShowPaletteDrawer(false);
+      }, 185);
+    } else {
+      if (panel) {
+        panel.style.transition = "transform 200ms cubic-bezier(0.22, 1, 0.36, 1)";
+        panel.style.transform = "translate3d(0, 0, 0)";
+      }
+      if (backdrop) {
+        backdrop.style.transition = "opacity 180ms ease-out";
+        backdrop.style.opacity = "1";
+      }
+    }
+  };
 
   const getCbtSlugKey = () => {
     if (typeof window === "undefined") return "default";
@@ -2118,178 +2269,201 @@ export default function LiveCbtSimulatorPage() {
           </div>
         </div>
 
-        {/* 4. Scrollable Question + Options + Toggleable Explanation Area (Swipe Left/Right supported) */}
-        <CbtSwipeDeck
-          currentIndex={filteredPos >= 0 ? filteredPos : 0}
-          totalCount={Math.max(1, filteredSolIndices.length)}
-          onIndexChange={(pos) => {
-            const nextIdx = filteredSolIndices[pos];
-            if (typeof nextIdx === "number") setSolutionIdx(nextIdx);
-          }}
-          className="flex-1 overflow-y-auto [overflow-anchor:none] px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
-        >
-          <div className="max-w-3xl md:max-w-5xl lg:max-w-6xl xl:max-w-[96vw] mx-auto eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 lg:p-8 space-y-5">
-            <div className="eca-q-stem text-[15px] sm:text-lg font-normal text-slate-900 leading-relaxed">
-              {renderExamStem(solQText)}
-            </div>
+        {/* 4. Scrollable Question + Options + Toggleable Explanation Area (Real Book-Page Continuous Swipe) */}
+        {(() => {
+          const renderSolPage = (targetIdx: number, interactive: boolean) => {
+            const pageQ = questions[targetIdx];
+            if (!pageQ) return null;
+            const pageUserAns = answers[pageQ.id];
+            const pageQText = lang === "hi" ? pageQ.questionHi || pageQ.questionEn : pageQ.questionEn || pageQ.questionHi;
+            const pageOpts = lang === "hi" ? pageQ.optionsHi || pageQ.optionsEn : pageQ.optionsEn || pageQ.optionsHi;
+            const pageExp = (lang === "hi" ? pageQ.explanationHi || pageQ.explanationEn : pageQ.explanationEn || pageQ.explanationHi) || "";
+            const pageExpOpen = openExplanationMap[pageQ.id] !== false;
+            const rePick = reattemptPicks[pageQ.id];
+            const hideAnswersForReattempt = reattemptMode && !rePick;
+            const activeUserPick = reattemptMode ? rePick : pageUserAns;
 
-            {/* Options: Normal Solutions Review OR Interactive Re-Attempt Mode */}
-            {(() => {
-              const rePick = reattemptPicks[solQ.id];
-              const hideAnswersForReattempt = reattemptMode && !rePick;
-              const activeUserPick = reattemptMode ? rePick : solUserAns;
-              return (
-                <>
-                  {reattemptMode && (
-                    <div className="eca-cbt-reattempt-banner h-10 rounded-xl bg-blue-50 border border-blue-200 px-3.5 flex items-center justify-between gap-2 text-xs font-bold text-[#14347A]">
-                      <span className="truncate">
-                        {rePick ? "Answer locked for this question." : "Re-Attempt ON — Select an option below."}
-                      </span>
-                      {rePick && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.currentTarget.blur();
-                            setReattemptPicks((prev) => {
-                              const copy = { ...prev };
-                              delete copy[solQ.id];
-                              return copy;
-                            });
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#14347A] text-white text-[11px] font-extrabold hover:bg-[#0B1B3D] shrink-0 transition"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                          <span>Try Again</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
+            return (
+              <div className="max-w-3xl md:max-w-5xl lg:max-w-6xl xl:max-w-[96vw] mx-auto eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 lg:p-8 space-y-5">
+                <div className="eca-q-stem text-[15px] sm:text-lg font-normal text-slate-900 leading-relaxed">
+                  {renderExamStem(pageQText)}
+                </div>
 
-                  <div className="space-y-3">
-                    {solOptionKeys.map((key) => {
-                      const rawOptText = (solOpts as any)?.[key];
-                      if (!rawOptText && !(isBpscSeries && key === "E")) return null;
-                      const optText =
-                        rawOptText ||
-                        (key === "E"
-                          ? lang === "hi"
-                            ? "प्रयास नहीं किया"
-                            : "Not Attempted"
-                          : "");
-                      const isRightOpt = !hideAnswersForReattempt && key === solQ.correct;
-                      const isUserWrongOpt =
-                        !hideAnswersForReattempt && key === activeUserPick && activeUserPick !== solQ.correct;
-
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          disabled={!reattemptMode || Boolean(rePick)}
-                          onClick={(e) => {
-                            if (!reattemptMode || rePick) return;
-                            e.currentTarget.blur();
-                            setReattemptPicks((prev) => ({ ...prev, [solQ.id]: key }));
-                          }}
-                          className={`w-full text-left p-3.5 sm:p-4 rounded-xl border-2 flex items-start gap-3 transition ${
-                            reattemptMode && !rePick ? "cursor-pointer hover:border-[#14347A]" : "cursor-default"
-                          } ${
-                            isRightOpt
-                              ? "eca-cbt-sol-opt-correct border-emerald-500 bg-emerald-50/90 text-slate-900"
-                              : isUserWrongOpt
-                              ? "eca-cbt-sol-opt-wrong border-[#DC2626] bg-red-50/90 text-slate-900"
-                              : "eca-cbt-opt border-slate-200 bg-white text-slate-800"
-                          }`}
-                        >
-                          <span
-                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 ${
-                              isRightOpt
-                                ? "bg-emerald-600 text-white"
-                                : isUserWrongOpt
-                                ? "bg-[#DC2626] text-white"
-                                : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
-                            }`}
-                          >
-                            {key}
-                          </span>
-                          <div className="flex-1 min-w-0">
-                            <span className="text-sm sm:text-base font-medium leading-snug block">
-                              {renderInlineBold(optText)}
-                            </span>
-                            {reattemptMode ? (
-                              <span className="h-[18px] mt-1 flex items-center text-[11px] font-extrabold leading-none">
-                                {isRightOpt ? (
-                                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
-                                    <Check className="w-3.5 h-3.5" />
-                                    {activeUserPick === key ? "Correct Answer (Your Choice)" : "Correct Answer"}
-                                  </span>
-                                ) : isUserWrongOpt ? (
-                                  <span className="inline-flex items-center gap-1 text-[#DC2626] dark:text-red-300">
-                                    ✗ Your Answer (Wrong)
-                                  </span>
-                                ) : (
-                                  <span aria-hidden="true">&nbsp;</span>
-                                )}
-                              </span>
-                            ) : (
-                              <>
-                                {isRightOpt && (
-                                  <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                                    <Check className="w-3.5 h-3.5" />
-                                    {activeUserPick === key
-                                      ? "Correct Answer (Your Choice)"
-                                      : "Correct Answer"}
-                                  </span>
-                                )}
-                                {isUserWrongOpt && (
-                                  <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-[#DC2626] dark:text-red-300">
-                                    ✗ Your Answer (Wrong)
-                                  </span>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Explanation hidden until attempted when in Re-Attempt Mode */}
-                  {!hideAnswersForReattempt && (
-                    <div className="pt-1">
+                {reattemptMode && (
+                  <div className="eca-cbt-reattempt-banner h-10 rounded-xl bg-blue-50 border border-blue-200 px-3.5 flex items-center justify-between gap-2 text-xs font-bold text-[#14347A]">
+                    <span className="truncate">
+                      {rePick ? "Answer locked for this question." : "Re-Attempt ON — Select an option below."}
+                    </span>
+                    {rePick && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setOpenExplanationMap((prev) => ({ ...prev, [solQ.id]: prev[solQ.id] === false ? true : false }))
-                        }
-                        className="eca-cbt-sol-exp-btn w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl border-2 border-[#0B1B3D]/25 bg-slate-50 hover:bg-slate-100 text-[#0B1B3D] text-xs sm:text-sm font-extrabold transition"
+                        disabled={!interactive}
+                        onClick={(e) => {
+                          if (!interactive) return;
+                          e.currentTarget.blur();
+                          setReattemptPicks((prev) => {
+                            const copy = { ...prev };
+                            delete copy[pageQ.id];
+                            return copy;
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#14347A] text-white text-[11px] font-extrabold hover:bg-[#0B1B3D] shrink-0 transition"
                       >
-                        <span className="inline-flex items-center gap-2">
-                          <FileText className="w-4 h-4 text-[#E60000]" />
-                          {isExpOpen ? "Hide Explanation" : "View Explanation"}
-                        </span>
-                        <ChevronDown
-                          className={`w-4 h-4 transition-transform duration-200 ${isExpOpen ? "rotate-180" : ""}`}
-                        />
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Try Again</span>
                       </button>
+                    )}
+                  </div>
+                )}
 
-                      {isExpOpen && (
-                        <div className="eca-cbt-sol-exp-box mt-2.5 p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/80 text-[15px] sm:text-base text-slate-800 leading-[1.75]">
-                          {solExp ? (
-                            renderExamExplanation(solExp)
-                          ) : (
-                            <span className="text-slate-500 font-semibold">
-                              Detailed explanation is not available for this question.
+                <div className="space-y-3">
+                  {solOptionKeys.map((key) => {
+                    const rawOptText = (pageOpts as any)?.[key];
+                    if (!rawOptText && !(isBpscSeries && key === "E")) return null;
+                    const optText =
+                      rawOptText ||
+                      (key === "E"
+                        ? lang === "hi"
+                          ? "प्रयास नहीं किया"
+                          : "Not Attempted"
+                        : "");
+                    const isRightOpt = !hideAnswersForReattempt && key === pageQ.correct;
+                    const isUserWrongOpt =
+                      !hideAnswersForReattempt && key === activeUserPick && activeUserPick !== pageQ.correct;
+
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={!interactive || !reattemptMode || Boolean(rePick)}
+                        onClick={(e) => {
+                          if (!interactive || !reattemptMode || rePick) return;
+                          e.currentTarget.blur();
+                          setReattemptPicks((prev) => ({ ...prev, [pageQ.id]: key }));
+                        }}
+                        className={`w-full text-left p-3.5 sm:p-4 rounded-xl border-2 flex items-start gap-3 transition ${
+                          reattemptMode && !rePick ? "cursor-pointer hover:border-[#14347A]" : "cursor-default"
+                        } ${
+                          isRightOpt
+                            ? "eca-cbt-sol-opt-correct border-emerald-500 bg-emerald-50/90 text-slate-900"
+                            : isUserWrongOpt
+                            ? "eca-cbt-sol-opt-wrong border-[#DC2626] bg-red-50/90 text-slate-900"
+                            : "eca-cbt-opt border-slate-200 bg-white text-slate-800"
+                        }`}
+                      >
+                        <span
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 ${
+                            isRightOpt
+                              ? "bg-emerald-600 text-white"
+                              : isUserWrongOpt
+                              ? "bg-[#DC2626] text-white"
+                              : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {key}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <span className="eca-q-opt-text text-sm sm:text-base font-medium leading-snug block">
+                            {renderInlineBold(optText)}
+                          </span>
+                          {reattemptMode ? (
+                            <span className="h-[18px] mt-1 flex items-center text-[11px] font-extrabold leading-none">
+                              {isRightOpt ? (
+                                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
+                                  <Check className="w-3.5 h-3.5" />
+                                  {activeUserPick === key ? "Correct Answer (Your Choice)" : "Correct Answer"}
+                                </span>
+                              ) : isUserWrongOpt ? (
+                                <span className="inline-flex items-center gap-1 text-[#DC2626] dark:text-red-300">
+                                  ✗ Your Answer (Wrong)
+                                </span>
+                              ) : (
+                                <span aria-hidden="true">&nbsp;</span>
+                              )}
                             </span>
+                          ) : (
+                            <>
+                              {isRightOpt && (
+                                <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                  <Check className="w-3.5 h-3.5" />
+                                  {activeUserPick === key
+                                    ? "Correct Answer (Your Choice)"
+                                    : "Correct Answer"}
+                                </span>
+                              )}
+                              {isUserWrongOpt && (
+                                <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-[#DC2626] dark:text-red-300">
+                                  ✗ Your Answer (Wrong)
+                                </span>
+                              )}
+                            </>
                           )}
                         </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              );
-            })()}
-          </div>
-        </CbtSwipeDeck>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {!hideAnswersForReattempt && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      disabled={!interactive}
+                      onClick={() => {
+                        if (!interactive) return;
+                        setOpenExplanationMap((prev) => ({ ...prev, [pageQ.id]: prev[pageQ.id] === false ? true : false }));
+                      }}
+                      className="eca-cbt-sol-exp-btn w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl border-2 border-[#0B1B3D]/25 bg-slate-50 hover:bg-slate-100 text-[#0B1B3D] text-xs sm:text-sm font-extrabold transition"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-[#E60000]" />
+                        {pageExpOpen ? "Hide Explanation" : "View Explanation"}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-200 ${pageExpOpen ? "rotate-180" : ""}`}
+                      />
+                    </button>
+
+                    {pageExpOpen && (
+                      <div className="eca-cbt-sol-exp-box mt-2.5 p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/80 text-[15px] sm:text-base text-slate-800 leading-[1.75]">
+                        {pageExp ? (
+                          renderExamExplanation(pageExp)
+                        ) : (
+                          <span className="text-slate-500 font-semibold">
+                            Detailed explanation is not available for this question.
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          };
+
+          const prevSolIdx = filteredPos > 0 ? filteredSolIndices[filteredPos - 1] : undefined;
+          const nextSolIdx =
+            filteredPos >= 0 && filteredPos < filteredSolIndices.length - 1
+              ? filteredSolIndices[filteredPos + 1]
+              : undefined;
+
+          return (
+            <CbtSwipeDeck
+              currentIndex={filteredPos >= 0 ? filteredPos : 0}
+              totalCount={Math.max(1, filteredSolIndices.length)}
+              onIndexChange={(pos) => {
+                const nextIdx = filteredSolIndices[pos];
+                if (typeof nextIdx === "number") setSolutionIdx(nextIdx);
+              }}
+              className="flex-1 min-h-0"
+              pageClassName="px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
+              prevPage={typeof prevSolIdx === "number" ? renderSolPage(prevSolIdx, false) : null}
+              nextPage={typeof nextSolIdx === "number" ? renderSolPage(nextSolIdx, false) : null}
+            >
+              {renderSolPage(activeSolIdx, true)}
+            </CbtSwipeDeck>
+          );
+        })()}
 
         {/* 5. Bottom Navigation Bar: Previous | Q X / N | Next */}
         <footer className="eca-cbt-footer bg-white border-t border-slate-200 px-3 sm:px-5 py-2.5 shrink-0">
@@ -3215,6 +3389,10 @@ export default function LiveCbtSimulatorPage() {
                 setMarkedReview({});
                 setQuestionTimes({});
                 setCurrentIdx(0);
+                prevLiveIdxRef.current = 0;
+                bpscSkippedIdsRef.current.clear();
+                bpscWarnShownRef.current = false;
+                setShowBpscSkipWarning(false);
                 setTimeLeft(quizDurationSec > 0 ? quizDurationSec : Math.max(600, questions.length * 60));
                 setPreStartMode("instructions");
               }}
@@ -3426,62 +3604,80 @@ export default function LiveCbtSimulatorPage() {
         </div>
       </div>
 
-      {/* 3. Main Scrollable Exam Question & Options Area (Swipe Left = Save & Next, Swipe Right = Previous; Re-click Option = Deselect) */}
-      <CbtSwipeDeck
-        currentIndex={currentIdx}
-        totalCount={questions.length}
-        onIndexChange={(idx) => setCurrentIdx(idx)}
-        className={`flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[340px]" : ""}`}
-      >
-        <div className="eca-cbt-card max-w-4xl lg:max-w-none mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 lg:p-8 xl:p-10 shadow-xs">
-          <div className="eca-q-stem text-base sm:text-lg lg:text-[19px] font-normal text-slate-900 leading-relaxed lg:leading-[1.8]">
-            {renderExamStem(questionText)}
-          </div>
+      {/* 3. Main Scrollable Exam Question & Options Area (Real Book-Page Continuous 2-Page Swipe) */}
+      {(() => {
+        const renderLivePage = (targetIdx: number, interactive: boolean) => {
+          const pageQ = questions[targetIdx];
+          if (!pageQ) return null;
+          const pageText = lang === "hi" ? pageQ.questionHi : pageQ.questionEn;
+          const pageOpts = lang === "hi" ? pageQ.optionsHi : pageQ.optionsEn;
+          return (
+            <div className="eca-cbt-card max-w-4xl lg:max-w-none mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 lg:p-8 xl:p-10 shadow-xs">
+              <div className="eca-q-stem text-base sm:text-lg lg:text-[19px] font-normal text-slate-900 leading-relaxed lg:leading-[1.8]">
+                {renderExamStem(pageText)}
+              </div>
 
-          <div className="mt-5 lg:mt-6 space-y-2.5 sm:space-y-3 lg:space-y-3.5">
-            {optionKeys.map((opt) => {
-              const selected = answers[currentQ.id] === opt;
-              return (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() =>
-                    setAnswers((prev) => {
-                      if (prev[currentQ.id] === opt) {
-                        // Clicking the already-selected option deselects it!
-                        const copy = { ...prev };
-                        delete copy[currentQ.id];
-                        return copy;
-                      }
-                      return { ...prev, [currentQ.id]: opt };
-                    })
-                  }
-                  className={`w-full text-left p-3.5 lg:p-4 rounded-xl border-[1.5px] flex items-start gap-3 lg:gap-4 transition ${
-                    selected
-                      ? "eca-cbt-opt-selected border-[#14347A] bg-blue-50/80 font-bold shadow-xs"
-                      : "eca-cbt-opt border-slate-200 hover:border-slate-300 lg:hover:border-[#14347A]/50 lg:hover:bg-slate-50/80 bg-white"
-                  }`}
-                >
-                  <span
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 transition ${
-                      selected
-                        ? "eca-cbt-opt-badge-selected bg-[#14347A] text-white"
-                        : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
-                    }`}
-                  >
-                    {opt}
-                  </span>
-                  <span className="eca-q-opt-text text-sm sm:text-base lg:text-[16.5px] leading-snug lg:leading-relaxed">
-                    {renderInlineBold(
-                      optionsMap[opt] || (opt === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : "")
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </CbtSwipeDeck>
+              <div className="mt-5 lg:mt-6 space-y-2.5 sm:space-y-3 lg:space-y-3.5">
+                {optionKeys.map((opt) => {
+                  const selected = answers[pageQ.id] === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      disabled={!interactive}
+                      onClick={() => {
+                        if (!interactive) return;
+                        setAnswers((prev) => {
+                          if (prev[pageQ.id] === opt) {
+                            const copy = { ...prev };
+                            delete copy[pageQ.id];
+                            return copy;
+                          }
+                          return { ...prev, [pageQ.id]: opt };
+                        });
+                      }}
+                      className={`w-full text-left p-3.5 lg:p-4 rounded-xl border-[1.5px] flex items-start gap-3 lg:gap-4 transition ${
+                        selected
+                          ? "eca-cbt-opt-selected border-[#14347A] bg-blue-50/80 font-bold shadow-xs"
+                          : "eca-cbt-opt border-slate-200 hover:border-slate-300 lg:hover:border-[#14347A]/50 lg:hover:bg-slate-50/80 bg-white"
+                      }`}
+                    >
+                      <span
+                        className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 transition ${
+                          selected
+                            ? "eca-cbt-opt-badge-selected bg-[#14347A] text-white"
+                            : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {opt}
+                      </span>
+                      <span className="eca-q-opt-text text-sm sm:text-base lg:text-[16.5px] leading-snug lg:leading-relaxed">
+                        {renderInlineBold(
+                          pageOpts[opt] || (opt === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : "")
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        };
+
+        return (
+          <CbtSwipeDeck
+            currentIndex={currentIdx}
+            totalCount={questions.length}
+            onIndexChange={(idx) => setCurrentIdx(idx)}
+            className={`flex-1 min-h-0 transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[340px]" : ""}`}
+            pageClassName="px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
+            prevPage={currentIdx > 0 ? renderLivePage(currentIdx - 1, false) : null}
+            nextPage={currentIdx < questions.length - 1 ? renderLivePage(currentIdx + 1, false) : null}
+          >
+            {renderLivePage(currentIdx, true)}
+          </CbtSwipeDeck>
+        );
+      })()}
 
       {/* 4. Single-Row Premium Bottom Bar: ONLY 3 Bold, Clean Outlined Buttons (Mark Review | Previous | Save & Next) — NO Clear Button */}
       <footer className={`eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[328px]" : ""}`}>
@@ -3540,84 +3736,174 @@ export default function LiveCbtSimulatorPage() {
         <div className="eca-cbt-footer-strip lg:hidden bg-slate-100 border-t border-slate-200 h-3 sm:h-3.5 pb-[env(safe-area-inset-bottom)]" />
       </footer>
 
-      {/* Question Palette: Mobile keeps 50% slide-over drawer; Tablet/Laptop (md:+) sits side-by-side without overlapping question/buttons */}
-      {showPaletteDrawer && (
+      {/* #10 Shutter-Style Slide-In Question Palette (Smooth Right Slide + Swipe-Right-Anywhere to Close) */}
+      <div
+        aria-hidden={!showPaletteDrawer}
+        className={`fixed inset-0 lg:top-[58px] z-[10000] flex justify-end transition-opacity duration-200 ${
+          showPaletteDrawer ? "pointer-events-auto md:pointer-events-none" : "pointer-events-none"
+        }`}
+      >
+        {/* Mobile dim backdrop (fades smoothly with open/close & swipe-drag) */}
         <div
-          className="fixed inset-0 lg:top-[58px] z-[10000] bg-black/15 md:bg-transparent md:pointer-events-none flex justify-end"
+          ref={paletteBackdropRef}
           onClick={() => setShowPaletteDrawer(false)}
+          className={`absolute inset-0 bg-black/20 md:hidden transition-opacity duration-200 ${
+            showPaletteDrawer ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+          }`}
+        />
+        <div
+          ref={palettePanelRef}
+          onTouchStart={handlePaletteTouchStart}
+          onTouchMove={handlePaletteTouchMove}
+          onTouchEnd={handlePaletteTouchEnd}
+          onTouchCancel={handlePaletteTouchEnd}
+          onClick={(e) => e.stopPropagation()}
+          className={`eca-cbt-drawer relative z-10 w-1/2 min-w-[215px] max-w-[320px] md:w-[320px] bg-white h-full shadow-2xl lg:shadow-none flex flex-col border-l border-slate-200 will-change-transform transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            showPaletteDrawer ? "translate-x-0 pointer-events-auto" : "translate-x-full pointer-events-none"
+          }`}
+        >
+          <div className="eca-cbt-header bg-[#0B1B3D] text-white px-3.5 py-3 flex items-center justify-between gap-2 select-none">
+            <div className="min-w-0">
+              <h2 className="font-extrabold text-xs sm:text-sm truncate">Question Palette</h2>
+              <div className="text-[10px] sm:text-[11px] text-slate-300 font-semibold mt-0.5">
+                Ans: {answeredCount} • Rev: {markedCount} • Left: {leftCount}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPaletteDrawer(false)}
+              aria-label="Close Question Palette"
+              title="Close"
+              className="inline-flex items-center justify-center w-8 h-8 bg-white/20 hover:bg-white/30 border border-white/25 text-white rounded-lg shrink-0 transition"
+            >
+              <X className="w-4 h-4 text-white stroke-[2.5]" />
+            </button>
+          </div>
+
+          <div className="eca-cbt-strip px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2.5 text-[10px] font-bold text-slate-700">
+            <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" /> Answered</span>
+            <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block" /> Review</span>
+            <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block" /> Left</span>
+          </div>
+
+          <div className="p-3 overflow-y-auto flex-1 touch-pan-y">
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+              {questions.map((q, idx) => {
+                const isAns = !!answers[q.id];
+                const isRev = !!markedReview[q.id];
+                let bg = "bg-slate-100 text-slate-700 hover:bg-slate-200";
+                if (isRev) bg = "bg-purple-600 text-white";
+                else if (isAns) bg = "bg-emerald-600 text-white";
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => setCurrentIdx(idx)}
+                    className={`h-9 rounded-lg text-xs font-extrabold transition ${bg} ${
+                      idx === currentIdx ? "ring-2 ring-offset-1 ring-[#E60000]" : ""
+                    }`}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-3 border-t border-slate-200 flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowPaletteDrawer(false);
+                setConfirmModal("pause");
+              }}
+              className="eca-cbt-btn flex-1 border border-slate-400 bg-white text-[#0B1B3D] text-xs font-extrabold py-2 rounded-lg"
+            >
+              Pause
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowPaletteDrawer(false);
+                setConfirmModal("submit");
+              }}
+              className="flex-1 bg-[#C81E1E] hover:bg-[#B01818] text-white text-xs font-extrabold py-2 rounded-lg"
+            >
+              Submit
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* #13 Strictly BPSC-Only Unattempted Negative Marking Warning Modal */}
+      {showBpscSkipWarning && isStrictBpscExam && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[10002] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setShowBpscSkipWarning(false)}
         >
           <div
-            className="eca-cbt-drawer pointer-events-auto w-1/2 min-w-[205px] max-w-[320px] md:w-[320px] bg-white h-full shadow-2xl lg:shadow-none flex flex-col border-l border-slate-200"
+            className="eca-cbt-card bg-white rounded-2xl border-2 border-[#C23B3B]/40 shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="eca-cbt-header bg-[#0B1B3D] text-white px-3.5 py-3 flex items-center justify-between gap-2">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-red-50 border border-red-200 text-[#C23B3B] shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </span>
               <div className="min-w-0">
-                <h2 className="font-extrabold text-xs sm:text-sm truncate">Question Palette</h2>
-                <div className="text-[10px] sm:text-[11px] text-slate-300 font-semibold mt-0.5">
-                  Ans: {answeredCount} • Rev: {markedCount} • Left: {leftCount}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPaletteDrawer(false)}
-                aria-label="Close Question Palette"
-                title="Close"
-                className="inline-flex items-center justify-center w-8 h-8 bg-white/20 hover:bg-white/30 border border-white/25 text-white rounded-lg shrink-0 transition"
-              >
-                <X className="w-4 h-4 text-white stroke-[2.5]" />
-              </button>
-            </div>
-
-            <div className="eca-cbt-strip px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2.5 text-[10px] font-bold text-slate-700">
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" /> Answered</span>
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-purple-600 inline-block" /> Review</span>
-              <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block" /> Left</span>
-            </div>
-
-            <div className="p-3 overflow-y-auto flex-1">
-              <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-                {questions.map((q, idx) => {
-                  const isAns = !!answers[q.id];
-                  const isRev = !!markedReview[q.id];
-                  let bg = "bg-slate-100 text-slate-700 hover:bg-slate-200";
-                  if (isRev) bg = "bg-purple-600 text-white";
-                  else if (isAns) bg = "bg-emerald-600 text-white";
-                  return (
-                    <button
-                      key={q.id}
-                      type="button"
-                      onClick={() => setCurrentIdx(idx)}
-                      className={`h-9 rounded-lg text-xs font-extrabold transition ${bg} ${
-                        idx === currentIdx ? "ring-2 ring-offset-1 ring-[#E60000]" : ""
-                      }`}
-                    >
-                      {idx + 1}
-                    </button>
-                  );
-                })}
+                <h3 className="text-base font-extrabold text-[#0B1B3D] leading-snug">
+                  {lang === "hi"
+                    ? "BPSC नेगेटिव मार्किंग चेतावनी"
+                    : "BPSC Negative Marking Warning"}
+                </h3>
+                <p className="text-[11px] font-bold text-[#C23B3B] mt-0.5">
+                  {lang === "hi"
+                    ? "BPSC Negative Marking Alert"
+                    : "BPSC नेगेटिव मार्किंग अलर्ट"}
+                </p>
               </div>
             </div>
 
-            <div className="p-3 border-t border-slate-200 flex gap-2">
+            <div className="space-y-2 text-xs sm:text-[13px] leading-relaxed text-slate-700 font-medium">
+              {lang === "hi" ? (
+                <>
+                  <p>
+                    आपने <strong className="text-slate-900">2 से अधिक प्रश्न</strong> बिना कोई विकल्प चुने छोड़ दिए हैं। BPSC परीक्षा पैटर्न में किसी प्रश्न को बिना विकल्प चुने (या विकल्प <strong className="text-slate-900">E — प्रयास नहीं किया</strong> चुने बिना) छोड़ने पर भी <strong className="text-[#C23B3B]">नेगेटिव मार्किंग (Negative Marking)</strong> लागू होती है।
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Note: Leaving questions unattempted without selecting an option (including Option E) attracts negative marking in BPSC.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    You have moved past <strong className="text-slate-900">more than 2 questions</strong> without selecting any option. Under the BPSC exam pattern, leaving a question unattempted without marking an option (including <strong className="text-slate-900">Option E — Not Attempted</strong>) counts as <strong className="text-[#C23B3B]">Negative Marking</strong>.
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    नोट: BPSC पैटर्न में बिना कोई विकल्प (या विकल्प E) चुने प्रश्न छोड़ने पर नेगेटिव मार्किंग लागू होती है।
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => {
-                  setShowPaletteDrawer(false);
-                  setConfirmModal("pause");
+                  setShowBpscSkipWarning(false);
+                  setCurrentIdx((i) => Math.max(0, i - 1));
                 }}
-                className="eca-cbt-btn flex-1 border border-slate-400 bg-white text-[#0B1B3D] text-xs font-extrabold py-2 rounded-lg"
+                className="eca-cbt-btn w-full border border-slate-300 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs sm:text-sm font-extrabold py-2.5 rounded-xl transition"
               >
-                Pause
+                {lang === "hi" ? "पिछले प्रश्न पर जाएँ" : "Previous Q"}
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setShowPaletteDrawer(false);
-                  setConfirmModal("submit");
-                }}
-                className="flex-1 bg-[#C81E1E] hover:bg-[#B01818] text-white text-xs font-extrabold py-2 rounded-lg"
+                onClick={() => setShowBpscSkipWarning(false)}
+                className="w-full bg-[#C23B3B] hover:bg-[#A83232] text-white text-xs sm:text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
               >
-                Submit
+                {lang === "hi" ? "समझ गया" : "I Understand"}
               </button>
             </div>
           </div>
