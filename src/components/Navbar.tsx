@@ -421,85 +421,31 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Tier 2: Desktop Keyword Mega Bar (Zero Scrollbars — Primary Tabs + Clean More Dropdown) */}
+      {/* Tier 2: Desktop Full-Width Mega Bar (All Tabs Directly Visible — Zero More Dropdown, Zero Wasted Gaps) */}
       <nav className="hidden lg:block bg-white border-b border-slate-200 text-[#0B1B3D] relative z-30">
-        {(() => {
-          const MAX_PRIMARY = 8;
-          const primaryItems = navLinks.slice(0, MAX_PRIMARY);
-          const overflowItems = navLinks.slice(MAX_PRIMARY);
-          const overflowActive = overflowItems.some((it) => isNavActive(it.href));
-          return (
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-1 h-11 text-xs font-bold tracking-tight">
-              <div className="flex items-center gap-1 xl:gap-1.5 min-w-0 flex-1 justify-between">
-                {primaryItems.map((item) => {
-                  const active = isNavActive(item.href);
-                  return (
-                    <Link
-                      key={item.id || item.href}
-                      href={item.href}
-                      replace={pathname !== "/"}
-                      aria-current={active ? "page" : undefined}
-                      onClick={(e) => handleNavTabClick(e, item.href)}
-                      className={`eca-desktop-tab px-2.5 xl:px-3 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap select-none transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.94] active:translate-y-[0.5px] ${
-                        active
-                          ? "eca-desktop-tab-active bg-slate-100 text-[#0B1B3D] font-extrabold border border-slate-300/80 shadow-[inset_0_1px_2px_rgba(11,27,61,0.06)]"
-                          : item.highlight && item.href !== "/batches"
-                          ? "text-[#0B1B3D] bg-slate-50/80 border border-transparent hover:bg-slate-100/80 hover:text-[#14347A]"
-                          : "text-slate-700 border border-transparent hover:bg-slate-100/75 hover:text-[#0B1B3D]"
-                      }`}
-                    >
-                      <span>{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-
-              {overflowItems.length > 0 && (
-                <div ref={moreMenuRef} className="relative shrink-0 ml-1">
-                  <button
-                    type="button"
-                    onClick={() => setMoreMenuOpen((v) => !v)}
-                    aria-expanded={moreMenuOpen}
-                    className={`eca-desktop-tab px-3 py-1.5 rounded-lg flex items-center gap-1 whitespace-nowrap select-none transition ${
-                      overflowActive || moreMenuOpen
-                        ? "eca-desktop-tab-active bg-slate-100 text-[#0B1B3D] font-extrabold border border-slate-300/80"
-                        : "text-slate-700 border border-transparent hover:bg-slate-100/75 hover:text-[#0B1B3D]"
-                    }`}
-                  >
-                    <span>More</span>
-                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${moreMenuOpen ? "rotate-180" : ""}`} />
-                  </button>
-                  {moreMenuOpen && (
-                    <div className="absolute right-0 top-full mt-1.5 w-56 rounded-xl bg-white border border-slate-200 shadow-xl py-1.5 z-50">
-                      {overflowItems.map((item) => {
-                        const active = isNavActive(item.href);
-                        return (
-                          <Link
-                            key={item.id || item.href}
-                            href={item.href}
-                            replace={pathname !== "/"}
-                            onClick={(e) => {
-                              setMoreMenuOpen(false);
-                              handleNavTabClick(e, item.href);
-                            }}
-                            className={`flex items-center justify-between px-3.5 py-2 text-xs transition ${
-                              active
-                                ? "bg-slate-100 text-[#0B1B3D] font-extrabold"
-                                : "text-slate-700 font-semibold hover:bg-slate-50 hover:text-[#0B1B3D]"
-                            }`}
-                          >
-                            <span>{item.label}</span>
-                            {active && <span className="w-1.5 h-1.5 rounded-full bg-[#E60000]" />}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })()}
+        <div className="w-full max-w-[min(98vw,1840px)] mx-auto px-3 lg:px-5 flex items-center justify-between gap-0.5 xl:gap-1 h-11 text-[11px] xl:text-xs font-bold tracking-tight overflow-x-auto eca-no-scrollbar">
+          {navLinks.map((item) => {
+            const active = isNavActive(item.href);
+            return (
+              <Link
+                key={item.id || item.href}
+                href={item.href}
+                replace={pathname !== "/"}
+                aria-current={active ? "page" : undefined}
+                onClick={(e) => handleNavTabClick(e, item.href)}
+                className={`eca-desktop-tab px-2 xl:px-2.5 py-1.5 rounded-lg flex items-center justify-center gap-1 whitespace-nowrap shrink-0 select-none transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.94] active:translate-y-[0.5px] ${
+                  active
+                    ? "eca-desktop-tab-active bg-slate-100 text-[#0B1B3D] font-extrabold border border-slate-300/80 shadow-[inset_0_1px_2px_rgba(11,27,61,0.06)]"
+                    : item.highlight && item.href !== "/batches"
+                    ? "text-[#0B1B3D] bg-slate-50/80 border border-transparent hover:bg-slate-100/80 hover:text-[#14347A]"
+                    : "text-slate-700 border border-transparent hover:bg-slate-100/75 hover:text-[#0B1B3D]"
+                }`}
+              >
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
       </nav>
 
       {/* Smooth Right Slide-In Menu Drawer (Swipe / Drag Right to Close) */}
