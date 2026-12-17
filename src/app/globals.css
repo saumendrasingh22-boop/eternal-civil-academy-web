@@ -90,23 +90,37 @@ html:not(.eca-dark) .text-\[\#14347A\] {
   color: #234482 !important;
 }
 
-/* Tame loud red (#E60000) into calm matte crimson */
+/* Site-wide Primary Theme Accent (#E60000) -> Crisp Executive Azure/Sky Blue (v145) */
 html:not(.eca-dark) .bg-\[\#E60000\],
-html:not(.eca-dark) .bg-red-600,
+html:not(.eca-dark) .bg-red-600 {
+  background-color: #2563EB !important;
+  color: #FFFFFF !important;
+}
+html:not(.eca-dark) .hover\:bg-red-700:hover,
+html:not(.eca-dark) .hover\:bg-\[\#E60000\]:hover {
+  background-color: #1D4ED8 !important;
+  color: #FFFFFF !important;
+}
+html:not(.eca-dark) .text-\[\#E60000\] {
+  color: #2563EB !important;
+}
+html:not(.eca-dark) .hover\:text-\[\#E60000\]:hover {
+  color: #1D4ED8 !important;
+}
+html:not(.eca-dark) .border-\[\#E60000\],
+html:not(.eca-dark) .hover\:border-\[\#E60000\]:hover {
+  border-color: #2563EB !important;
+}
+/* Keep Semantic Danger / CBT Submit (#C81E1E) & Wrong-Answer Red intact */
 html:not(.eca-dark) .bg-\[\#C81E1E\] {
   background-color: #C23B3B !important;
 }
-html:not(.eca-dark) .hover\:bg-red-700:hover,
 html:not(.eca-dark) .hover\:bg-\[\#B01818\]:hover {
   background-color: #A83131 !important;
 }
-html:not(.eca-dark) .text-\[\#E60000\],
 html:not(.eca-dark) .text-red-600,
 html:not(.eca-dark) .text-red-700 {
   color: #B43737 !important;
-}
-html:not(.eca-dark) .border-\[\#E60000\] {
-  border-color: #C23B3B !important;
 }
 html:not(.eca-dark) .bg-red-50,
 html:not(.eca-dark) .bg-red-50\/60,
@@ -502,20 +516,36 @@ html.eca-dark .border-red-200,
 html.eca-dark .border-red-200\/80 {
   border-color: rgba(208, 104, 104, 0.32) !important;
 }
-html.eca-dark .text-\[\#E60000\],
+/* Site-wide Primary Theme Accent (#E60000) -> Executive Sky/Azure Blue in Dark Mode (v145) */
+html.eca-dark .text-\[\#E60000\] {
+  color: #60A5FA !important;
+}
+html.eca-dark .hover\:text-\[\#E60000\]:hover {
+  color: #93C5FD !important;
+}
+html.eca-dark .border-\[\#E60000\],
+html.eca-dark .hover\:border-\[\#E60000\]:hover {
+  border-color: #60A5FA !important;
+}
+html.eca-dark .bg-\[\#E60000\],
+html.eca-dark .bg-red-600 {
+  background-color: #2563EB !important;
+  color: #FFFFFF !important;
+}
+html.eca-dark .hover\:bg-red-700:hover,
+html.eca-dark .hover\:bg-\[\#E60000\]:hover {
+  background-color: #3B82F6 !important;
+  color: #FFFFFF !important;
+}
+/* Keep Semantic Danger / CBT Submit (#C81E1E) & Wrong-Answer Red intact */
 html.eca-dark .text-red-700,
 html.eca-dark .text-red-600 {
   color: #E09292 !important;
 }
-
-/* Calm Matte Primary Action Buttons in Dark Mode (replaces gaudy glowing orange!) */
-html.eca-dark .bg-\[\#E60000\],
-html.eca-dark .bg-red-600,
 html.eca-dark .bg-\[\#C81E1E\] {
   background-color: #A83A3A !important;
   color: #F1F5F9 !important;
 }
-html.eca-dark .hover\:bg-red-700:hover,
 html.eca-dark .hover\:bg-\[\#B01818\]:hover {
   background-color: #923131 !important;
 }
@@ -1018,7 +1048,9 @@ body {
 }
 
 /* Dark mode: brighten dark-red text accents on dark backgrounds (20 Min, Details ->, Countdown pills) */
-html.dark .text-\[\#E60000\]:not(.bg-white):not([class*="bg-red-50"]):not([class*="bg-amber-"]):not([class*="bg-yellow-"]),
+html.dark .text-\[\#E60000\]:not(.bg-white):not([class*="bg-red-50"]):not([class*="bg-amber-"]):not([class*="bg-yellow-"]) {
+  color: #60A5FA !important;
+}
 html.dark .text-red-600:not(.bg-white):not([class*="bg-red-50"]),
 html.dark .text-red-700:not(.bg-white):not([class*="bg-red-50"]),
 html.dark .text-\[\#C81E1E\]:not(.bg-white) {
