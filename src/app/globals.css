@@ -1049,6 +1049,25 @@ html.dark .text-\[\#C81E1E\]:not(.bg-white) {
   article.max-w-4xl {
     max-width: min(96vw, 1680px) !important;
   }
+  /* Laptop Live CBT Primary CTA (Save & Next / Finish & Submit) — immune to .bg-white !important */
+  html:not(.eca-dark) .eca-cbt-btn-primary {
+    background-color: #122344 !important;
+    border-color: #122344 !important;
+    color: #FFFFFF !important;
+  }
+  html:not(.eca-dark) .eca-cbt-btn-primary:hover {
+    background-color: #1D3A73 !important;
+    border-color: #1D3A73 !important;
+  }
+  html.eca-dark .eca-cbt-btn-primary {
+    background-color: #2563EB !important;
+    border-color: #3B82F6 !important;
+    color: #FFFFFF !important;
+  }
+  html.eca-dark .eca-cbt-btn-primary:hover {
+    background-color: #1D4ED8 !important;
+    border-color: #60A5FA !important;
+  }
 }
 @media (min-width: 1440px) {
   html {
@@ -1059,4 +1078,77 @@ html.dark .text-\[\#C81E1E\]:not(.bg-white) {
 /* Prevent browser CSS scroll-anchoring from pinning viewport onto Footer during async hydration */
 footer {
   overflow-anchor: none;
+}
+
+/* ============================================================================
+   6. EXECUTIVE SKY/AZURE BLUE & SIMPLIFIED PREMIUM PALETTE (v144)
+   - Replaces muted light-red UI tabs/buttons & rainbow clutter with crisp Azure/Sky Blue
+   - Preserves Red strictly for Brand Logo/Banners, Submit, Wrong Answer & Alerts
+   - Preserves Green strictly for Correct Answer, Live dot & Score Improvement
+   ============================================================================ */
+html:not(.eca-dark) .eca-sky-btn {
+  background-color: #2563EB !important;
+  border-color: #2563EB !important;
+  color: #FFFFFF !important;
+}
+html:not(.eca-dark) .eca-sky-btn:hover {
+  background-color: #1D4ED8 !important;
+  border-color: #1D4ED8 !important;
+}
+html.eca-dark .eca-sky-btn {
+  background-color: #2563EB !important;
+  border-color: #3B82F6 !important;
+  color: #FFFFFF !important;
+}
+html.eca-dark .eca-sky-btn:hover {
+  background-color: #3B82F6 !important;
+  border-color: #60A5FA !important;
+}
+
+html:not(.eca-dark) .eca-sky-nav-active {
+  color: #2563EB !important;
+}
+html.eca-dark .eca-sky-nav-active {
+  color: #60A5FA !important;
+}
+
+html:not(.eca-dark) .eca-sky-bar {
+  background-color: #2563EB !important;
+}
+html.eca-dark .eca-sky-bar {
+  background-color: #60A5FA !important;
+}
+
+html:not(.eca-dark) .eca-sec-action-btn {
+  background-color: #122344 !important;
+  border-color: #122344 !important;
+  color: #FFFFFF !important;
+}
+html:not(.eca-dark) .eca-sec-action-btn:hover {
+  background-color: #1D3A73 !important;
+}
+html.eca-dark .eca-sec-action-btn {
+  background-color: #1E3254 !important;
+  border: 1px solid #35507D !important;
+  color: #E5ECF5 !important;
+}
+html.eca-dark .eca-sec-action-btn:hover {
+  background-color: #27406B !important;
+}
+
+html:not(.eca-dark) .eca-tert-action-btn {
+  background-color: #EEF2F8 !important;
+  border: 1px solid #CBD5E1 !important;
+  color: #122344 !important;
+}
+html:not(.eca-dark) .eca-tert-action-btn:hover {
+  background-color: #E2E8F0 !important;
+}
+html.eca-dark .eca-tert-action-btn {
+  background-color: #18243A !important;
+  border: 1px solid #2D3F5F !important;
+  color: #DCE6F4 !important;
+}
+html.eca-dark .eca-tert-action-btn:hover {
+  background-color: #22324E !important;
 }

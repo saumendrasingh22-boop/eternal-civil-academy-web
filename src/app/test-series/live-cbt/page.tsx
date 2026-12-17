@@ -3306,7 +3306,7 @@ export default function LiveCbtSimulatorPage() {
         currentIndex={currentIdx}
         totalCount={questions.length}
         onIndexChange={(idx) => setCurrentIdx(idx)}
-        className={`flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[340px]" : ""}`}
+        className={`flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[340px]" : ""}`}
       >
         <div className="eca-cbt-card max-w-4xl lg:max-w-none mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 lg:p-8 xl:p-10 shadow-xs">
           <div className="text-base sm:text-lg lg:text-[19px] font-bold text-slate-900 leading-relaxed lg:leading-[1.8]">
@@ -3359,15 +3359,15 @@ export default function LiveCbtSimulatorPage() {
       </CbtSwipeDeck>
 
       {/* 4. Single-Row Premium Bottom Bar: ONLY 3 Bold, Clean Outlined Buttons (Mark Review | Previous | Save & Next) — NO Clear Button */}
-      <footer className={`eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[320px]" : ""}`}>
+      <footer className={`eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[328px]" : ""}`}>
         <div className="max-w-4xl lg:max-w-none mx-auto px-3 sm:px-6 py-2.5 sm:py-3 grid grid-cols-3 lg:flex lg:items-center lg:justify-between gap-2 sm:gap-3">
-          <div className="contents lg:flex lg:items-center lg:gap-4">
+          <div className="contents lg:flex lg:items-center lg:gap-4 min-w-0">
             <button
               type="button"
               onClick={() =>
                 setMarkedReview((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))
               }
-              className={`w-full lg:w-auto lg:min-w-[155px] py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] flex items-center justify-center gap-1.5 transition ${
+              className={`w-full lg:w-auto lg:min-w-[132px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] flex items-center justify-center gap-1.5 transition ${
                 markedReview[currentQ.id]
                   ? "eca-cbt-btn-active border-[#0B1B3D] bg-[#0B1B3D] text-white"
                   : "eca-cbt-btn border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50"
@@ -3376,17 +3376,17 @@ export default function LiveCbtSimulatorPage() {
               <Flag className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Mark Review</span>
             </button>
-            <span className="hidden xl:inline-flex items-center text-[11px] font-semibold text-slate-400 select-none">
+            <span className="hidden 2xl:inline-flex items-center text-[11px] font-semibold text-slate-400 select-none truncate">
               Shortcuts: A–D / 1–4 Select • ← → Navigate • M Mark
             </span>
           </div>
 
-          <div className="contents lg:flex lg:items-center lg:gap-3">
+          <div className="contents lg:flex lg:items-center lg:gap-3 shrink-0">
             <button
               type="button"
               disabled={currentIdx === 0}
               onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-              className="eca-cbt-btn w-full lg:w-auto lg:min-w-[130px] py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
+              className="eca-cbt-btn w-full lg:w-auto lg:min-w-[112px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
             >
               Previous
             </button>
@@ -3395,7 +3395,7 @@ export default function LiveCbtSimulatorPage() {
               <button
                 type="button"
                 onClick={() => setCurrentIdx((i) => i + 1)}
-                className="eca-cbt-btn w-full lg:w-auto lg:min-w-[165px] py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-6 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white lg:bg-[#0B1B3D] text-[#0B1B3D] lg:text-white hover:bg-slate-50 lg:hover:bg-[#14347A] transition"
+                className="eca-cbt-btn eca-cbt-btn-primary w-full lg:w-auto lg:min-w-[144px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-6 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] hover:bg-slate-50 transition"
               >
                 Save &amp; Next
               </button>
@@ -3403,7 +3403,7 @@ export default function LiveCbtSimulatorPage() {
               <button
                 type="button"
                 onClick={() => setConfirmModal("submit")}
-                className="eca-cbt-btn w-full lg:w-auto lg:min-w-[175px] py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-6 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white lg:bg-[#0B1B3D] text-[#0B1B3D] lg:text-white hover:bg-slate-50 lg:hover:bg-[#14347A] flex items-center justify-center gap-1 transition"
+                className="eca-cbt-btn eca-cbt-btn-primary w-full lg:w-auto lg:min-w-[155px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-6 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] hover:bg-slate-50 flex items-center justify-center gap-1 transition"
               >
                 <CheckCircle className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Finish &amp; Submit</span>

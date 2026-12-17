@@ -73,7 +73,7 @@ export default function MobileBottomNav() {
       {refreshing && (
         <div
           aria-hidden="true"
-          className="fixed top-0 left-0 right-0 z-[10099] h-[3px] bg-gradient-to-r from-[#FF9933] via-[#E60000] to-[#14347A] animate-pulse"
+          className="fixed top-0 left-0 right-0 z-[10099] h-[3px] bg-gradient-to-r from-[#60A5FA] via-[#2563EB] to-[#14347A] animate-pulse"
         />
       )}
     <nav
@@ -92,7 +92,7 @@ export default function MobileBottomNav() {
               replace={pathname !== "/"}
               onClick={(e) => handleTabClick(e, item.href)}
               className={`eca-main-tab ${isPressed ? "eca-tab-pressed" : ""} flex flex-col items-center justify-center py-1.5 my-0.5 rounded-xl text-[10px] font-bold select-none ${
-                active ? "text-[#E60000]" : "text-slate-600 hover:text-[#0B1B3D]"
+                active ? "eca-sky-nav-active text-[#2563EB]" : "text-slate-600 hover:text-[#0B1B3D]"
               }`}
             >
               <Icon className={`w-5 h-5 mb-0.5 ${active ? "stroke-[2.5]" : "stroke-2"}`} />

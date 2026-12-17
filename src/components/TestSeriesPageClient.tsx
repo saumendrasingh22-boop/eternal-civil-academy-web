@@ -111,7 +111,7 @@ export default function TestSeriesPage() {
             onClick={() => setActiveTab("paid")}
             className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-center whitespace-nowrap ${
               activeTab === "paid"
-                ? "bg-[#E60000] text-white shadow-xs"
+                ? "eca-sky-btn bg-[#2563EB] text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-50"
             }`}
           >
@@ -121,7 +121,7 @@ export default function TestSeriesPage() {
             onClick={() => setActiveTab("free")}
             className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-center whitespace-nowrap ${
               activeTab === "free"
-                ? "bg-[#0B1B3D] text-white shadow-xs"
+                ? "eca-sky-btn bg-[#2563EB] text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-50"
             }`}
           >
