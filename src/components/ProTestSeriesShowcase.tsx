@@ -599,7 +599,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   href={activeProgram.customPaymentUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="eca-locked-red-btn inline-flex items-center justify-center gap-1.5 bg-[#C81E1E] hover:bg-[#A61717] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                  className="inline-flex items-center justify-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   {isHi ? `₹${activeProgram.priceInr} में एनरोल करें` : `Enroll & Unlock — ₹${activeProgram.priceInr}`}
@@ -639,7 +639,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
             <div className="space-y-2 max-w-3xl">
               <div className="flex items-start justify-between gap-2 w-full">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="eca-sky-btn bg-[#0D7A9E] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
+                  <span className="bg-[#E60000] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
                     {activeProgram.examTag}
                   </span>
                   <span className="bg-white/15 text-amber-200 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
@@ -683,7 +683,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
               ) : (
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-xl font-black eca-price-red text-[#E06B6B] leading-none">₹{activeProgram.priceInr}</span>
+                    <span className="text-xl font-black text-white leading-none">₹{activeProgram.priceInr}</span>
                     {activeProgram.originalPriceInr && activeProgram.originalPriceInr > activeProgram.priceInr && (
                       <span className="text-[11px] text-slate-300 line-through leading-none">₹{activeProgram.originalPriceInr}</span>
                     )}
@@ -693,7 +693,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       href={activeProgram.customPaymentUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="eca-locked-red-btn inline-flex items-center justify-center gap-1.5 bg-[#C81E1E] hover:bg-[#A61717] text-white text-xs font-extrabold px-3.5 py-2 rounded-lg shadow transition"
+                      className="inline-flex items-center justify-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-lg shadow transition"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       {isHi ? "अभी पेमेंट करें" : "Enroll & Unlock"}
@@ -852,7 +852,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           <CheckCircle2 className="w-3 h-3" /> {isHi ? "अनलॉक" : "UNLOCKED"}
                         </span>
                       ) : (
-                        <span className="eca-locked-red-badge inline-flex items-center gap-1 bg-red-50 text-[#C81E1E] font-extrabold px-2.5 py-0.5 rounded-md">
+                        <span className="inline-flex items-center gap-1 bg-red-50 text-[#E60000] font-extrabold px-2.5 py-0.5 rounded-md">
                           <Lock className="w-3 h-3" /> {isHi ? "लॉक्ड (पेड)" : "LOCKED (PAID)"}
                         </span>
                       )}
@@ -971,7 +971,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                             href={activeProgram.customPaymentUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="eca-locked-red-btn inline-flex items-center gap-1.5 bg-[#C81E1E] hover:bg-[#A61717] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
+                            className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow transition"
                           >
                             <Lock className="w-3.5 h-3.5" />
                             {isHi ? `पेमेंट कर अनलॉक करें (₹${activeProgram.priceInr})` : `Unlock via Payment (₹${activeProgram.priceInr})`}
@@ -1001,11 +1001,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                               onPointerDown={() => prewarmSmartQuiz(slugKey)}
                               onTouchStart={() => prewarmSmartQuiz(slugKey)}
                               onClick={saveCbtNavMeta}
-                              className={`inline-flex items-center justify-center gap-1 text-white text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl shadow transition whitespace-nowrap ${
-                                isPaused
-                                  ? "eca-sky-btn bg-[#0D7A9E] hover:bg-[#0A6280]"
-                                  : "eca-sky-btn bg-[#0D7A9E] hover:bg-[#0A6280]"
-                              }`}
+                              className="eca-card-outline-btn inline-flex items-center justify-center gap-1 text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl transition whitespace-nowrap"
                             >
                               <Play className="w-3.5 h-3.5 shrink-0" />
                               <span>
@@ -1031,7 +1027,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                 onPointerDown={() => prewarmSmartQuiz(slugKey)}
                                 onTouchStart={() => prewarmSmartQuiz(slugKey)}
                                 onClick={saveCbtNavMeta}
-                                className="eca-sec-action-btn inline-flex items-center justify-center gap-1 bg-[#122344] hover:bg-[#1D3A73] text-white text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl shadow-xs transition whitespace-nowrap"
+                                className="eca-card-outline-btn inline-flex items-center justify-center gap-1 text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl transition whitespace-nowrap"
                               >
                                 <BookOpen className="w-3.5 h-3.5 shrink-0" />
                                 <span>{isHi ? "सॉल्यूशन" : "Solutions"}</span>
@@ -1063,9 +1059,9 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                 onPointerDown={() => prewarmSmartQuiz(slugKey)}
                                 onTouchStart={() => prewarmSmartQuiz(slugKey)}
                                 onClick={saveCbtNavMeta}
-                                className="eca-tert-action-btn inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] border border-slate-300 text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl transition whitespace-nowrap"
+                                className="eca-card-outline-btn inline-flex items-center justify-center gap-1 text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl transition whitespace-nowrap"
                               >
-                                <Award className="w-3.5 h-3.5 shrink-0 text-[#0D7A9E]" />
+                                <Award className="w-3.5 h-3.5 shrink-0" />
                                 <span>{isHi ? "स्कोरकार्ड" : "Scorecard"}</span>
                               </Link>
                             ) : (
@@ -1104,7 +1100,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                   <button
                                     type="button"
                                     onClick={() => downloadTestPdf(activeProgram.id, t.id, "qEn", unlockState.utr)}
-                                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
+                                    className="eca-card-outline-btn flex-1 sm:flex-none inline-flex items-center justify-center gap-1 text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                                   >
                                     <Download className="w-3 h-3 shrink-0" />
                                     <span>{!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Q. Paper PDF" : "Q-PDF (EN)"}</span>
@@ -1121,7 +1117,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                   <button
                                     type="button"
                                     onClick={() => downloadTestPdf(activeProgram.id, t.id, "qHi", unlockState.utr)}
-                                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
+                                    className="eca-card-outline-btn flex-1 sm:flex-none inline-flex items-center justify-center gap-1 text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                                   >
                                     <Download className="w-3 h-3 shrink-0" />
                                     <span>प्रश्न PDF (HI)</span>
@@ -1138,7 +1134,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                   <button
                                     type="button"
                                     onClick={() => downloadTestPdf(activeProgram.id, t.id, "sHi", unlockState.utr)}
-                                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
+                                    className="eca-card-outline-btn flex-1 sm:flex-none inline-flex items-center justify-center gap-1 text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                                   >
                                     <FileText className="w-3 h-3 shrink-0" />
                                     <span>व्याख्या PDF (HI)</span>
@@ -1155,7 +1151,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                   <button
                                     type="button"
                                     onClick={() => downloadTestPdf(activeProgram.id, t.id, "sEn", unlockState.utr)}
-                                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
+                                    className="eca-card-outline-btn flex-1 sm:flex-none inline-flex items-center justify-center gap-1 text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                                   >
                                     <FileText className="w-3 h-3 shrink-0" />
                                     <span>Sol-PDF (EN)</span>
@@ -1451,7 +1447,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                     {prog.originalPriceInr && prog.originalPriceInr > prog.priceInr && (
                       <span className="text-xs text-slate-400 line-through font-bold">₹{prog.originalPriceInr}</span>
                     )}
-                    <span className={`text-lg font-black ${prog.priceInr === 0 ? "text-emerald-600" : "eca-price-red text-[#B83838]"}`}>
+                    <span className="text-lg font-black text-[#E60000]">
                       {prog.priceInr === 0 ? "FREE" : `₹${prog.priceInr}`}
                     </span>
                   </div>

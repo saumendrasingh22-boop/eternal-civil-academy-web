@@ -90,37 +90,23 @@ html:not(.eca-dark) .text-\[\#14347A\] {
   color: #234482 !important;
 }
 
-/* Site-wide Primary Theme Accent (#E60000) -> Calm Capture Teal (#0D7A9E) (v146) */
+/* Tame loud red (#E60000) into calm matte crimson */
 html:not(.eca-dark) .bg-\[\#E60000\],
-html:not(.eca-dark) .bg-red-600 {
-  background-color: #0D7A9E !important;
-  color: #FFFFFF !important;
+html:not(.eca-dark) .bg-red-600,
+html:not(.eca-dark) .bg-\[\#C81E1E\] {
+  background-color: #C23B3B !important;
 }
 html:not(.eca-dark) .hover\:bg-red-700:hover,
-html:not(.eca-dark) .hover\:bg-\[\#E60000\]:hover {
-  background-color: #0A6280 !important;
-  color: #FFFFFF !important;
-}
-html:not(.eca-dark) .text-\[\#E60000\] {
-  color: #0B6F91 !important;
-}
-html:not(.eca-dark) .hover\:text-\[\#E60000\]:hover {
-  color: #085873 !important;
-}
-html:not(.eca-dark) .border-\[\#E60000\],
-html:not(.eca-dark) .hover\:border-\[\#E60000\]:hover {
-  border-color: #0D7A9E !important;
-}
-/* Keep Semantic Danger / CBT Submit (#C81E1E) & Wrong-Answer Red intact */
-html:not(.eca-dark) .bg-\[\#C81E1E\] {
-  background-color: #B04A4A !important;
-}
 html:not(.eca-dark) .hover\:bg-\[\#B01818\]:hover {
-  background-color: #963C3C !important;
+  background-color: #A83131 !important;
 }
+html:not(.eca-dark) .text-\[\#E60000\],
 html:not(.eca-dark) .text-red-600,
 html:not(.eca-dark) .text-red-700 {
   color: #B43737 !important;
+}
+html:not(.eca-dark) .border-\[\#E60000\] {
+  border-color: #C23B3B !important;
 }
 html:not(.eca-dark) .bg-red-50,
 html:not(.eca-dark) .bg-red-50\/60,
@@ -516,38 +502,22 @@ html.eca-dark .border-red-200,
 html.eca-dark .border-red-200\/80 {
   border-color: rgba(208, 104, 104, 0.32) !important;
 }
-/* Site-wide Primary Theme Accent (#E60000) -> Calm Capture Teal in Dark Mode (v146) */
-html.eca-dark .text-\[\#E60000\] {
-  color: #38BDF8 !important;
-}
-html.eca-dark .hover\:text-\[\#E60000\]:hover {
-  color: #7DD3FC !important;
-}
-html.eca-dark .border-\[\#E60000\],
-html.eca-dark .hover\:border-\[\#E60000\]:hover {
-  border-color: #38BDF8 !important;
-}
-html.eca-dark .bg-\[\#E60000\],
-html.eca-dark .bg-red-600 {
-  background-color: #0D7A9E !important;
-  color: #FFFFFF !important;
-}
-html.eca-dark .hover\:bg-red-700:hover,
-html.eca-dark .hover\:bg-\[\#E60000\]:hover {
-  background-color: #1294BD !important;
-  color: #FFFFFF !important;
-}
-/* Keep Semantic Danger / CBT Submit (#C81E1E) & Wrong-Answer Red intact */
+html.eca-dark .text-\[\#E60000\],
 html.eca-dark .text-red-700,
 html.eca-dark .text-red-600 {
   color: #E09292 !important;
 }
+
+/* Calm Matte Primary Action Buttons in Dark Mode (replaces gaudy glowing orange!) */
+html.eca-dark .bg-\[\#E60000\],
+html.eca-dark .bg-red-600,
 html.eca-dark .bg-\[\#C81E1E\] {
-  background-color: #9E4646 !important;
+  background-color: #A83A3A !important;
   color: #F1F5F9 !important;
 }
+html.eca-dark .hover\:bg-red-700:hover,
 html.eca-dark .hover\:bg-\[\#B01818\]:hover {
-  background-color: #883A3A !important;
+  background-color: #923131 !important;
 }
 html.eca-dark .bg-emerald-600,
 html.eca-dark .bg-green-600 {
@@ -1048,9 +1018,7 @@ body {
 }
 
 /* Dark mode: brighten dark-red text accents on dark backgrounds (20 Min, Details ->, Countdown pills) */
-html.dark .text-\[\#E60000\]:not(.bg-white):not([class*="bg-red-50"]):not([class*="bg-amber-"]):not([class*="bg-yellow-"]) {
-  color: #38BDF8 !important;
-}
+html.dark .text-\[\#E60000\]:not(.bg-white):not([class*="bg-red-50"]):not([class*="bg-amber-"]):not([class*="bg-yellow-"]),
 html.dark .text-red-600:not(.bg-white):not([class*="bg-red-50"]),
 html.dark .text-red-700:not(.bg-white):not([class*="bg-red-50"]),
 html.dark .text-\[\#C81E1E\]:not(.bg-white) {
@@ -1092,13 +1060,13 @@ html.dark .text-\[\#C81E1E\]:not(.bg-white) {
     border-color: #1D3A73 !important;
   }
   html.eca-dark .eca-cbt-btn-primary {
-    background-color: #0D7A9E !important;
-    border-color: #1294BD !important;
+    background-color: #2563EB !important;
+    border-color: #3B82F6 !important;
     color: #FFFFFF !important;
   }
   html.eca-dark .eca-cbt-btn-primary:hover {
-    background-color: #1294BD !important;
-    border-color: #38BDF8 !important;
+    background-color: #1D4ED8 !important;
+    border-color: #60A5FA !important;
   }
 }
 @media (min-width: 1440px) {
@@ -1113,116 +1081,26 @@ footer {
 }
 
 /* ============================================================================
-   6. EXECUTIVE SKY/AZURE BLUE & SIMPLIFIED PREMIUM PALETTE (v144)
-   - Replaces muted light-red UI tabs/buttons & rainbow clutter with crisp Azure/Sky Blue
-   - Preserves Red strictly for Brand Logo/Banners, Submit, Wrong Answer & Alerts
-   - Preserves Green strictly for Correct Answer, Live dot & Score Improvement
+   6. TEST CARD 6 ACTION BUTTONS — CRISP BOLD OUTLINED WIREFRAME STYLE (v151)
+   - Light Mode: Transparent fill + Bold Navy Blue (#0B1B3D) border & text
+   - Dark Mode:  Transparent fill + Bold White (#FFFFFF) border & text
    ============================================================================ */
-html:not(.eca-dark) .eca-sky-btn {
-  background-color: #0D7A9E !important;
-  border-color: #0D7A9E !important;
+html:not(.eca-dark) .eca-card-outline-btn {
+  background-color: transparent !important;
+  border: 1.75px solid #0B1B3D !important;
+  color: #0B1B3D !important;
+  box-shadow: none !important;
+}
+html:not(.eca-dark) .eca-card-outline-btn:hover {
+  background-color: rgba(11, 27, 61, 0.06) !important;
+}
+html.eca-dark .eca-card-outline-btn {
+  background-color: transparent !important;
+  border: 1.75px solid rgba(255, 255, 255, 0.88) !important;
   color: #FFFFFF !important;
+  box-shadow: none !important;
 }
-html:not(.eca-dark) .eca-sky-btn:hover {
-  background-color: #0A6280 !important;
-  border-color: #0A6280 !important;
-}
-html.eca-dark .eca-sky-btn {
-  background-color: #0D7A9E !important;
-  border-color: #1294BD !important;
-  color: #FFFFFF !important;
-}
-html.eca-dark .eca-sky-btn:hover {
-  background-color: #1294BD !important;
-  border-color: #38BDF8 !important;
-}
-
-html:not(.eca-dark) .eca-sky-nav-active {
-  color: #0B6F91 !important;
-}
-html.eca-dark .eca-sky-nav-active {
-  color: #38BDF8 !important;
-}
-
-html:not(.eca-dark) .eca-sky-bar {
-  background-color: #0D7A9E !important;
-}
-html.eca-dark .eca-sky-bar {
-  background-color: #38BDF8 !important;
-}
-
-html:not(.eca-dark) .eca-sec-action-btn {
-  background-color: #122344 !important;
-  border-color: #122344 !important;
-  color: #FFFFFF !important;
-}
-html:not(.eca-dark) .eca-sec-action-btn:hover {
-  background-color: #1D3A73 !important;
-}
-html.eca-dark .eca-sec-action-btn {
-  background-color: #1E3254 !important;
-  border: 1px solid #35507D !important;
-  color: #E5ECF5 !important;
-}
-html.eca-dark .eca-sec-action-btn:hover {
-  background-color: #27406B !important;
-}
-
-html:not(.eca-dark) .eca-tert-action-btn {
-  background-color: #EEF2F8 !important;
-  border: 1px solid #CBD5E1 !important;
-  color: #122344 !important;
-}
-html:not(.eca-dark) .eca-tert-action-btn:hover {
-  background-color: #E2E8F0 !important;
-}
-html.eca-dark .eca-tert-action-btn {
-  background-color: #18243A !important;
-  border: 1px solid #2D3F5F !important;
-  color: #DCE6F4 !important;
-}
-html.eca-dark .eca-tert-action-btn:hover {
-  background-color: #22324E !important;
-}
-
-/* ============================================================================
-   7. LOCKED / PAID PRICE (₹) RED RULE (v146)
-   - Every Locked Paid badge and Paid Unlock/Buy ₹ button stays crisp Crimson Red
-   ============================================================================ */
-html:not(.eca-dark) .eca-locked-red-btn {
-  background-color: #B83838 !important;
-  border-color: #B83838 !important;
-  color: #FFFFFF !important;
-}
-html:not(.eca-dark) .eca-locked-red-btn:hover {
-  background-color: #9E2F2F !important;
-  border-color: #9E2F2F !important;
-}
-html.eca-dark .eca-locked-red-btn {
-  background-color: #B03E3E !important;
-  border-color: #C24D4D !important;
-  color: #FFFFFF !important;
-}
-html.eca-dark .eca-locked-red-btn:hover {
-  background-color: #993434 !important;
-  border-color: #B03E3E !important;
-}
-
-/* Price / Amount (₹199, ₹299, etc.) across Test Series, Batches & Unlock Cards */
-html:not(.eca-dark) .eca-price-red {
-  color: #B83838 !important;
-}
-html.eca-dark .eca-price-red {
-  color: #E06B6B !important;
-}
-
-html:not(.eca-dark) .eca-locked-red-badge {
-  background-color: #F8EFEF !important;
-  color: #9E3E3E !important;
-  border: 1px solid #E6CBCB !important;
-}
-html.eca-dark .eca-locked-red-badge {
-  background-color: rgba(176, 74, 74, 0.16) !important;
-  color: #DDA0A0 !important;
-  border: 1px solid rgba(221, 160, 160, 0.30) !important;
+html.eca-dark .eca-card-outline-btn:hover {
+  background-color: rgba(255, 255, 255, 0.10) !important;
+  border-color: #FFFFFF !important;
 }

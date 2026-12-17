@@ -443,7 +443,7 @@ export default function Navbar() {
               >
                 <span>{item.label}</span>
                 {active && (
-                  <span className="eca-sky-bar absolute left-2.5 right-2.5 -bottom-[1px] h-[2.5px] rounded-full bg-[#0D7A9E]" />
+                  <span className="absolute left-2.5 right-2.5 -bottom-[1px] h-[2.5px] rounded-full bg-[#E60000]" />
                 )}
               </Link>
             );

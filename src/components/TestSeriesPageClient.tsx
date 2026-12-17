@@ -111,7 +111,7 @@ export default function TestSeriesPage() {
             onClick={() => setActiveTab("paid")}
             className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-center whitespace-nowrap ${
               activeTab === "paid"
-                ? "eca-sky-btn bg-[#0D7A9E] text-white shadow-xs"
+                ? "bg-[#E60000] text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-50"
             }`}
           >
@@ -121,7 +121,7 @@ export default function TestSeriesPage() {
             onClick={() => setActiveTab("free")}
             className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-center whitespace-nowrap ${
               activeTab === "free"
-                ? "eca-sky-btn bg-[#0D7A9E] text-white shadow-xs"
+                ? "bg-[#0B1B3D] text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-50"
             }`}
           >
@@ -177,7 +177,7 @@ export default function TestSeriesPage() {
                       <Clock className="w-3.5 h-3.5" /> {test.durationMinutes} Mins • {test.questions.length} MCQs
                     </span>
                   </div>
-                  <h2 className="text-base sm:text-lg font-extrabold eca-price-red text-[#B83838]">
+                  <h2 className="text-base sm:text-lg font-extrabold text-[#0B1B3D]">
                     {test.title}
                   </h2>
                   <p className="text-xs text-slate-500 font-semibold mt-1">

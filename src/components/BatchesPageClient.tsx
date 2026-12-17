@@ -180,7 +180,7 @@ export default function BatchesPageClient() {
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 {activeBatch.isPaid ? (
                   <div className="flex items-baseline gap-2 bg-white/10 px-3.5 py-2 rounded-xl">
-                    <span className="text-xl font-black eca-price-red text-[#E06B6B]">₹{activeBatch.priceInr}</span>
+                    <span className="text-xl font-black text-white">₹{activeBatch.priceInr}</span>
                     {activeBatch.mrpInr > activeBatch.priceInr && (
                       <span className="text-xs text-slate-300 line-through font-semibold">
                         ₹{activeBatch.mrpInr}
@@ -562,7 +562,7 @@ export default function BatchesPageClient() {
                     <div>
                       {batch.isPaid ? (
                         <div className="flex items-baseline gap-2">
-                          <span className="text-xl font-extrabold eca-price-red text-[#B83838]">
+                          <span className="text-xl font-extrabold text-[#0B1B3D]">
                             ₹{batch.priceInr}
                           </span>
                           {batch.mrpInr > batch.priceInr && (

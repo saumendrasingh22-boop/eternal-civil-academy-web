@@ -238,18 +238,18 @@ export default function HomePage() {
   };
 
   const quickTiles = [
-    { label: "Free Live Test Series", href: "/test-series", icon: FileCheck2, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "Daily Current Affairs", href: "/current-affairs", icon: Newspaper, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "Material", href: "/material", icon: BookOpen, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "New Batches", href: "/batches", icon: GraduationCap, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "PYQ", href: "/pyq", icon: History, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "State Special", href: "/state-special", icon: MapPin, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "Monthly Magazine", href: "/monthly-magazine", icon: BookMarked, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "Schemes", href: "/schemes", icon: Landmark, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "Toppers' Copy", href: "/toppers-copy", icon: Award, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "Answer Evaluation", href: "/answer-evaluation", icon: PenTool, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "Syllabus", href: "/syllabus", icon: ListChecks, color: "bg-[#0B1B3D] text-[#38BDF8]" },
-    { label: "Student Hub", href: "/student-hub", icon: Award, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "Free Live Test Series", href: "/test-series", icon: FileCheck2, color: "bg-[#0B1B3D]" },
+    { label: "Daily Current Affairs", href: "/current-affairs", icon: Newspaper, color: "bg-red-700" },
+    { label: "Material", href: "/material", icon: BookOpen, color: "bg-amber-600" },
+    { label: "New Batches", href: "/batches", icon: GraduationCap, color: "bg-[#E60000]" },
+    { label: "PYQ", href: "/pyq", icon: History, color: "bg-emerald-700" },
+    { label: "State Special", href: "/state-special", icon: MapPin, color: "bg-indigo-700" },
+    { label: "Monthly Magazine", href: "/monthly-magazine", icon: BookMarked, color: "bg-rose-700" },
+    { label: "Schemes", href: "/schemes", icon: Landmark, color: "bg-cyan-700" },
+    { label: "Toppers' Copy", href: "/toppers-copy", icon: Award, color: "bg-purple-700" },
+    { label: "Answer Evaluation", href: "/answer-evaluation", icon: PenTool, color: "bg-orange-600" },
+    { label: "Syllabus", href: "/syllabus", icon: ListChecks, color: "bg-slate-800" },
+    { label: "Student Hub", href: "/student-hub", icon: Award, color: "bg-[#E60000]" },
   ];
 
   const showTestSeriesSection = cms.homeSections.testSeriesShowcase !== false;
@@ -423,7 +423,7 @@ export default function HomePage() {
                                   ₹{program.originalPriceInr}
                                 </span>
                               )}
-                            <span className="text-base font-black eca-price-red text-[#B83838]">
+                            <span className="text-base font-black text-[#0B1B3D]">
                               ₹{program.priceInr}
                             </span>
                           </>
@@ -704,7 +704,7 @@ export default function HomePage() {
                   {book.isPaid ? (
                     <Link
                       href="/material?tab=premium-notes"
-                      className="eca-locked-red-btn w-full inline-flex items-center justify-center bg-[#B83838] hover:bg-[#9E2F2F] text-white text-xs font-bold py-2 rounded-xl transition"
+                      className="w-full inline-flex items-center justify-center bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-bold py-2 rounded-xl transition"
                     >
                       Unlock via UPI (₹{book.priceInr})
                     </Link>
