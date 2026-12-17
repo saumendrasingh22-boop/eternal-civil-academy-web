@@ -1110,46 +1110,42 @@ html.eca-dark .eca-card-outline-btn:hover {
 }
 
 /* ============================================================================
-   7. SIGNATURE PAPER TEXTURE MODE — LIGHT & DARK (v153 #20)
-   - Eliminates harsh digital glare with authentic warm archival/charcoal paper grain
+   7. SIGNATURE DOT-GRAIN PAPER TEXTURE MODE — LIGHT & DARK (v155 Hotfix)
+   - NEVER overrides `position: fixed` on `.eca-cbt-shell` / `.eca-cbt-prestart-bg`
+   - Zero `::after` fixed overlay, zero `mix-blend-mode`, zero SVG `feTurbulence`
+   - Authentic fine dot-dot paper stipple using pure 60fps CSS radial-gradients
    ============================================================================ */
-.eca-paper-texture {
-  position: relative;
-}
-.eca-paper-texture::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 10025;
-  opacity: 0.055;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
-  mix-blend-mode: multiply;
-}
-html.eca-dark .eca-paper-texture::after {
-  opacity: 0.075;
-  mix-blend-mode: soft-light;
-}
 
-/* Light Paper Texture — Warm Archival UPSC Booklet Surface (Zero Harsh White) */
+/* Light Paper Texture — Warm Archival Dot-Grain Paper (Zero Harsh White) */
 html:not(.eca-dark) .eca-paper-texture,
-html:not(.eca-dark) .eca-paper-texture.eca-cbt-shell {
-  background-color: #EFE8DC !important;
+html:not(.eca-dark) .eca-paper-texture.eca-cbt-shell,
+html:not(.eca-dark) .eca-paper-texture.eca-cbt-prestart-bg {
+  background-color: #F2ECE0 !important;
+  background-image:
+    radial-gradient(rgba(104, 86, 62, 0.14) 0.7px, transparent 0.7px),
+    radial-gradient(rgba(104, 86, 62, 0.08) 0.55px, transparent 0.55px) !important;
+  background-size: 10px 10px, 10px 10px !important;
+  background-position: 0 0, 5px 5px !important;
   color: #241F1A !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-strip,
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-footer {
-  background-color: #F4EEE2 !important;
+  background-color: #F5EFE3 !important;
   border-color: #DDD3C2 !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-card {
   background-color: #FAF6EC !important;
+  background-image:
+    radial-gradient(rgba(104, 86, 62, 0.10) 0.65px, transparent 0.65px),
+    radial-gradient(rgba(104, 86, 62, 0.055) 0.5px, transparent 0.5px) !important;
+  background-size: 10px 10px, 10px 10px !important;
+  background-position: 0 0, 5px 5px !important;
   border-color: #DFD5C3 !important;
   color: #241F1A !important;
-  box-shadow: 0 2px 12px rgba(72, 58, 38, 0.06) !important;
+  box-shadow: 0 2px 10px rgba(72, 58, 38, 0.05) !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-opt {
-  background-color: #F6F0E4 !important;
+  background-color: #F7F1E5 !important;
   border-color: #D8CEBC !important;
   color: #28221C !important;
 }
@@ -1159,6 +1155,9 @@ html:not(.eca-dark) .eca-paper-texture .eca-cbt-opt:hover {
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-sol-exp-box {
   background-color: #F3ECE0 !important;
+  background-image:
+    radial-gradient(rgba(104, 86, 62, 0.08) 0.6px, transparent 0.6px) !important;
+  background-size: 10px 10px !important;
   border-color: #DAD0BE !important;
   color: #26201A !important;
 }
@@ -1167,37 +1166,51 @@ html:not(.eca-dark) .eca-paper-texture .eca-cbt-drawer {
   border-color: #DDD3C2 !important;
 }
 
-/* Dark Paper Texture — Calm Matte Charcoal-Linen Surface (Zero Blue-Screen Glare) */
+/* Dark Paper Texture — Calm Matte Charcoal Dot-Grain Paper (Zero Glare) */
 html.eca-dark .eca-paper-texture,
-html.eca-dark .eca-paper-texture.eca-cbt-shell {
-  background-color: #141517 !important;
+html.eca-dark .eca-paper-texture.eca-cbt-shell,
+html.eca-dark .eca-paper-texture.eca-cbt-prestart-bg {
+  background-color: #14161B !important;
+  background-image:
+    radial-gradient(rgba(255, 248, 232, 0.085) 0.7px, transparent 0.7px),
+    radial-gradient(rgba(255, 248, 232, 0.045) 0.55px, transparent 0.55px) !important;
+  background-size: 10px 10px, 10px 10px !important;
+  background-position: 0 0, 5px 5px !important;
   color: #E6E0D5 !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-strip,
 html.eca-dark .eca-paper-texture .eca-cbt-footer {
-  background-color: #1A1B1E !important;
-  border-color: #2C2E33 !important;
+  background-color: #191B21 !important;
+  border-color: #2C2F37 !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-card {
-  background-color: #1E2024 !important;
-  border-color: #31343A !important;
+  background-color: #1C1F26 !important;
+  background-image:
+    radial-gradient(rgba(255, 248, 232, 0.065) 0.65px, transparent 0.65px),
+    radial-gradient(rgba(255, 248, 232, 0.035) 0.5px, transparent 0.5px) !important;
+  background-size: 10px 10px, 10px 10px !important;
+  background-position: 0 0, 5px 5px !important;
+  border-color: #30343D !important;
   color: #E6E0D5 !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-opt {
-  background-color: #23252A !important;
-  border-color: #363940 !important;
+  background-color: #22252C !important;
+  border-color: #363943 !important;
   color: #E4DEC8 !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-opt:hover {
-  background-color: #2A2D33 !important;
-  border-color: #4A4E57 !important;
+  background-color: #292D36 !important;
+  border-color: #4A4E5A !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-sol-exp-box {
-  background-color: #1A1C20 !important;
-  border-color: #30333A !important;
+  background-color: #191C22 !important;
+  background-image:
+    radial-gradient(rgba(255, 248, 232, 0.05) 0.6px, transparent 0.6px) !important;
+  background-size: 10px 10px !important;
+  border-color: #2E323B !important;
   color: #E4DEC8 !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-drawer {
-  background-color: #1A1B1E !important;
-  border-color: #2E3036 !important;
+  background-color: #191B21 !important;
+  border-color: #2E3138 !important;
 }
