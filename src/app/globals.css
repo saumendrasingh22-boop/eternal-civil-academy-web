@@ -223,9 +223,15 @@ html:not(.eca-dark) .eca-cbt-opt {
   border-color: #D7DFEB !important;
   color: #1A2942 !important;
 }
-html:not(.eca-dark) .eca-cbt-opt:hover {
-  background-color: #F1F5FB !important;
-  border-color: #9EB3D0 !important;
+html:not(.eca-dark) .eca-cbt-opt:focus:not(:focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  html:not(.eca-dark) .eca-cbt-opt:hover {
+    background-color: #F1F5FB !important;
+    border-color: #9EB3D0 !important;
+  }
 }
 html:not(.eca-dark) .eca-cbt-opt-selected {
   background-color: #EDF3FC !important;
@@ -646,9 +652,18 @@ html.eca-dark .eca-cbt-opt {
   border-color: #2B3B57 !important;
   color: #DCE4F0 !important;
 }
-html.eca-dark .eca-cbt-opt:hover {
-  border-color: #476089 !important;
-  background-color: #202D44 !important;
+html.eca-dark .eca-cbt-opt:focus:not(:focus-visible),
+html.eca-dark .eca-cbt-opt:active {
+  background-color: #1A2538 !important;
+  border-color: #2B3B57 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+@media (hover: hover) and (pointer: fine) {
+  html.eca-dark .eca-cbt-opt:hover {
+    border-color: #476089 !important;
+    background-color: #202D44 !important;
+  }
 }
 html.eca-dark .eca-cbt-opt-selected {
   background-color: #1F3456 !important;
@@ -1233,4 +1248,63 @@ html.eca-dark .eca-paper-texture .eca-cbt-btn {
   background-color: #36393E !important;
   border-color: #555961 !important;
   color: #F0F2F4 !important;
+}
+
+/* ============================================================================
+   8. BATCH 4 CBT POLISH (v157): #14 Blue Save & Next, #17 Active Ring, #21 Lens
+   ============================================================================ */
+
+/* #14 Save & Next / Finish & Submit — Website Calm Navy Blue theme on ALL screens */
+html:not(.eca-dark) .eca-cbt-btn-primary {
+  background-color: #122344 !important;
+  border-color: #122344 !important;
+  color: #FFFFFF !important;
+}
+html:not(.eca-dark) .eca-cbt-btn-primary:hover {
+  background-color: #1D3A73 !important;
+  border-color: #1D3A73 !important;
+}
+html.eca-dark .eca-cbt-btn-primary {
+  background-color: #243A66 !important;
+  border-color: #3B5B99 !important;
+  color: #FFFFFF !important;
+}
+html.eca-dark .eca-cbt-btn-primary:hover {
+  background-color: #2E4B85 !important;
+  border-color: #60A5FA !important;
+}
+
+/* #17 Question Palette active question border: Navy (outer) -> Sky Blue (inner) ring */
+.eca-palette-active-ring {
+  position: relative;
+  z-index: 2;
+  box-shadow:
+    0 0 0 2px #38BDF8,
+    0 0 0 4.5px #0E1B36 !important;
+}
+html.eca-dark .eca-palette-active-ring {
+  box-shadow:
+    0 0 0 2px #38BDF8,
+    0 0 0 4.5px #1E3A8A !important;
+}
+
+/* #21 Testbook-style floating magnifying-lens analysis animation */
+@keyframes ecaLensFloat {
+  0%   { transform: translate(-26px, -4px) rotate(-6deg); }
+  25%  { transform: translate(20px, -12px) rotate(4deg); }
+  50%  { transform: translate(32px, 10px) rotate(8deg); }
+  75%  { transform: translate(-18px, 12px) rotate(-4deg); }
+  100% { transform: translate(-26px, -4px) rotate(-6deg); }
+}
+@keyframes ecaBarPulse {
+  0%, 100% { transform: scaleY(0.55); opacity: 0.65; }
+  50%      { transform: scaleY(1); opacity: 1; }
+}
+.eca-lens-float {
+  animation: ecaLensFloat 1.9s ease-in-out infinite;
+  will-change: transform;
+}
+.eca-analyze-bar {
+  transform-origin: bottom center;
+  animation: ecaBarPulse 1.05s ease-in-out infinite;
 }

@@ -924,7 +924,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                           : "bg-gradient-to-r from-[#E60000] to-rose-500";
                       return (
                         <div className="pt-1.5 flex items-center gap-3">
-                          <div className="eca-score-track relative flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                          <div className="eca-score-track relative flex-1 h-[5px] bg-slate-200 rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all duration-300 ${bottleBg}`}
                               style={{ width: `${Math.max(4, scorePct)}%` }}
