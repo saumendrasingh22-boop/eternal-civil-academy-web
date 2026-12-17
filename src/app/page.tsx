@@ -238,18 +238,18 @@ export default function HomePage() {
   };
 
   const quickTiles = [
-    { label: "Free Live Test Series", href: "/test-series", icon: FileCheck2, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "Daily Current Affairs", href: "/current-affairs", icon: Newspaper, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "Material", href: "/material", icon: BookOpen, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "New Batches", href: "/batches", icon: GraduationCap, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "PYQ", href: "/pyq", icon: History, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "State Special", href: "/state-special", icon: MapPin, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "Monthly Magazine", href: "/monthly-magazine", icon: BookMarked, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "Schemes", href: "/schemes", icon: Landmark, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "Toppers' Copy", href: "/toppers-copy", icon: Award, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "Answer Evaluation", href: "/answer-evaluation", icon: PenTool, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "Syllabus", href: "/syllabus", icon: ListChecks, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
-    { label: "Student Hub", href: "/student-hub", icon: Award, color: "bg-[#0B1B3D] text-[#2CC7D4]" },
+    { label: "Free Live Test Series", href: "/test-series", icon: FileCheck2, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "Daily Current Affairs", href: "/current-affairs", icon: Newspaper, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "Material", href: "/material", icon: BookOpen, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "New Batches", href: "/batches", icon: GraduationCap, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "PYQ", href: "/pyq", icon: History, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "State Special", href: "/state-special", icon: MapPin, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "Monthly Magazine", href: "/monthly-magazine", icon: BookMarked, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "Schemes", href: "/schemes", icon: Landmark, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "Toppers' Copy", href: "/toppers-copy", icon: Award, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "Answer Evaluation", href: "/answer-evaluation", icon: PenTool, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "Syllabus", href: "/syllabus", icon: ListChecks, color: "bg-[#0B1B3D] text-[#38BDF8]" },
+    { label: "Student Hub", href: "/student-hub", icon: Award, color: "bg-[#0B1B3D] text-[#38BDF8]" },
   ];
 
   const showTestSeriesSection = cms.homeSections.testSeriesShowcase !== false;

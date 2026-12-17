@@ -639,7 +639,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
             <div className="space-y-2 max-w-3xl">
               <div className="flex items-start justify-between gap-2 w-full">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="eca-sky-btn bg-[#148E99] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
+                  <span className="eca-sky-btn bg-[#0D7A9E] text-white text-[11px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
                     {activeProgram.examTag}
                   </span>
                   <span className="bg-white/15 text-amber-200 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full">
@@ -1003,8 +1003,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                               onClick={saveCbtNavMeta}
                               className={`inline-flex items-center justify-center gap-1 text-white text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl shadow transition whitespace-nowrap ${
                                 isPaused
-                                  ? "eca-sky-btn bg-[#148E99] hover:bg-[#0F7680]"
-                                  : "eca-sky-btn bg-[#148E99] hover:bg-[#0F7680]"
+                                  ? "eca-sky-btn bg-[#0D7A9E] hover:bg-[#0A6280]"
+                                  : "eca-sky-btn bg-[#0D7A9E] hover:bg-[#0A6280]"
                               }`}
                             >
                               <Play className="w-3.5 h-3.5 shrink-0" />
@@ -1065,7 +1065,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                                 onClick={saveCbtNavMeta}
                                 className="eca-tert-action-btn inline-flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] border border-slate-300 text-[11px] sm:text-xs font-extrabold px-2 sm:px-3.5 py-2 rounded-xl transition whitespace-nowrap"
                               >
-                                <Award className="w-3.5 h-3.5 shrink-0 text-[#148E99]" />
+                                <Award className="w-3.5 h-3.5 shrink-0 text-[#0D7A9E]" />
                                 <span>{isHi ? "स्कोरकार्ड" : "Scorecard"}</span>
                               </Link>
                             ) : (
