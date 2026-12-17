@@ -1155,7 +1155,7 @@ html:not(.eca-dark) .eca-paper-texture .eca-cbt-card {
   background-size: 320px 320px !important;
   border-color: #D7D4C9 !important;
   color: #22211E !important;
-  box-shadow: 0 2px 10px rgba(45, 42, 34, 0.05) !important;
+  box-shadow: none !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-opt {
   background-color: #ECEAE2 !important;
@@ -1185,6 +1185,13 @@ html:not(.eca-dark) .eca-paper-texture .eca-cbt-drawer {
   background-repeat: repeat !important;
   background-size: 320px 320px !important;
   border-color: #D5D2C7 !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-q-stem,
+html:not(.eca-dark) .eca-paper-texture .eca-q-opt-text,
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-sol-exp-box {
+  color: rgba(36, 34, 30, 0.90) !important;
+  mix-blend-mode: multiply;
+  text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.28);
 }
 
 /* Dark Paper Texture — Calm Velvet Warm-Charcoal Paper (Zero Grey/Blue Harshness) */
@@ -1216,11 +1223,13 @@ html.eca-dark .eca-paper-texture .eca-cbt-card {
   background-size: 320px 320px !important;
   border-color: #3F3D39 !important;
   color: #DEDAD1 !important;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.24) !important;
+  box-shadow: none !important;
 }
 html.eca-dark .eca-paper-texture .eca-q-stem,
-html.eca-dark .eca-paper-texture .eca-q-opt-text {
-  color: #DDD9D0 !important;
+html.eca-dark .eca-paper-texture .eca-q-opt-text,
+html.eca-dark .eca-paper-texture .eca-cbt-sol-exp-box {
+  color: rgba(214, 210, 200, 0.88) !important;
+  text-shadow: 0 -0.5px 0 rgba(0, 0, 0, 0.35);
 }
 html.eca-dark .eca-paper-texture .eca-cbt-opt {
   background-color: #31302D !important;
