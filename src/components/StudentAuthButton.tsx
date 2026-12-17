@@ -44,6 +44,109 @@ interface AuthUserSummary {
   googleAvatarUrl: string;
 }
 
+
+function FourBoxPinInput({
+  idPrefix,
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  idPrefix: string;
+  label: string;
+  value: string;
+  onChange: (nextVal: string) => void;
+  disabled?: boolean;
+}) {
+  const refs = useRef<Array<HTMLInputElement | null>>([null, null, null, null]);
+  const digits = [0, 1, 2, 3].map((i) => value[i] || "");
+
+  const setDigitAt = (idx: number, raw: string) => {
+    const clean = raw.replace(/\D/g, "");
+    if (clean.length > 1) {
+      const merged = (value.slice(0, idx) + clean).replace(/\D/g, "").slice(0, 4);
+      onChange(merged);
+      const nextFocus = Math.min(3, merged.length);
+      refs.current[nextFocus]?.focus();
+      return;
+    }
+    const arr = [0, 1, 2, 3].map((i) => value[i] || "");
+    arr[idx] = clean;
+    onChange(arr.join("").slice(0, 4));
+    if (clean && idx < 3) {
+      refs.current[idx + 1]?.focus();
+    }
+  };
+
+  const handleKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Backspace") {
+      if (digits[idx]) {
+        const arr = [0, 1, 2, 3].map((i) => value[i] || "");
+        arr[idx] = "";
+        onChange(arr.join(""));
+      } else if (idx > 0) {
+        const arr = [0, 1, 2, 3].map((i) => value[i] || "");
+        arr[idx - 1] = "";
+        onChange(arr.join(""));
+        refs.current[idx - 1]?.focus();
+      }
+      e.preventDefault();
+    } else if (e.key === "ArrowLeft" && idx > 0) {
+      refs.current[idx - 1]?.focus();
+      e.preventDefault();
+    } else if (e.key === "ArrowRight" && idx < 3) {
+      refs.current[idx + 1]?.focus();
+      e.preventDefault();
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 4);
+    if (!pasted) return;
+    e.preventDefault();
+    onChange(pasted);
+    refs.current[Math.min(3, pasted.length)]?.focus();
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <label
+        htmlFor={`${idPrefix}-0`}
+        className="block text-[11px] font-extrabold uppercase tracking-wide text-slate-600"
+      >
+        {label}
+      </label>
+      <div className="grid grid-cols-4 gap-2">
+        {[0, 1, 2, 3].map((idx) => (
+          <input
+            key={idx}
+            ref={(el) => {
+              refs.current[idx] = el;
+            }}
+            id={`${idPrefix}-${idx}`}
+            type="password"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={1}
+            autoComplete="new-password"
+            disabled={disabled}
+            required
+            aria-label={`${label} digit ${idx + 1}`}
+            value={digits[idx]}
+            onChange={(e) => setDigitAt(idx, e.target.value)}
+            onKeyDown={(e) => handleKeyDown(idx, e)}
+            onPaste={handlePaste}
+            onFocus={(e) => e.currentTarget.select()}
+            className={`w-full h-11 rounded-xl border-2 text-center text-base font-black text-slate-900 bg-white focus:outline-none focus:border-[#0B1B3D] focus:ring-2 focus:ring-[#14347A]/25 transition ${
+              digits[idx] ? "border-[#14347A]" : "border-slate-300"
+            }`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function StudentAuthButton({
   size = "md",
   enableGlobalModalListener = true,
@@ -65,6 +168,7 @@ export default function StudentAuthButton({
   const [confirmPinInput, setConfirmPinInput] = useState("");
   const [forgotIdentifier, setForgotIdentifier] = useState("");
   const [needsPinSetup, setNeedsPinSetup] = useState(false);
+  const [isPremiumUser, setIsPremiumUser] = useState(false);
   const [setupName, setSetupName] = useState("");
   const [setupPhone, setSetupPhone] = useState("");
   const [setupPin, setSetupPin] = useState("");
@@ -90,6 +194,14 @@ export default function StudentAuthButton({
     const snap = readLocalStudentSnapshot();
     setCustomPhoto(snap.profile?.customAvatarDataUrl || "");
     setCustomName(snap.profile?.fullName || "");
+    const paid =
+      Array.isArray(snap.orders) &&
+      snap.orders.some(
+        (o: any) =>
+          o &&
+          (o.isApproved === true || String(o.status || "").trim().toLowerCase() === "approved")
+      );
+    setIsPremiumUser(paid);
   };
 
   const showPopoverToast = (text: string) => {
@@ -862,6 +974,13 @@ export default function StudentAuthButton({
                       </div>
                     )}
                     <div className="text-xs text-slate-300 truncate mt-0.5">{user.email}</div>
+                    {isPremiumUser && (
+                      <div className="mt-1.5">
+                        <span className="inline-flex items-center px-2 py-[2px] rounded-md text-[10px] font-bold tracking-wider uppercase bg-white/15 text-slate-100 border border-white/25">
+                          Premium
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1094,11 +1213,13 @@ export default function StudentAuthButton({
                     </button>
                   </form>
                 ) : authTab === "register" ? (
-                  <form onSubmit={handleMobileRegister} className="space-y-2.5">
+                  <form onSubmit={handleMobileRegister} autoComplete="on" className="space-y-3">
                     <div className="relative">
                       <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
+                        name="name"
+                        autoComplete="name"
                         required
                         value={fullNameInput}
                         onChange={(e) => setFullNameInput(e.target.value)}
@@ -1110,6 +1231,8 @@ export default function StudentAuthButton({
                       <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="tel"
+                        name="tel"
+                        autoComplete="tel"
                         inputMode="numeric"
                         maxLength={10}
                         required
@@ -1122,35 +1245,39 @@ export default function StudentAuthButton({
                     <div className="relative">
                       <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
+                        id="eca-register-email"
                         type="email"
+                        name="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="Email ID (Mandatory for PIN Reset)"
+                        placeholder="Email ID (Tap for 1-Click Autofill)"
                         className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
                       />
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        maxLength={4}
-                        required
+                    <div className="space-y-2.5 pt-0.5">
+                      <FourBoxPinInput
+                        idPrefix="eca-reg-pin"
+                        label="Generate PIN"
                         value={pinInput}
-                        onChange={(e) => setPinInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                        placeholder="New 4-Digit PIN"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-center text-sm font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                        onChange={setPinInput}
+                        disabled={busy}
                       />
-                      <input
-                        type="password"
-                        inputMode="numeric"
-                        maxLength={4}
-                        required
+                      <FourBoxPinInput
+                        idPrefix="eca-reg-confirm-pin"
+                        label="Confirm PIN"
                         value={confirmPinInput}
-                        onChange={(e) => setConfirmPinInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                        placeholder="Confirm PIN"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-center text-sm font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                        onChange={setConfirmPinInput}
+                        disabled={busy}
                       />
+                    </div>
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] leading-snug text-amber-950 font-semibold">
+                      <strong className="font-extrabold">Important:</strong> Remember this 4-Digit PIN carefully — it is required to keep your account and all purchased Test Series &amp; Batches safe.
                     </div>
                     <button
                       type="submit"
@@ -1328,26 +1455,20 @@ export default function StudentAuthButton({
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    required
+                <div className="space-y-2.5">
+                  <FourBoxPinInput
+                    idPrefix="eca-setup-pin"
+                    label="Generate PIN"
                     value={setupPin}
-                    onChange={(e) => setSetupPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                    placeholder="Create PIN"
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-center text-sm font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                    onChange={setSetupPin}
+                    disabled={busy}
                   />
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    required
+                  <FourBoxPinInput
+                    idPrefix="eca-setup-confirm-pin"
+                    label="Confirm PIN"
                     value={setupConfirmPin}
-                    onChange={(e) => setSetupConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                    placeholder="Confirm PIN"
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-center text-sm font-black tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#14347A]"
+                    onChange={setSetupConfirmPin}
+                    disabled={busy}
                   />
                 </div>
                 <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-[11.5px] leading-snug text-amber-950 font-semibold">

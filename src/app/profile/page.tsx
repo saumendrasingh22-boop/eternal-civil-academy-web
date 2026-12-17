@@ -489,6 +489,13 @@ export default function StudentProfilePage() {
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-black truncate">{displayName}</h1>
             {authUser?.email && <p className="text-xs text-slate-300 truncate">{authUser.email}</p>}
+            {orders.some((o: any) => o && (o.isApproved === true || String(o.status || "").trim().toLowerCase() === "approved")) && (
+              <div className="mt-1.5">
+                <span className="inline-flex items-center px-2 py-[2px] rounded-md text-[10px] font-bold tracking-wider uppercase bg-white/15 text-slate-100 border border-white/25">
+                  Premium
+                </span>
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
