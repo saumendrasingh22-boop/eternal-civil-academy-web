@@ -2250,21 +2250,6 @@ export default function LiveCbtSimulatorPage() {
                 )}
               </div>
             )}
-            <button
-            type="button"
-            onClick={togglePaperTexture}
-            aria-pressed={paperTexture}
-            title={paperTexture ? "Paper Texture: ON (Click for Standard)" : "Switch to Paper Texture Mode"}
-            aria-label="Toggle Paper Texture Mode"
-            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-extrabold transition ${
-              paperTexture
-                ? "bg-[#0B1B3D] border-[#0B1B3D] text-white"
-                : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-[#0B1B3D]"
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Paper</span>
-          </button>
           <DarkModeToggle />
           </div>
         </div>
@@ -3585,21 +3570,6 @@ export default function LiveCbtSimulatorPage() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={togglePaperTexture}
-            aria-pressed={paperTexture}
-            title={paperTexture ? "Paper Texture: ON (Click for Standard)" : "Switch to Paper Texture Mode"}
-            aria-label="Toggle Paper Texture Mode"
-            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-extrabold transition ${
-              paperTexture
-                ? "bg-[#0B1B3D] border-[#0B1B3D] text-white"
-                : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-[#0B1B3D]"
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Paper</span>
-          </button>
           <DarkModeToggle />
         </div>
       </div>

@@ -1110,107 +1110,127 @@ html.eca-dark .eca-card-outline-btn:hover {
 }
 
 /* ============================================================================
-   7. SIGNATURE DOT-GRAIN PAPER TEXTURE MODE — LIGHT & DARK (v155 Hotfix)
-   - NEVER overrides `position: fixed` on `.eca-cbt-shell` / `.eca-cbt-prestart-bg`
-   - Zero `::after` fixed overlay, zero `mix-blend-mode`, zero SVG `feTurbulence`
-   - Authentic fine dot-dot paper stipple using pure 60fps CSS radial-gradients
+   7. REAL COTTON PAPER TEXTURE MODE — LIGHT (DIM WHITE) & DARK (MATTE GREY) (v156)
+   - Seamless real-photo paper tooth tiles derived directly from user's sample
+   - ZERO yellow tint, ZERO `position: relative` override, ZERO `::after` overlay
+   - Dark Mode shifts harsh blue canvas/cards to calm neutral matte grey paper
    ============================================================================ */
 
-/* Light Paper Texture — Warm Archival Dot-Grain Paper (Zero Harsh White) */
+/* Light Paper Texture — Softly Dimmed Neutral White Paper (Exact Photo Tooth) */
 html:not(.eca-dark) .eca-paper-texture,
 html:not(.eca-dark) .eca-paper-texture.eca-cbt-shell,
 html:not(.eca-dark) .eca-paper-texture.eca-cbt-prestart-bg {
-  background-color: #F2ECE0 !important;
-  background-image:
-    radial-gradient(rgba(104, 86, 62, 0.14) 0.7px, transparent 0.7px),
-    radial-gradient(rgba(104, 86, 62, 0.08) 0.55px, transparent 0.55px) !important;
-  background-size: 10px 10px, 10px 10px !important;
-  background-position: 0 0, 5px 5px !important;
-  color: #241F1A !important;
+  background-color: #E9E9E9 !important;
+  background-image: url("/textures/eca-paper-light.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  color: #1F2329 !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-strip,
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-footer {
-  background-color: #F5EFE3 !important;
-  border-color: #DDD3C2 !important;
+  background-color: #ECECEC !important;
+  background-image: url("/textures/eca-paper-light.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  border-color: #D2D4D7 !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-card {
-  background-color: #FAF6EC !important;
-  background-image:
-    radial-gradient(rgba(104, 86, 62, 0.10) 0.65px, transparent 0.65px),
-    radial-gradient(rgba(104, 86, 62, 0.055) 0.5px, transparent 0.5px) !important;
-  background-size: 10px 10px, 10px 10px !important;
-  background-position: 0 0, 5px 5px !important;
-  border-color: #DFD5C3 !important;
-  color: #241F1A !important;
-  box-shadow: 0 2px 10px rgba(72, 58, 38, 0.05) !important;
+  background-color: #F1F1F1 !important;
+  background-image: url("/textures/eca-paper-light-card.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  border-color: #D4D6D9 !important;
+  color: #1A1E24 !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-opt {
-  background-color: #F7F1E5 !important;
-  border-color: #D8CEBC !important;
-  color: #28221C !important;
+  background-color: #EFEFEF !important;
+  background-image: url("/textures/eca-paper-light-card.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  border-color: #CFCFD2 !important;
+  color: #1F2329 !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-opt:hover {
-  background-color: #EFE7D8 !important;
-  border-color: #BBAE97 !important;
+  background-color: #E6E7EA !important;
+  border-color: #B4B7BD !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-sol-exp-box {
-  background-color: #F3ECE0 !important;
-  background-image:
-    radial-gradient(rgba(104, 86, 62, 0.08) 0.6px, transparent 0.6px) !important;
-  background-size: 10px 10px !important;
-  border-color: #DAD0BE !important;
-  color: #26201A !important;
+  background-color: #EAEAEA !important;
+  background-image: url("/textures/eca-paper-light.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  border-color: #CFD1D5 !important;
+  color: #1E2228 !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-drawer {
-  background-color: #F6F0E4 !important;
-  border-color: #DDD3C2 !important;
+  background-color: #ECECEC !important;
+  background-image: url("/textures/eca-paper-light.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  border-color: #D2D4D7 !important;
 }
 
-/* Dark Paper Texture — Calm Matte Charcoal Dot-Grain Paper (Zero Glare) */
+/* Dark Paper Texture — Neutral Matte GREY Paper (Replaces Harsh Blue) */
 html.eca-dark .eca-paper-texture,
 html.eca-dark .eca-paper-texture.eca-cbt-shell,
 html.eca-dark .eca-paper-texture.eca-cbt-prestart-bg {
-  background-color: #14161B !important;
-  background-image:
-    radial-gradient(rgba(255, 248, 232, 0.085) 0.7px, transparent 0.7px),
-    radial-gradient(rgba(255, 248, 232, 0.045) 0.55px, transparent 0.55px) !important;
-  background-size: 10px 10px, 10px 10px !important;
-  background-position: 0 0, 5px 5px !important;
-  color: #E6E0D5 !important;
+  background-color: #2C2E32 !important;
+  background-image: url("/textures/eca-paper-dark.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  color: #EAECEF !important;
+}
+html.eca-dark .eca-paper-texture .eca-cbt-header {
+  background-color: #232529 !important;
+  border-color: #3D4046 !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-strip,
 html.eca-dark .eca-paper-texture .eca-cbt-footer {
-  background-color: #191B21 !important;
-  border-color: #2C2F37 !important;
+  background-color: #27292D !important;
+  background-image: url("/textures/eca-paper-dark.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  border-color: #3E4147 !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-card {
-  background-color: #1C1F26 !important;
-  background-image:
-    radial-gradient(rgba(255, 248, 232, 0.065) 0.65px, transparent 0.65px),
-    radial-gradient(rgba(255, 248, 232, 0.035) 0.5px, transparent 0.5px) !important;
-  background-size: 10px 10px, 10px 10px !important;
-  background-position: 0 0, 5px 5px !important;
-  border-color: #30343D !important;
-  color: #E6E0D5 !important;
+  background-color: #35373C !important;
+  background-image: url("/textures/eca-paper-dark-card.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  border-color: #484B52 !important;
+  color: #ECEEF0 !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22) !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-opt {
-  background-color: #22252C !important;
-  border-color: #363943 !important;
-  color: #E4DEC8 !important;
+  background-color: #3A3D42 !important;
+  background-image: url("/textures/eca-paper-dark-card.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  border-color: #50545C !important;
+  color: #ECEEF0 !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-opt:hover {
-  background-color: #292D36 !important;
-  border-color: #4A4E5A !important;
+  background-color: #43464C !important;
+  border-color: #636871 !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-sol-exp-box {
-  background-color: #191C22 !important;
-  background-image:
-    radial-gradient(rgba(255, 248, 232, 0.05) 0.6px, transparent 0.6px) !important;
-  background-size: 10px 10px !important;
-  border-color: #2E323B !important;
-  color: #E4DEC8 !important;
+  background-color: #2E3035 !important;
+  background-image: url("/textures/eca-paper-dark.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  border-color: #454850 !important;
+  color: #E8EAED !important;
 }
 html.eca-dark .eca-paper-texture .eca-cbt-drawer {
-  background-color: #191B21 !important;
-  border-color: #2E3138 !important;
+  background-color: #2B2D31 !important;
+  background-image: url("/textures/eca-paper-dark.jpg") !important;
+  background-repeat: repeat !important;
+  background-size: 320px 320px !important;
+  border-color: #42454C !important;
+}
+html.eca-dark .eca-paper-texture .eca-cbt-btn {
+  background-color: #36393E !important;
+  border-color: #555961 !important;
+  color: #F0F2F4 !important;
 }
