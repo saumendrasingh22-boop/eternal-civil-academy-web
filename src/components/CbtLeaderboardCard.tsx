@@ -55,6 +55,19 @@ export interface SubjectPerfItem {
   pct: number;
 }
 
+export interface AttemptHistoryItem {
+  attemptNo: number;
+  score: number;
+  maxMarks: number;
+  attempted: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  accuracy: number;
+  timeTakenSec: number;
+  submittedAt?: string;
+}
+
 interface CbtLeaderboardCardProps {
   slug: string;
   score: number;
@@ -72,6 +85,7 @@ interface CbtLeaderboardCardProps {
   solutionsListSlot?: React.ReactNode;
   activeTabOverride?: "analysis" | "solutions" | "leaderboard";
   onTabChange?: (tab: "analysis" | "solutions" | "leaderboard") => void;
+  attemptHistory?: AttemptHistoryItem[];
 }
 
 type CompareMetric = "score" | "accuracy" | "attempted" | "correct" | "wrong" | "time";
@@ -130,8 +144,11 @@ export default function CbtLeaderboardCard({
   solutionsListSlot,
   activeTabOverride,
   onTabChange,
+  attemptHistory = [],
 }: CbtLeaderboardCardProps) {
-  const isHi = lang === "hi";
+  // #23 Strictly English-only Scorecard UI (0 Hindi UI labels)
+  const isHi = false;
+  void lang;
   const totalQs = Math.max(1, correct + wrong + skipped);
   const attemptedQs = correct + wrong;
 
@@ -386,14 +403,14 @@ export default function CbtLeaderboardCard({
 
   return (
     <div className="space-y-5">
-      {/* Top Testbook-style 3-Tab Switcher: Analysis | Solutions | Leaderboard */}
-      <div className="flex items-center border-b border-slate-200 bg-slate-50/70 rounded-t-xl px-1 pt-1">
+      {/* #24 Larger 3-Tab Switcher: Analysis | Solutions | Scoreboard (#25) */}
+      <div className="flex items-center border-b-2 border-slate-200 bg-slate-50/80 rounded-t-xl px-1.5 pt-1.5 gap-1">
         <button
           type="button"
           onClick={() => setActiveTab("analysis")}
-          className={`flex-1 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 transition ${
+          className={`flex-1 py-3.5 text-sm sm:text-[15px] font-black tracking-tight border-b-[3px] -mb-[2px] rounded-t-lg transition ${
             activeTab === "analysis"
-              ? "border-[#14347A] text-[#0B1B3D]"
+              ? "border-[#122344] text-[#0B1B3D] bg-white shadow-2xs"
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
@@ -410,9 +427,9 @@ export default function CbtLeaderboardCard({
                 onOpenSolutions();
               }
             }}
-            className={`flex-1 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 transition ${
+            className={`flex-1 py-3.5 text-sm sm:text-[15px] font-black tracking-tight border-b-[3px] -mb-[2px] rounded-t-lg transition ${
               activeTab === "solutions"
-                ? "border-[#14347A] text-[#0B1B3D]"
+                ? "border-[#122344] text-[#0B1B3D] bg-white shadow-2xs"
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
@@ -423,15 +440,59 @@ export default function CbtLeaderboardCard({
         <button
           type="button"
           onClick={() => setActiveTab("leaderboard")}
-          className={`flex-1 py-2.5 text-xs sm:text-sm font-extrabold border-b-2 transition ${
+          className={`flex-1 py-3.5 text-sm sm:text-[15px] font-black tracking-tight border-b-[3px] -mb-[2px] rounded-t-lg transition ${
             activeTab === "leaderboard"
-              ? "border-[#14347A] text-[#0B1B3D]"
+              ? "border-[#122344] text-[#0B1B3D] bg-white shadow-2xs"
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          Leaderboard
+          Scoreboard
         </button>
       </div>
+
+      {/* #26 Multi-Attempt History Strip (Shown across Analysis, Solutions & Scoreboard; 1st attempt official rank preserved) */}
+      {attemptHistory.length > 0 && (
+        <div className="rounded-2xl border border-slate-200 bg-white/95 p-3.5 shadow-2xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+              Attempt History ({attemptHistory.length})
+            </span>
+            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[#122344]">
+              1st Attempt = Official Rank
+            </span>
+          </div>
+          <div className="flex items-stretch gap-2 overflow-x-auto eca-no-scrollbar pb-0.5">
+            {attemptHistory.map((att) => (
+              <div
+                key={att.attemptNo}
+                className={`shrink-0 min-w-[146px] rounded-xl border px-3 py-2 text-left ${
+                  att.attemptNo === 1
+                    ? "border-[#122344]/30 bg-slate-50/90"
+                    : "border-slate-200 bg-white"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-black text-[#0B1B3D]">
+                    Attempt {att.attemptNo}
+                  </span>
+                  {att.attemptNo === 1 && (
+                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-[#122344] text-white">
+                      Rank
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 text-sm font-black text-[#0B1B3D] tabular-nums">
+                  {formatNum(att.score)}
+                  <span className="text-[11px] font-bold text-slate-400">/{att.maxMarks}</span>
+                </div>
+                <div className="mt-0.5 text-[10px] font-bold text-slate-500 tabular-nums">
+                  Att: {att.attempted} • Right: {att.correct}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Inline Name Gate if candidate hasn't submitted name yet (Rank & Leaderboard unlock) */}
       {(!studentName || !hasUnlockedRank) && (
@@ -442,8 +503,8 @@ export default function CbtLeaderboardCard({
             </div>
             <div className="text-xs sm:text-sm font-extrabold text-[#0B1B3D]">
               {isHi
-                ? "Enter your Name to unlock Live Rank, Percentile & Leaderboard"
-                : "Enter your Name to unlock Live Rank, Percentile & Leaderboard"}
+                ? "Enter your Name to unlock Live Rank, Percentile & Scoreboard"
+                : "Enter your Name to unlock Live Rank, Percentile & Scoreboard"}
             </div>
           </div>
           <form onSubmit={handleSaveName} className="flex flex-col sm:flex-row gap-2">
@@ -522,7 +583,7 @@ export default function CbtLeaderboardCard({
 
               {/* Liquid Bottle Capsule Bar with Cut-off Pin */}
               <div className="relative pt-1 pb-1">
-                <div className="eca-score-track relative h-3 w-full rounded-full bg-slate-200 overflow-hidden border border-slate-300/70">
+                <div className="eca-score-track relative h-[6px] w-full rounded-full bg-slate-200 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${bottleFillClass}`}
                     style={{ width: `${scoreFillPct}%` }}
@@ -550,7 +611,7 @@ export default function CbtLeaderboardCard({
                   <Trophy className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-slate-500">Score</div>
+                  <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">Score</div>
                   <div className="text-[11px] font-semibold text-slate-500 mt-0.5">
                     Average Score: <strong className="text-[#0B1B3D]">{avgScore !== null ? formatNum(avgScore) : "--"}</strong>
                     {"  |  "}
@@ -572,7 +633,7 @@ export default function CbtLeaderboardCard({
                 <Flag className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-sm font-extrabold text-[#0B1B3D]">Rank</div>
+                <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">All-India Rank</div>
                 <div className="text-[11px] font-semibold text-slate-500">
                   {hasUnlockedRank
                     ? isHi
@@ -603,7 +664,7 @@ export default function CbtLeaderboardCard({
                 <div className="w-9 h-9 rounded-xl bg-fuchsia-100 text-fuchsia-700 flex items-center justify-center shrink-0">
                   <UserCheck className="w-4 h-4" />
                 </div>
-                <span className="text-sm font-extrabold text-[#0B1B3D]">Percentile</span>
+                <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-[#0B1B3D]">Percentile</span>
               </div>
               <span className="text-lg font-black text-[#0B1B3D] tabular-nums">
                 {hasUnlockedRank && percentile !== null ? `${percentile}%` : "--"}
@@ -615,7 +676,7 @@ export default function CbtLeaderboardCard({
                 <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
                   <Target className="w-4 h-4" />
                 </div>
-                <span className="text-sm font-extrabold text-[#0B1B3D]">Accuracy</span>
+                <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-[#0B1B3D]">Accuracy</span>
               </div>
               <span className="text-lg font-black text-[#0B1B3D] tabular-nums">{accuracy}%</span>
             </div>
@@ -625,7 +686,7 @@ export default function CbtLeaderboardCard({
                 <div className="w-9 h-9 rounded-xl bg-blue-100 text-[#14347A] flex items-center justify-center shrink-0">
                   <ClipboardList className="w-4 h-4" />
                 </div>
-                <span className="text-sm font-extrabold text-[#0B1B3D]">Qs. Attempted</span>
+                <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-[#0B1B3D]">Questions Attempted</span>
               </div>
               <span className="text-lg font-black text-[#0B1B3D] tabular-nums">
                 {attemptedQs}
@@ -886,11 +947,11 @@ export default function CbtLeaderboardCard({
           {!hasUnlockedRank ? (
             <div className="text-center py-8 text-xs sm:text-sm font-bold text-slate-500">
               {isHi
-                ? "Submit your name above to view the Live Leaderboard."
-                : "Submit your name above to view the Live Leaderboard."}
+                ? "Submit your name above to view the Live Scoreboard."
+                : "Submit your name above to view the Live Scoreboard."}
             </div>
           ) : loading ? (
-            <div className="text-center py-8 text-xs font-bold text-slate-500">Loading Leaderboard...</div>
+            <div className="text-center py-8 text-xs font-bold text-slate-500">Loading Scoreboard...</div>
           ) : (
             <>
               {/* Top 3 Podium */}
@@ -937,7 +998,7 @@ export default function CbtLeaderboardCard({
                 <div className="bg-[#0B1B3D] text-white px-4 py-3 flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold">
                     <Award className="w-4 h-4 text-[#FF9933]" />
-                    <span>Leaderboard</span>
+                    <span>Scoreboard (Top 30)</span>
                   </div>
                   <span className="text-[11px] font-bold text-slate-300">{totalParticipants} Aspirants</span>
                 </div>
@@ -1004,6 +1065,39 @@ export default function CbtLeaderboardCard({
                   </table>
                 </div>
               </div>
+
+              {/* #25 Sticky Bottom Footer Bar: ALWAYS shows current candidate's own Name, Rank (even #500) & Marks */}
+              {(myEntry || studentName) && (
+                <div className="sticky bottom-0 z-20 rounded-2xl bg-[#0B1B3D] text-white border border-sky-400/35 shadow-[0_-6px_20px_rgba(11,27,61,0.28)] px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="inline-flex items-center justify-center min-w-[44px] h-9 px-2 rounded-xl bg-sky-500/20 border border-sky-300/40 text-sky-200 text-xs sm:text-sm font-black tabular-nums shrink-0">
+                      #{myEntry?.rank ?? rank ?? "--"}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs sm:text-sm font-black text-white truncate">
+                          {myEntry?.studentName || studentName || "You"}
+                        </span>
+                        <span className="text-[9px] font-black uppercase bg-sky-400 text-[#0B1B3D] px-1.5 py-0.5 rounded shrink-0">
+                          YOU
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-semibold text-slate-300 tabular-nums">
+                        Accuracy: {myEntry?.accuracy ?? accuracy}% • {formatDuration(myEntry?.timeTakenSec ?? timeTakenSec)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right tabular-nums shrink-0">
+                    <div className="text-sm sm:text-base font-black text-white leading-tight">
+                      {formatNum(myEntry?.score ?? score)}
+                      <span className="text-xs font-bold text-slate-300">/{myEntry?.maxMarks ?? maxMarks}</span>
+                    </div>
+                    <div className="text-[10px] font-bold text-sky-300 uppercase tracking-wider">
+                      Official Score
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>

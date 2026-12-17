@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { CBT_QUESTIONS, BilingualCbtQuestion } from "@/lib/siteData";
 import { loadLiveTests, DEFAULT_LIVE_TESTS } from "@/lib/liveTestsStore";
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
-import CbtLeaderboardCard from "@/components/CbtLeaderboardCard";
+import CbtLeaderboardCard, { type AttemptHistoryItem } from "@/components/CbtLeaderboardCard";
 import DarkModeToggle from "@/components/DarkModeToggle";
 import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
 import CbtSwipeDeck from "@/components/CbtSwipeDeck";
@@ -155,6 +155,7 @@ export default function LiveCbtSimulatorPage() {
   const [submitted, setSubmitted] = useState(false);
   const [dittoPdfLinks, setDittoPdfLinks] = useState<{ question?: string; solEn?: string; solHi?: string }>({});
   const [attemptInfo, setAttemptInfo] = useState<{ attempts: number; firstScore: number; firstMax: number } | null>(null);
+  const [attemptHistory, setAttemptHistory] = useState<AttemptHistoryItem[]>([]);
   const [quizDurationSec, setQuizDurationSec] = useState<number>(3600);
   const [markingScheme, setMarkingScheme] = useState<{ maxMarks?: number; negativeFraction?: string; positiveMarks?: number; negativeMarks?: number }>({});
   const recordedSubmitRef = React.useRef<boolean>(false);
@@ -1217,13 +1218,11 @@ export default function LiveCbtSimulatorPage() {
     const spSeries = (sp.get("series") || "").trim();
     const spTestId = (sp.get("testId") || "").trim();
     const fallbackSeriesUrl = spSeries
-      ? `/test-series?series=${encodeURIComponent(spSeries)}${spTestId ? `&test=${encodeURIComponent(spTestId)}` : ""}`
+      ? `/test-series?series=${encodeURIComponent(spSeries)}${spTestId ? `&testId=${encodeURIComponent(spTestId)}` : ""}`
       : "/test-series";
-    if (window.history.length > 1) {
-      window.history.back();
-    } else {
-      window.location.replace(fallbackSeriesUrl);
-    }
+    // Replace current live-cbt history entry directly so Select Language never gets stuck or loops,
+    // and pressing Back again on Test Series cleanly returns to Home.
+    window.location.replace(fallbackSeriesUrl);
   };
 
   const handlePauseAndExit = () => {
@@ -1348,11 +1347,7 @@ export default function LiveCbtSimulatorPage() {
         return;
       }
       if (showScorecardModal) {
-        if (isScorecardEntryRef.current) {
-          handleExitFromSolutions();
-        } else {
-          setShowScorecardModal(false);
-        }
+        handleExitFromSolutions();
         return;
       }
       if (submitted) {
@@ -1403,8 +1398,8 @@ export default function LiveCbtSimulatorPage() {
         setShowSolFilterSheet(false);
         return;
       }
-      if (showScorecardModal && !isScorecardEntryRef.current) {
-        setShowScorecardModal(false);
+      if (showScorecardModal) {
+        handleExitFromSolutions();
         return;
       }
       if (!showScorecardModal && returnToScorecardRef.current) {
@@ -1420,7 +1415,9 @@ export default function LiveCbtSimulatorPage() {
               ?.scrollIntoView({ behavior: "smooth", block: "center" });
           }, 120);
         }
+        return;
       }
+      handleExitFromSolutions();
     };
 
     window.addEventListener("pagehide", onDirectExitOrHide);
@@ -1760,7 +1757,36 @@ export default function LiveCbtSimulatorPage() {
     }
     if (recordedSubmitRef.current || typeof window === "undefined") return;
     recordedSubmitRef.current = true;
-    if (isSolutionsEntryRef.current) return;
+    if (isSolutionsEntryRef.current) {
+      try {
+        const slugKey = getCbtSlugKey();
+        const raw = window.localStorage.getItem("eca_cbt_attempts_v1");
+        const all: Record<string, any> = raw ? JSON.parse(raw) : {};
+        const existing = all[slugKey];
+        if (existing) {
+          if (Array.isArray(existing.history) && existing.history.length > 0) {
+            setAttemptHistory(existing.history);
+          } else if (existing.attempts > 0) {
+            const analytics = getAnalytics();
+            setAttemptHistory([
+              {
+                attemptNo: 1,
+                score: Number(existing.firstScore ?? analytics.score),
+                maxMarks: Number(existing.firstMax ?? analytics.max),
+                attempted: analytics.correct + analytics.wrong,
+                correct: analytics.correct,
+                wrong: analytics.wrong,
+                skipped: analytics.skipped,
+                accuracy: analytics.accuracy,
+                timeTakenSec: Number(existing.lastTimeTakenSec ?? 1),
+                submittedAt: existing.firstSubmittedAt || existing.lastSubmittedAt,
+              },
+            ]);
+          }
+        }
+      } catch {}
+      return;
+    }
     clearPausedState();
     try {
       const sp = new URLSearchParams(window.location.search);
@@ -1769,39 +1795,81 @@ export default function LiveCbtSimulatorPage() {
       const raw = window.localStorage.getItem("eca_cbt_attempts_v1");
       const all: Record<string, any> = raw ? JSON.parse(raw) : {};
       const prev = all[slugKey];
+      const nowIso = new Date().toISOString();
+      const timeSec = Math.max(1, (quizDurationSec || 7200) - timeLeft);
+      const prevHist: AttemptHistoryItem[] = Array.isArray(prev?.history)
+        ? prev.history
+        : prev && prev.attempts > 0
+        ? [
+            {
+              attemptNo: 1,
+              score: Number(prev.firstScore ?? prev.lastScore ?? 0),
+              maxMarks: Number(prev.firstMax ?? prev.lastMax ?? analytics.max),
+              attempted: Number(prev.firstAttempted ?? Object.keys(prev.lastAnswers || {}).length),
+              correct: Number(prev.firstCorrect ?? 0),
+              wrong: Number(prev.firstWrong ?? 0),
+              skipped: Number(prev.firstSkipped ?? 0),
+              accuracy: Number(prev.firstAccuracy ?? 0),
+              timeTakenSec: Number(prev.lastTimeTakenSec ?? timeSec),
+              submittedAt: prev.firstSubmittedAt || prev.lastSubmittedAt || nowIso,
+            },
+          ]
+        : [];
+      const nextAttemptNo = prev && prev.attempts > 0 ? Number(prev.attempts) + 1 : 1;
+      const newEntry: AttemptHistoryItem = {
+        attemptNo: nextAttemptNo,
+        score: Number(analytics.score),
+        maxMarks: Number(analytics.max),
+        attempted: analytics.correct + analytics.wrong,
+        correct: analytics.correct,
+        wrong: analytics.wrong,
+        skipped: analytics.skipped,
+        accuracy: analytics.accuracy,
+        timeTakenSec: timeSec,
+        submittedAt: nowIso,
+      };
+      const updatedHistory = [...prevHist, newEntry];
       const nextRec = prev && prev.attempts > 0
         ? {
             ...prev,
             testTitle: testTitle || prev.testTitle || undefined,
-            attempts: Number(prev.attempts) + 1,
+            attempts: nextAttemptNo,
             lastScore: analytics.score,
             lastMax: analytics.max,
             lastAnswers: answers,
             lastQuestionTimes: questionTimes,
-            lastTimeTakenSec: Math.max(1, (quizDurationSec || 7200) - timeLeft),
-            lastSubmittedAt: new Date().toISOString(),
+            lastTimeTakenSec: timeSec,
+            lastSubmittedAt: nowIso,
+            history: updatedHistory,
           }
         : {
             attempts: 1,
             firstScore: analytics.score,
             firstMax: analytics.max,
+            firstAttempted: analytics.correct + analytics.wrong,
+            firstCorrect: analytics.correct,
+            firstWrong: analytics.wrong,
+            firstSkipped: analytics.skipped,
+            firstAccuracy: analytics.accuracy,
             lastScore: analytics.score,
             lastMax: analytics.max,
             lastAnswers: answers,
             lastQuestionTimes: questionTimes,
-            lastTimeTakenSec: Math.max(1, (quizDurationSec || 7200) - timeLeft),
+            lastTimeTakenSec: timeSec,
             testTitle: testTitle || undefined,
-            firstSubmittedAt: new Date().toISOString(),
-            lastSubmittedAt: new Date().toISOString(),
+            firstSubmittedAt: nowIso,
+            lastSubmittedAt: nowIso,
+            history: updatedHistory,
           };
       all[slugKey] = nextRec;
       window.localStorage.setItem("eca_cbt_attempts_v1", JSON.stringify(all));
-        pushStudentCloudNow(true);
+      pushStudentCloudNow(true);
       setAttemptInfo({
         attempts: nextRec.attempts,
         firstScore: nextRec.firstScore,
         firstMax: nextRec.firstMax,
       });
+      setAttemptHistory(updatedHistory);
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submitted]);
@@ -2792,6 +2860,7 @@ export default function LiveCbtSimulatorPage() {
                     pct: s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0,
                   }));
                 })()}
+                attemptHistory={attemptHistory}
                 activeTabOverride={scorecardTab}
                 onTabChange={(t) => setScorecardTab(t)}
                 onOpenSolutions={() => setScorecardTab("solutions")}
@@ -2852,28 +2921,37 @@ export default function LiveCbtSimulatorPage() {
                           const u = answers[q.id];
                           const isOk = Boolean(u && u === q.correct);
                           const isBad = Boolean(u && u !== q.correct);
+                          const isSavedItem = Boolean(savedQuestions[q.id]);
                           const rawStem = (lang === "hi" ? q.questionHi : q.questionEn) || q.questionEn || q.questionHi || "";
                           const snippet = rawStem.replace(/\s+/g, " ").trim();
+                          const openSolItem = () => {
+                            returnToScorecardRef.current = { tab: "solutions", scrollIdx: idx };
+                            try {
+                              if (typeof window !== "undefined" && !window.history.state?.ecaSolQuestionView) {
+                                window.history.pushState({ ecaSolQuestionView: true }, "", window.location.href);
+                              }
+                            } catch {}
+                            setReviewFilter("all");
+                            setSolutionIdx(idx);
+                            setShowScorecardModal(false);
+                          };
                           return (
-                            <button
+                            <div
                               key={q.id}
                               id={`sol-list-item-${idx}`}
-                              type="button"
-                              onClick={() => {
-                                returnToScorecardRef.current = { tab: "solutions", scrollIdx: idx };
-                                try {
-                                  if (typeof window !== "undefined" && !window.history.state?.ecaSolQuestionView) {
-                                    window.history.pushState({ ecaSolQuestionView: true }, "", window.location.href);
-                                  }
-                                } catch {}
-                                setReviewFilter("all");
-                                setSolutionIdx(idx);
-                                setShowScorecardModal(false);
+                              role="button"
+                              tabIndex={0}
+                              onClick={openSolItem}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  openSolItem();
+                                }
                               }}
-                              className="eca-cbt-sol-list-row w-full px-3.5 sm:px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 transition"
+                              className="eca-cbt-sol-list-row w-full px-4 sm:px-5 py-4 min-h-[78px] text-left flex items-center gap-3.5 hover:bg-slate-50 transition cursor-pointer"
                             >
                               <span
-                                className={`w-7 h-7 rounded-full shrink-0 text-xs font-extrabold flex items-center justify-center mt-0.5 ${
+                                className={`w-8 h-8 rounded-full shrink-0 text-xs font-black flex items-center justify-center ${
                                   isOk
                                     ? "bg-emerald-600 text-white"
                                     : isBad
@@ -2884,11 +2962,11 @@ export default function LiveCbtSimulatorPage() {
                                 {idx + 1}
                               </span>
                               <div className="flex-1 min-w-0">
-                                <p className="text-xs sm:text-sm font-semibold text-slate-800 line-clamp-2 leading-snug">
+                                <p className="text-[13.5px] sm:text-[15px] font-semibold text-slate-800 line-clamp-2 leading-relaxed">
                                   {snippet}
                                 </p>
                               </div>
-                              <div className="shrink-0 flex items-center gap-1.5 mt-0.5">
+                              <div className="shrink-0 flex items-center gap-1.5">
                                 {isOk ? (
                                   <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 font-black">
                                     <Check className="w-3.5 h-3.5 stroke-[3]" />
@@ -2902,9 +2980,25 @@ export default function LiveCbtSimulatorPage() {
                                     Skipped
                                   </span>
                                 )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleSaveQuestion(q.id);
+                                  }}
+                                  aria-label={isSavedItem ? "Remove Saved Question" : "Save Question"}
+                                  title={isSavedItem ? "Saved" : "Save Question"}
+                                  className={`p-1.5 rounded-lg border transition ${
+                                    isSavedItem
+                                      ? "bg-amber-50 border-amber-300 text-amber-600"
+                                      : "border-transparent text-slate-400 hover:bg-slate-100 hover:text-[#0B1B3D]"
+                                  }`}
+                                >
+                                  <Bookmark className={`w-4 h-4 ${isSavedItem ? "fill-amber-500 text-amber-500" : ""}`} />
+                                </button>
                                 <ChevronRight className="w-4 h-4 text-slate-400" />
                               </div>
-                            </button>
+                            </div>
                           );
                         });
                       })()}
