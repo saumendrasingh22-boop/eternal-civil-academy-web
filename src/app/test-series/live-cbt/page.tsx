@@ -57,6 +57,56 @@ import {
 import { renderExamStem, renderExamExplanation, renderInlineBold } from "@/lib/examTextFormat";
 
 
+
+function EcaTranslateIcon({ className = "w-[18px] h-[18px]" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-hidden="true"
+    >
+      <text
+        x="1.5"
+        y="12.5"
+        fill="currentColor"
+        fontSize="12.5"
+        fontWeight="800"
+        fontFamily="Noto Sans Devanagari, system-ui, sans-serif"
+      >
+        अ
+      </text>
+      <line x1="12.5" y1="5.5" x2="9.5" y2="19.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" opacity="0.45" />
+      <text
+        x="13"
+        y="21.5"
+        fill="currentColor"
+        fontSize="11.5"
+        fontWeight="900"
+        fontFamily="Inter, system-ui, sans-serif"
+      >
+        A
+      </text>
+    </svg>
+  );
+}
+
+function EcaCrispPauseIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      className="w-3 h-3 text-white"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+    >
+      <rect x="3.5" y="2.5" width="3" height="11" rx="0.8" />
+      <rect x="9.5" y="2.5" width="3" height="11" rx="0.8" />
+    </svg>
+  );
+}
+
 function formatCbtSubjectTitle(rawTitle: string, lang: "en" | "hi"): string {
   const clean = String(rawTitle || "").trim();
   if (!clean) return clean;
@@ -721,7 +771,22 @@ export default function LiveCbtSimulatorPage() {
   };
 
   const fontScaleClass =
-    cbtFontScale === 0 ? "eca-cbt-fs-sm" : cbtFontScale === 2 ? "eca-cbt-fs-lg" : "";
+    cbtFontScale === 0 ? "eca-cbt-fs-sm" : cbtFontScale === 2 ? "eca-cbt-fs-xl" : "eca-cbt-fs-md";
+  const [paperTexture, setPaperTexture] = useState<boolean>(false);
+  useEffect(() => {
+    try {
+      setPaperTexture(window.localStorage.getItem("eca_cbt_paper_texture_v1") === "1");
+    } catch {}
+  }, []);
+  const togglePaperTexture = () => {
+    setPaperTexture((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("eca_cbt_paper_texture_v1", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  };
 
   // Post-submit Question Report / Doubt Modal (ONLY available in Solutions Mode)
   const [reportModalOpen, setReportModalOpen] = useState(false);
@@ -1662,7 +1727,7 @@ export default function LiveCbtSimulatorPage() {
     };
 
     return (
-      <div className={`eca-cbt-shell ${fontScaleClass} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
+      <div className={`eca-cbt-shell ${fontScaleClass} ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
         {/* 1. Top Header: Back + Subject + Compact Score | Scorecard + Re-Attempt */}
         <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-xs">
           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -1989,7 +2054,7 @@ export default function LiveCbtSimulatorPage() {
               title="Report Question / Answer Doubt"
               className="p-1 rounded-lg border border-transparent text-slate-500 hover:bg-red-50 hover:text-[#DC2626] transition"
             >
-              <Flag className="w-3.5 h-3.5" />
+              <AlertTriangle className="w-4 h-4" />
             </button>
           </div>
 
@@ -2006,7 +2071,7 @@ export default function LiveCbtSimulatorPage() {
                   aria-label="Change Question Language"
                   className="inline-flex items-center gap-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2 py-1.5 rounded-lg text-xs font-extrabold transition"
                 >
-                  <Languages className="w-4 h-4" />
+                  <EcaTranslateIcon className="w-[18px] h-[18px]" />
                   <ChevronDown className="w-3 h-3 opacity-75" />
                 </button>
                 {showLangMenu && (
@@ -2034,7 +2099,22 @@ export default function LiveCbtSimulatorPage() {
                 )}
               </div>
             )}
-            <DarkModeToggle />
+            <button
+            type="button"
+            onClick={togglePaperTexture}
+            aria-pressed={paperTexture}
+            title={paperTexture ? "Paper Texture: ON (Click for Standard)" : "Switch to Paper Texture Mode"}
+            aria-label="Toggle Paper Texture Mode"
+            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-extrabold transition ${
+              paperTexture
+                ? "bg-[#0B1B3D] border-[#0B1B3D] text-white"
+                : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-[#0B1B3D]"
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">Paper</span>
+          </button>
+          <DarkModeToggle />
           </div>
         </div>
 
@@ -2049,7 +2129,7 @@ export default function LiveCbtSimulatorPage() {
           className="flex-1 overflow-y-auto [overflow-anchor:none] px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
         >
           <div className="max-w-3xl md:max-w-5xl lg:max-w-6xl xl:max-w-[96vw] mx-auto eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 lg:p-8 space-y-5">
-            <div className="text-[15px] sm:text-lg font-bold text-slate-900 leading-relaxed">
+            <div className="eca-q-stem text-[15px] sm:text-lg font-normal text-slate-900 leading-relaxed">
               {renderExamStem(solQText)}
             </div>
 
@@ -2919,7 +2999,7 @@ export default function LiveCbtSimulatorPage() {
   // PRE-START SCREEN 1: New Test Instructions + Default Language Picker
   if (preStartMode === "instructions") {
     return (
-      <div className="eca-cbt-prestart-bg fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+      <div className={`eca-cbt-prestart-bg ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
         {/* Top Bar */}
         <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/60 px-3 sm:px-5 py-3 flex items-center gap-3 shrink-0">
           <button
@@ -2987,22 +3067,39 @@ export default function LiveCbtSimulatorPage() {
                     setSelectedStartLang(v);
                     if (v) setLangWarnMsg("");
                   }}
-                  aria-label="Choose your Default Language"
+                  aria-label="Select language"
                   className={`eca-cbt-prestart-select w-full appearance-none rounded-xl border-[1.5px] px-4 py-3 pr-10 text-sm font-bold bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 transition ${
                     langWarnMsg ? "border-[#E60000] ring-2 ring-[#E60000]/30" : "border-slate-300"
                   }`}
                 >
-                  <option value="">Choose your Default Language</option>
+                  <option value="">Select language</option>
                   <option value="en">English</option>
-                  <option value="hi">हिन्दी (Hindi)</option>
+                  <option value="hi">हिन्दी</option>
                 </select>
                 <ChevronDown className="w-4 h-4 text-slate-500 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
               </div>
             ) : (
               <div className="text-xs font-bold text-slate-600 px-1">
-                Default Language: <span className="text-slate-900">{languageMode === "hi_only" ? "हिन्दी (Hindi)" : "English"}</span>
+                Language: <span className="text-slate-900">{languageMode === "hi_only" ? "हिन्दी" : "English"}</span>
               </div>
             )}
+
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="text-[11px] font-bold text-slate-500">Reading Comfort</span>
+              <button
+                type="button"
+                onClick={togglePaperTexture}
+                aria-pressed={paperTexture}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold border transition ${
+                  paperTexture
+                    ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Paper Texture: {paperTexture ? "ON" : "OFF"}</span>
+              </button>
+            </div>
 
             {langWarnMsg && (
               <p className="text-xs font-extrabold text-[#E60000] px-1">{langWarnMsg}</p>
@@ -3132,7 +3229,7 @@ export default function LiveCbtSimulatorPage() {
   }
 
   return (
-    <div className={`eca-cbt-shell ${fontScaleClass} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
+    <div className={`eca-cbt-shell ${fontScaleClass} ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
       {/* 1. Compact App Top Bar: Test Title + HH:MM:SS Timer | Pause, Submit, 3-Dots Palette (Far-Right Corner) */}
       <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 lg:px-6 py-2.5 lg:h-[58px] flex items-center justify-between gap-2 lg:gap-4 shrink-0 shadow-xs relative z-[10001]">
         <div className="min-w-0 flex-1 lg:flex lg:items-center lg:gap-4">
@@ -3146,8 +3243,8 @@ export default function LiveCbtSimulatorPage() {
             aria-label="Pause Test"
             className="inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-black text-white hover:text-slate-100 tracking-wide tabular-nums mt-0.5 lg:mt-0 py-0.5 lg:py-1 pr-1.5 lg:px-3 -ml-0.5 lg:ml-0 rounded-md lg:rounded-lg lg:bg-white/10 lg:border lg:border-white/20 hover:bg-white/15 transition shrink-0"
           >
-            <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border-2 border-white bg-white/15 shrink-0">
-              <Pause className="w-2.5 h-2.5 fill-white text-white" strokeWidth={3} />
+            <span className="inline-flex items-center justify-center w-[21px] h-[21px] rounded-full border-[1.75px] border-white/95 bg-white/15 shrink-0">
+              <EcaCrispPauseIcon />
             </span>
             <span className="font-black text-white">{formatTime(timeLeft)}</span>
           </button>
@@ -3249,6 +3346,20 @@ export default function LiveCbtSimulatorPage() {
           >
             <Bookmark className={`w-4 h-4 ${isCurrentSaved ? "fill-amber-500 text-amber-500" : ""}`} />
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setReportReason("Wrong Answer Key");
+              setReportNote("");
+              setReportModalOpen(true);
+            }}
+            aria-label="Report Question or Doubt"
+            title="Report Question / Doubt"
+            className="p-1.5 rounded-lg border border-transparent text-slate-500 hover:bg-red-50 hover:text-[#DC2626] transition"
+          >
+            <AlertTriangle className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Center: Premium Eternal Civil Academy Brand Emblem (nudged slightly right so Save icon is clear & unobstructed) */}
@@ -3267,7 +3378,7 @@ export default function LiveCbtSimulatorPage() {
                 title="Change Question Language"
                 className="inline-flex items-center gap-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2 py-1.5 rounded-lg text-xs font-extrabold transition"
               >
-                <Languages className="w-4 h-4" />
+                <EcaTranslateIcon className="w-[18px] h-[18px]" />
                 <ChevronDown className="w-3 h-3 opacity-75" />
               </button>
               {showLangMenu && (
@@ -3296,7 +3407,21 @@ export default function LiveCbtSimulatorPage() {
             </div>
           )}
 
-          {/* Exact Homepage Dark / Light Mode Toggle */}
+          <button
+            type="button"
+            onClick={togglePaperTexture}
+            aria-pressed={paperTexture}
+            title={paperTexture ? "Paper Texture: ON (Click for Standard)" : "Switch to Paper Texture Mode"}
+            aria-label="Toggle Paper Texture Mode"
+            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-extrabold transition ${
+              paperTexture
+                ? "bg-[#0B1B3D] border-[#0B1B3D] text-white"
+                : "bg-slate-100 hover:bg-slate-200 border-slate-300 text-[#0B1B3D]"
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">Paper</span>
+          </button>
           <DarkModeToggle />
         </div>
       </div>
@@ -3309,7 +3434,7 @@ export default function LiveCbtSimulatorPage() {
         className={`flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[340px]" : ""}`}
       >
         <div className="eca-cbt-card max-w-4xl lg:max-w-none mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 lg:p-8 xl:p-10 shadow-xs">
-          <div className="text-base sm:text-lg lg:text-[19px] font-bold text-slate-900 leading-relaxed lg:leading-[1.8]">
+          <div className="eca-q-stem text-base sm:text-lg lg:text-[19px] font-normal text-slate-900 leading-relaxed lg:leading-[1.8]">
             {renderExamStem(questionText)}
           </div>
 
@@ -3346,7 +3471,7 @@ export default function LiveCbtSimulatorPage() {
                   >
                     {opt}
                   </span>
-                  <span className="text-sm sm:text-base lg:text-[16.5px] leading-snug lg:leading-relaxed">
+                  <span className="eca-q-opt-text text-sm sm:text-base lg:text-[16.5px] leading-snug lg:leading-relaxed">
                     {renderInlineBold(
                       optionsMap[opt] || (opt === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : "")
                     )}
@@ -3563,6 +3688,103 @@ export default function LiveCbtSimulatorPage() {
           </div>
         </div>
       )}
+      {/* Live Exam Question Report / Doubt Modal (v153 #7) */}
+      {reportModalOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[10015] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="eca-cbt-card bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-[#DC2626]" />
+                <h3 className="text-sm font-extrabold text-[#0B1B3D]">
+                  {`Report Question #${currentIdx + 1}`}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-500"
+                aria-label="Close Report Modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {["Wrong Answer Key", "Typo / Translation Error", "Question Incomplete", "Explanation Doubt"].map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setReportReason(r)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                    reportReason === r
+                      ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <textarea
+              rows={2}
+              value={reportNote}
+              onChange={(e) => setReportNote(e.target.value)}
+              placeholder="Add a brief note (optional)..."
+              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0B1B3D]"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReportModalOpen(false)}
+                className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={async () => {
+                  setReportBusy(true);
+                  try {
+                    const resp = await fetch("/api/question-reports", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        slug: getCbtSlugKey(),
+                        testTitle: formatCbtSubjectTitle(testTitle, lang),
+                        questionNo: currentIdx + 1,
+                        questionId: currentQ.id,
+                        questionPreview: (questionText || "").slice(0, 160),
+                        reason: reportReason,
+                        note: reportNote.trim(),
+                        lang,
+                      }),
+                    });
+                    if (!resp.ok) throw new Error("Report failed");
+                    setReportModalOpen(false);
+                    setReportToast("Report submitted — our academic team will review it.");
+                    window.setTimeout(() => setReportToast(""), 3000);
+                  } catch {
+                    setReportToast("Could not submit report. Please try again.");
+                    window.setTimeout(() => setReportToast(""), 3500);
+                  } finally {
+                    setReportBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-[#0B1B3D] text-white text-xs font-extrabold hover:bg-[#14347A] disabled:opacity-50"
+              >
+                {reportBusy ? "Submitting..." : "Submit Report"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reportToast && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[10020] bg-[#0B1B3D] text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg">
+          {reportToast}
+        </div>
+      )}
+
     </div>
   );
 }

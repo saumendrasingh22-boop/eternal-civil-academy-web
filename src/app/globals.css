@@ -974,26 +974,30 @@ html.eca-dark .eca-desktop-tab-active {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16) !important;
 }
 
-/* Phase 1 CBT Font Size Control (A- / A+) */
-.eca-cbt-fs-sm .eca-cbt-card .text-base,
-.eca-cbt-fs-sm .eca-cbt-card .sm\:text-lg {
-  font-size: 0.9rem !important;
-  line-height: 1.6 !important;
+/* Repositioned CBT Font Size Control (v153 #18): Small = old normal, Medium (default) = old large, XL = extra-large */
+.eca-cbt-fs-sm .eca-cbt-card .eca-q-stem {
+  font-size: 1.0rem !important;
+  line-height: 1.68 !important;
 }
-.eca-cbt-fs-sm .eca-cbt-card .text-sm,
-.eca-cbt-fs-sm .eca-cbt-card .text-\[15px\] {
-  font-size: 0.82rem !important;
-  line-height: 1.55 !important;
+.eca-cbt-fs-sm .eca-cbt-card .eca-q-opt-text {
+  font-size: 0.92rem !important;
+  line-height: 1.58 !important;
 }
-.eca-cbt-fs-lg .eca-cbt-card .text-base,
-.eca-cbt-fs-lg .eca-cbt-card .sm\:text-lg {
-  font-size: 1.22rem !important;
-  line-height: 1.72 !important;
+.eca-cbt-fs-md .eca-cbt-card .eca-q-stem {
+  font-size: 1.2rem !important;
+  line-height: 1.74 !important;
 }
-.eca-cbt-fs-lg .eca-cbt-card .text-sm,
-.eca-cbt-fs-lg .eca-cbt-card .text-\[15px\] {
-  font-size: 1.08rem !important;
-  line-height: 1.72 !important;
+.eca-cbt-fs-md .eca-cbt-card .eca-q-opt-text {
+  font-size: 1.06rem !important;
+  line-height: 1.65 !important;
+}
+.eca-cbt-fs-xl .eca-cbt-card .eca-q-stem {
+  font-size: 1.38rem !important;
+  line-height: 1.78 !important;
+}
+.eca-cbt-fs-xl .eca-cbt-card .eca-q-opt-text {
+  font-size: 1.2rem !important;
+  line-height: 1.7 !important;
 }
 
 /* Native-App Feel: suppress browser pull-to-refresh bar so in-app PullToRefresh runs without Chrome URL bar */
@@ -1103,4 +1107,97 @@ html.eca-dark .eca-card-outline-btn {
 html.eca-dark .eca-card-outline-btn:hover {
   background-color: rgba(255, 255, 255, 0.10) !important;
   border-color: #FFFFFF !important;
+}
+
+/* ============================================================================
+   7. SIGNATURE PAPER TEXTURE MODE — LIGHT & DARK (v153 #20)
+   - Eliminates harsh digital glare with authentic warm archival/charcoal paper grain
+   ============================================================================ */
+.eca-paper-texture {
+  position: relative;
+}
+.eca-paper-texture::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10025;
+  opacity: 0.055;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+html.eca-dark .eca-paper-texture::after {
+  opacity: 0.075;
+  mix-blend-mode: soft-light;
+}
+
+/* Light Paper Texture — Warm Archival UPSC Booklet Surface (Zero Harsh White) */
+html:not(.eca-dark) .eca-paper-texture,
+html:not(.eca-dark) .eca-paper-texture.eca-cbt-shell {
+  background-color: #EFE8DC !important;
+  color: #241F1A !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-strip,
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-footer {
+  background-color: #F4EEE2 !important;
+  border-color: #DDD3C2 !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-card {
+  background-color: #FAF6EC !important;
+  border-color: #DFD5C3 !important;
+  color: #241F1A !important;
+  box-shadow: 0 2px 12px rgba(72, 58, 38, 0.06) !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-opt {
+  background-color: #F6F0E4 !important;
+  border-color: #D8CEBC !important;
+  color: #28221C !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-opt:hover {
+  background-color: #EFE7D8 !important;
+  border-color: #BBAE97 !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-sol-exp-box {
+  background-color: #F3ECE0 !important;
+  border-color: #DAD0BE !important;
+  color: #26201A !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-drawer {
+  background-color: #F6F0E4 !important;
+  border-color: #DDD3C2 !important;
+}
+
+/* Dark Paper Texture — Calm Matte Charcoal-Linen Surface (Zero Blue-Screen Glare) */
+html.eca-dark .eca-paper-texture,
+html.eca-dark .eca-paper-texture.eca-cbt-shell {
+  background-color: #141517 !important;
+  color: #E6E0D5 !important;
+}
+html.eca-dark .eca-paper-texture .eca-cbt-strip,
+html.eca-dark .eca-paper-texture .eca-cbt-footer {
+  background-color: #1A1B1E !important;
+  border-color: #2C2E33 !important;
+}
+html.eca-dark .eca-paper-texture .eca-cbt-card {
+  background-color: #1E2024 !important;
+  border-color: #31343A !important;
+  color: #E6E0D5 !important;
+}
+html.eca-dark .eca-paper-texture .eca-cbt-opt {
+  background-color: #23252A !important;
+  border-color: #363940 !important;
+  color: #E4DEC8 !important;
+}
+html.eca-dark .eca-paper-texture .eca-cbt-opt:hover {
+  background-color: #2A2D33 !important;
+  border-color: #4A4E57 !important;
+}
+html.eca-dark .eca-paper-texture .eca-cbt-sol-exp-box {
+  background-color: #1A1C20 !important;
+  border-color: #30333A !important;
+  color: #E4DEC8 !important;
+}
+html.eca-dark .eca-paper-texture .eca-cbt-drawer {
+  background-color: #1A1B1E !important;
+  border-color: #2E3036 !important;
 }

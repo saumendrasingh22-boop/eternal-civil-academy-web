@@ -61,15 +61,32 @@ export function formatExamLineText(text: string): string {
   return s.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-export function renderInlineBold(text: string): React.ReactNode {
+const EXAM_KEYWORD_RE =
+  /(\b(?:NOT\s+correct|NOT\s+true|not\s+correct|not\s+true|incorrect|INCORRECT|NOT|correct|CORRECT|Assertion\s*\(A\)|Reason\s*\(R\)|Statement\s*(?:I{1,3}|[1-4])|List\s*[-–]?\s*(?:I{1,2}|[12])|Codes?)\b|(?:सही\s+नहीं\s+है|असत्य\s+है|गलत\s+है|नहीं\s+है|सही\s+है|सत्य\s+है|कथन\s*\(A\)|कारण\s*\(R\)|कथन\s*[1-4]|सूची\s*[-–]?\s*(?:I{1,2}|[12])|कूट\s*:?))/g;
+
+export function renderInlineBold(text: string, autoKeywords = false): React.ReactNode {
   const s = String(text || "");
-  if (!s.includes("**")) return s;
-  const parts = s.split(/(\*\*[^*\n]+?\*\*)/g);
-  return parts.map((part, idx) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+  if (s.includes("**")) {
+    const parts = s.split(/(\*\*[^*\n]+?\*\*)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+        return (
+          <strong key={idx} className="font-extrabold text-[#0B1B3D]">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      return <React.Fragment key={idx}>{part}</React.Fragment>;
+    });
+  }
+  if (!autoKeywords) return s;
+  const kParts = s.split(EXAM_KEYWORD_RE);
+  if (kParts.length <= 1) return s;
+  return kParts.map((part, idx) => {
+    if (idx % 2 === 1 && part) {
       return (
-        <strong key={idx} className="font-extrabold text-[#0B1B3D]">
-          {part.slice(2, -2)}
+        <strong key={idx} className="font-bold text-[#0B1B3D]">
+          {part}
         </strong>
       );
     }
@@ -199,7 +216,7 @@ export function renderExamStem(text: string): React.ReactNode {
                   <tr key={rIdx} className={rIdx % 2 === 0 ? "bg-white" : "bg-slate-50/70"}>
                     {row.map((cell, cIdx) => (
                       <td key={cIdx} className="border border-slate-300 px-3 py-2 align-top text-slate-800">
-                        {renderInlineBold(cell)}
+                        {renderInlineBold(cell, true)}
                       </td>
                     ))}
                   </tr>
