@@ -1036,6 +1036,10 @@ html.dark .text-\[\#C81E1E\]:not(.bg-white) {
    5. DESKTOP & LAPTOP FULL-SCREEN FIT (>= 1024px ONLY — 0% MOBILE CHANGE)
    ============================================================================ */
 @media (min-width: 1024px) {
+  /* Proportional desktop typography & control scale (site-wide + Admin Panel) — 0% mobile change */
+  html {
+    font-size: 17px;
+  }
   .max-w-7xl,
   .max-w-6xl,
   .max-w-5xl {
@@ -1044,6 +1048,11 @@ html.dark .text-\[\#C81E1E\]:not(.bg-white) {
   main .max-w-4xl:not([role="dialog"]),
   article.max-w-4xl {
     max-width: min(96vw, 1680px) !important;
+  }
+}
+@media (min-width: 1440px) {
+  html {
+    font-size: 18px;
   }
 }
 

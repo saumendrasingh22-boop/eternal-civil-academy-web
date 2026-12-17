@@ -3134,9 +3134,9 @@ export default function LiveCbtSimulatorPage() {
   return (
     <div className={`eca-cbt-shell ${fontScaleClass} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
       {/* 1. Compact App Top Bar: Test Title + HH:MM:SS Timer | Pause, Submit, 3-Dots Palette (Far-Right Corner) */}
-      <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-xs">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-xs sm:text-sm font-extrabold text-white truncate leading-tight">
+      <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 lg:px-6 py-2.5 lg:h-[58px] flex items-center justify-between gap-2 lg:gap-4 shrink-0 shadow-xs relative z-[10001]">
+        <div className="min-w-0 flex-1 lg:flex lg:items-center lg:gap-4">
+          <h1 className="text-xs sm:text-sm lg:text-[15px] font-extrabold text-white truncate leading-tight">
             {formatCbtSubjectTitle(testTitle, lang)}
           </h1>
           <button
@@ -3144,7 +3144,7 @@ export default function LiveCbtSimulatorPage() {
             onClick={() => setConfirmModal("pause")}
             title="Pause Test"
             aria-label="Pause Test"
-            className="inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-black text-white hover:text-slate-100 tracking-wide tabular-nums mt-0.5 py-0.5 pr-1.5 -ml-0.5 rounded-md hover:bg-white/10 transition"
+            className="inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-black text-white hover:text-slate-100 tracking-wide tabular-nums mt-0.5 lg:mt-0 py-0.5 lg:py-1 pr-1.5 lg:px-3 -ml-0.5 lg:ml-0 rounded-md lg:rounded-lg lg:bg-white/10 lg:border lg:border-white/20 hover:bg-white/15 transition shrink-0"
           >
             <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border-2 border-white bg-white/15 shrink-0">
               <Pause className="w-2.5 h-2.5 fill-white text-white" strokeWidth={3} />
@@ -3153,7 +3153,7 @@ export default function LiveCbtSimulatorPage() {
           </button>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0 self-end translate-y-[2px]">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0 self-end lg:self-center translate-y-[2px] lg:translate-y-0">
           <button
             type="button"
             onClick={toggleExamFullscreen}
@@ -3212,7 +3212,7 @@ export default function LiveCbtSimulatorPage() {
       </header>
 
       {/* 2. Question Meta Strip: [Q Circle (Green when attempted) | Per-Q Timer | Save Icon] -- [ECA Logo] -- [Language Icon | Dark/Light Toggle] */}
-      <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 shrink-0">
+      <div className={`eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 lg:px-6 py-2 flex items-center justify-between gap-2 shrink-0 transition-[padding] duration-200 ${showPaletteDrawer ? "lg:pr-[340px]" : ""}`}>
         {/* Left: Question Number Circle + Per-Question Timer + Save Question Icon */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <span
@@ -3308,12 +3308,12 @@ export default function LiveCbtSimulatorPage() {
         onIndexChange={(idx) => setCurrentIdx(idx)}
         className={`flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5 transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[340px]" : ""}`}
       >
-        <div className="eca-cbt-card max-w-4xl lg:max-w-none mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 lg:p-8 shadow-xs">
-          <div className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
+        <div className="eca-cbt-card max-w-4xl lg:max-w-none mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 lg:p-8 xl:p-10 shadow-xs">
+          <div className="text-base sm:text-lg lg:text-[19px] font-bold text-slate-900 leading-relaxed lg:leading-[1.8]">
             {renderExamStem(questionText)}
           </div>
 
-          <div className="mt-5 space-y-2.5 sm:space-y-3">
+          <div className="mt-5 lg:mt-6 space-y-2.5 sm:space-y-3 lg:space-y-3.5">
             {optionKeys.map((opt) => {
               const selected = answers[currentQ.id] === opt;
               return (
@@ -3331,10 +3331,10 @@ export default function LiveCbtSimulatorPage() {
                       return { ...prev, [currentQ.id]: opt };
                     })
                   }
-                  className={`w-full text-left p-3.5 rounded-xl border-[1.5px] flex items-start gap-3 transition ${
+                  className={`w-full text-left p-3.5 lg:p-4 rounded-xl border-[1.5px] flex items-start gap-3 lg:gap-4 transition ${
                     selected
-                      ? "eca-cbt-opt-selected border-[#14347A] bg-blue-50/80 font-bold"
-                      : "eca-cbt-opt border-slate-200 hover:border-slate-300 bg-white"
+                      ? "eca-cbt-opt-selected border-[#14347A] bg-blue-50/80 font-bold shadow-xs"
+                      : "eca-cbt-opt border-slate-200 hover:border-slate-300 lg:hover:border-[#14347A]/50 lg:hover:bg-slate-50/80 bg-white"
                   }`}
                 >
                   <span
@@ -3346,7 +3346,7 @@ export default function LiveCbtSimulatorPage() {
                   >
                     {opt}
                   </span>
-                  <span className="text-sm sm:text-base leading-snug">
+                  <span className="text-sm sm:text-base lg:text-[16.5px] leading-snug lg:leading-relaxed">
                     {renderInlineBold(
                       optionsMap[opt] || (opt === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : "")
                     )}
@@ -3360,62 +3360,69 @@ export default function LiveCbtSimulatorPage() {
 
       {/* 4. Single-Row Premium Bottom Bar: ONLY 3 Bold, Clean Outlined Buttons (Mark Review | Previous | Save & Next) — NO Clear Button */}
       <footer className={`eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[320px]" : ""}`}>
-        <div className="max-w-4xl lg:max-w-none mx-auto px-3 sm:px-6 py-2.5 sm:py-3 grid grid-cols-3 gap-2 sm:gap-3">
-          <button
-            type="button"
-            onClick={() =>
-              setMarkedReview((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))
-            }
-            className={`w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] flex items-center justify-center gap-1.5 transition ${
-              markedReview[currentQ.id]
-                ? "eca-cbt-btn-active border-[#0B1B3D] bg-[#0B1B3D] text-white"
-                : "eca-cbt-btn border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50"
-            }`}
-          >
-            <Flag className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Mark Review</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={currentIdx === 0}
-            onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-            className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
-          >
-            Previous
-          </button>
-
-          {currentIdx < questions.length - 1 ? (
+        <div className="max-w-4xl lg:max-w-none mx-auto px-3 sm:px-6 py-2.5 sm:py-3 grid grid-cols-3 lg:flex lg:items-center lg:justify-between gap-2 sm:gap-3">
+          <div className="contents lg:flex lg:items-center lg:gap-4">
             <button
               type="button"
-              onClick={() => setCurrentIdx((i) => i + 1)}
-              className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] hover:bg-slate-50 transition"
+              onClick={() =>
+                setMarkedReview((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))
+              }
+              className={`w-full lg:w-auto lg:min-w-[155px] py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] flex items-center justify-center gap-1.5 transition ${
+                markedReview[currentQ.id]
+                  ? "eca-cbt-btn-active border-[#0B1B3D] bg-[#0B1B3D] text-white"
+                  : "eca-cbt-btn border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50"
+              }`}
             >
-              Save &amp; Next
+              <Flag className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Mark Review</span>
             </button>
-          ) : (
+            <span className="hidden xl:inline-flex items-center text-[11px] font-semibold text-slate-400 select-none">
+              Shortcuts: A–D / 1–4 Select • ← → Navigate • M Mark
+            </span>
+          </div>
+
+          <div className="contents lg:flex lg:items-center lg:gap-3">
             <button
               type="button"
-              onClick={() => setConfirmModal("submit")}
-              className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] hover:bg-slate-50 flex items-center justify-center gap-1 transition"
+              disabled={currentIdx === 0}
+              onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+              className="eca-cbt-btn w-full lg:w-auto lg:min-w-[130px] py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
             >
-              <CheckCircle className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Finish &amp; Submit</span>
+              Previous
             </button>
-          )}
+
+            {currentIdx < questions.length - 1 ? (
+              <button
+                type="button"
+                onClick={() => setCurrentIdx((i) => i + 1)}
+                className="eca-cbt-btn w-full lg:w-auto lg:min-w-[165px] py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-6 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white lg:bg-[#0B1B3D] text-[#0B1B3D] lg:text-white hover:bg-slate-50 lg:hover:bg-[#14347A] transition"
+              >
+                Save &amp; Next
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmModal("submit")}
+                className="eca-cbt-btn w-full lg:w-auto lg:min-w-[175px] py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-6 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white lg:bg-[#0B1B3D] text-[#0B1B3D] lg:text-white hover:bg-slate-50 lg:hover:bg-[#14347A] flex items-center justify-center gap-1 transition"
+              >
+                <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Finish &amp; Submit</span>
+              </button>
+            )}
+          </div>
         </div>
         {/* Subtle Bottom Breathing Strip above phone navigation bar */}
-        <div className="eca-cbt-footer-strip bg-slate-100 border-t border-slate-200 h-3 sm:h-3.5 pb-[env(safe-area-inset-bottom)]" />
+        <div className="eca-cbt-footer-strip lg:hidden bg-slate-100 border-t border-slate-200 h-3 sm:h-3.5 pb-[env(safe-area-inset-bottom)]" />
       </footer>
 
       {/* Question Palette: Mobile keeps 50% slide-over drawer; Tablet/Laptop (md:+) sits side-by-side without overlapping question/buttons */}
       {showPaletteDrawer && (
         <div
-          className="fixed inset-0 z-[10000] bg-black/15 md:bg-transparent md:pointer-events-none flex justify-end"
+          className="fixed inset-0 lg:top-[58px] z-[10000] bg-black/15 md:bg-transparent md:pointer-events-none flex justify-end"
           onClick={() => setShowPaletteDrawer(false)}
         >
           <div
-            className="eca-cbt-drawer pointer-events-auto w-1/2 min-w-[205px] max-w-[320px] md:w-[320px] bg-white h-full shadow-2xl flex flex-col border-l border-slate-200"
+            className="eca-cbt-drawer pointer-events-auto w-1/2 min-w-[205px] max-w-[320px] md:w-[320px] bg-white h-full shadow-2xl lg:shadow-none flex flex-col border-l border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="eca-cbt-header bg-[#0B1B3D] text-white px-3.5 py-3 flex items-center justify-between gap-2">

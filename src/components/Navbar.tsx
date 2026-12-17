@@ -421,9 +421,9 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Tier 2: Desktop Full-Width Mega Bar (All Tabs Directly Visible — Zero More Dropdown, Zero Wasted Gaps) */}
-      <nav className="hidden lg:block bg-white border-b border-slate-200 text-[#0B1B3D] relative z-30">
-        <div className="w-full max-w-[min(98vw,1840px)] mx-auto px-3 lg:px-5 flex items-center justify-between gap-0.5 xl:gap-1 h-11 text-[11px] xl:text-xs font-bold tracking-tight overflow-x-auto eca-no-scrollbar">
+      {/* Tier 2: Desktop Full-Width Mega Bar (ALL-CAPS Executive Tabs — Balanced Spacing, Zero More Dropdown) */}
+      <nav className="hidden lg:block bg-white border-b border-slate-200 text-[#0B1B3D] relative z-30 shadow-[0_1px_2px_rgba(11,27,61,0.04)]">
+        <div className="w-full max-w-[min(98vw,1840px)] mx-auto px-3 lg:px-5 flex items-center justify-between gap-1 xl:gap-1.5 h-12 text-[12px] xl:text-[13px] font-extrabold uppercase tracking-[0.03em] overflow-x-auto eca-no-scrollbar">
           {navLinks.map((item) => {
             const active = isNavActive(item.href);
             return (
@@ -433,15 +433,18 @@ export default function Navbar() {
                 replace={pathname !== "/"}
                 aria-current={active ? "page" : undefined}
                 onClick={(e) => handleNavTabClick(e, item.href)}
-                className={`eca-desktop-tab px-2 xl:px-2.5 py-1.5 rounded-lg flex items-center justify-center gap-1 whitespace-nowrap shrink-0 select-none transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.94] active:translate-y-[0.5px] ${
+                className={`eca-desktop-tab relative px-2.5 xl:px-3 py-2 rounded-lg flex items-center justify-center gap-1 whitespace-nowrap shrink-0 select-none transition-all duration-150 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.95] ${
                   active
-                    ? "eca-desktop-tab-active bg-slate-100 text-[#0B1B3D] font-extrabold border border-slate-300/80 shadow-[inset_0_1px_2px_rgba(11,27,61,0.06)]"
+                    ? "eca-desktop-tab-active bg-slate-100 text-[#0B1B3D] font-black border border-slate-300/90 shadow-xs"
                     : item.highlight && item.href !== "/batches"
-                    ? "text-[#0B1B3D] bg-slate-50/80 border border-transparent hover:bg-slate-100/80 hover:text-[#14347A]"
-                    : "text-slate-700 border border-transparent hover:bg-slate-100/75 hover:text-[#0B1B3D]"
+                    ? "text-[#0B1B3D] bg-slate-50 border border-transparent hover:bg-slate-100 hover:text-[#14347A]"
+                    : "text-slate-800 border border-transparent hover:bg-slate-100/80 hover:text-[#0B1B3D]"
                 }`}
               >
                 <span>{item.label}</span>
+                {active && (
+                  <span className="absolute left-2.5 right-2.5 -bottom-[1px] h-[2.5px] rounded-full bg-[#E60000]" />
+                )}
               </Link>
             );
           })}
