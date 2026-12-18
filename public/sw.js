@@ -1,5 +1,5 @@
-const STATIC_CACHE = "eca-static-v33";
-const PAGE_CACHE = "eca-pages-v33";
+const STATIC_CACHE = "eca-static-v34";
+const PAGE_CACHE = "eca-pages-v34";
 const PRECACHE_URLS = [
   "/logo.jpg",
   "/logo-cbt.png",
@@ -102,7 +102,7 @@ self.addEventListener("fetch", (event) => {
   if (req.mode === "navigate" || isCacheableApi) {
     event.respondWith(
       caches.open(PAGE_CACHE).then((cache) =>
-        fetchWithTimeout(req, 2800)
+        fetchWithTimeout(req, 5500)
           .then((res) => {
             if (res && res.ok) cache.put(req, res.clone());
             return res;
