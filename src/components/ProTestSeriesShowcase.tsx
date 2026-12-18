@@ -1251,7 +1251,7 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
 
                         {/* Row 2 (Single Line): Q. Paper PDF -> व्याख्या PDF (HI) -> Sol-PDF (EN) — locked like Solutions until test is submitted */}
                         {hasAnyPdf && (() => {
-                          const pdfsUnlocked = !slugKey || isAttempted;
+                          const pdfsUnlocked = true;
                           const lockedTip = isHi
                             ? "PDF डाउनलोड करने के लिए पहले टेस्ट सबमिट करें"
                             : "Submit the test first to unlock PDFs";
