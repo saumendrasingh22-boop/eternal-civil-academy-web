@@ -6,6 +6,7 @@ import {
   collectProgramQuizSlugs,
   deleteOrphanedAssets,
   purgeDeletedTestsData,
+  purgeDeletedProgramRecords,
 } from "@/lib/backendCleanup";
 import {
   isTestTimeReached,
@@ -293,17 +294,27 @@ export async function POST(req: NextRequest) {
       const err = await savePrograms(next);
       if (err) return NextResponse.json({ error: err }, { status: 500 });
 
-      // Cascade-delete all linked quizzes, leaderboards, question reports, banners & PDFs
-      let cleaned = { quizzesRemoved: 0, leaderboardsRemoved: 0, reportsRemoved: 0, assetsRemoved: 0 };
+      // v180 Deep Cascade-Delete: wipe quizzes, leaderboards, reports, banners, PDFs, payment orders & student enrollments
+      let cleaned = {
+        quizzesRemoved: 0,
+        leaderboardsRemoved: 0,
+        reportsRemoved: 0,
+        assetsRemoved: 0,
+        ordersRemoved: 0,
+        studentSyncsCleaned: 0,
+      };
       if (targetProg) {
         const sb = getSupabaseAdmin();
         const stillInUseUrls = new Set(next.flatMap((pr) => collectProgramAssetUrls(pr)));
         const stillInUseSlugs = new Set(next.flatMap((pr) => collectProgramQuizSlugs(pr)));
-        const [assetsRemoved, dbCleaned] = await Promise.all([
+        const targetSlugs = collectProgramQuizSlugs(targetProg);
+        const exclusiveDeletedSlugs = targetSlugs.filter((s) => !stillInUseSlugs.has(s));
+        const [assetsRemoved, dbCleaned, progRecordsCleaned] = await Promise.all([
           deleteOrphanedAssets(sb, collectProgramAssetUrls(targetProg), stillInUseUrls),
-          purgeDeletedTestsData(sb, collectProgramQuizSlugs(targetProg), stillInUseSlugs),
+          purgeDeletedTestsData(sb, targetSlugs, stillInUseSlugs),
+          purgeDeletedProgramRecords(sb, targetProg.id, targetProg.slug || "", exclusiveDeletedSlugs),
         ]);
-        cleaned = { ...dbCleaned, assetsRemoved };
+        cleaned = { ...dbCleaned, ...progRecordsCleaned, assetsRemoved };
       }
       return NextResponse.json({ ok: true, total: next.length, cleaned });
     }

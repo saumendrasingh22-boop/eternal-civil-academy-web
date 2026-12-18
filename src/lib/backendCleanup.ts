@@ -300,3 +300,142 @@ export function collectBatchAssetUrls(batch: any): string[] {
   }
   return urls.map(normUrl).filter(Boolean);
 }
+
+
+/**
+ * v180 Deep Cascade Purge for a deleted Test Series Program:
+ * Permanently wipes ALL payment orders, student enrollments, attempts, paused drafts,
+ * and saved questions linked to the deleted Test Series across Supabase so zero orphan bytes remain.
+ */
+export async function purgeDeletedProgramRecords(
+  sb: SupabaseClient | null,
+  programId: string,
+  programSlug: string,
+  deletedTestSlugs: Array<string | undefined | null>
+): Promise<{ ordersRemoved: number; studentSyncsCleaned: number }> {
+  const out = { ordersRemoved: 0, studentSyncsCleaned: 0 };
+  if (!sb) return out;
+
+  const idSet = new Set(
+    [String(programId || "").trim(), String(programSlug || "").trim()].filter(Boolean)
+  );
+  const slugSet = new Set(
+    deletedTestSlugs.map((s) => String(s || "").trim()).filter(Boolean)
+  );
+  if (idSet.size === 0 && slugSet.size === 0) return out;
+
+  const idList = Array.from(idSet);
+
+  await Promise.allSettled([
+    // 1. Permanently delete all payment & enrollment rows for this Test Series from `upi_orders`
+    (async () => {
+      if (idList.length === 0) return;
+      const { data, error } = await sb
+        .from("upi_orders")
+        .delete()
+        .in("item_id", idList)
+        .select("id");
+      if (!error && Array.isArray(data)) {
+        out.ordersRemoved += data.length;
+      }
+    })(),
+
+    // 2. Scrub deleted Test Series enrollments, orders, attempts, paused drafts & saved questions from every `student_sync:*` row
+    (async () => {
+      const { data: rows, error } = await sb
+        .from("site_cms_state")
+        .select("state_key, state_value")
+        .like("state_key", "student_sync:%");
+      if (error || !Array.isArray(rows) || rows.length === 0) return;
+
+      const updates: Array<{ state_key: string; state_value: any; updated_at: string }> = [];
+      const nowIso = new Date().toISOString();
+
+      for (const row of rows) {
+        const key = String(row?.state_key || "");
+        const val = row?.state_value;
+        if (!key.startsWith("student_sync:") || !val || typeof val !== "object") continue;
+
+        let changed = false;
+        const nextVal: any = { ...val };
+
+        // Remove enrollment/payment orders for this program
+        if (Array.isArray(nextVal.orders) && idSet.size > 0) {
+          const filteredOrders = nextVal.orders.filter((o: any) => {
+            const oid = String(o?.itemId || o?.item_id || "").trim();
+            const oslug = String(o?.itemSlug || o?.slug || "").trim();
+            return !idSet.has(oid) && !idSet.has(oslug);
+          });
+          if (filteredOrders.length !== nextVal.orders.length) {
+            nextVal.orders = filteredOrders;
+            changed = true;
+          }
+        }
+
+        // Remove completed test attempts for all tests in this deleted series
+        if (nextVal.attempts && typeof nextVal.attempts === "object" && !Array.isArray(nextVal.attempts) && slugSet.size > 0) {
+          const nextAttempts = { ...nextVal.attempts };
+          let attChanged = false;
+          for (const k of Object.keys(nextAttempts)) {
+            if (slugSet.has(k) || slugSet.has(String(nextAttempts[k]?.slug || "").trim())) {
+              delete nextAttempts[k];
+              attChanged = true;
+            }
+          }
+          if (attChanged) {
+            nextVal.attempts = nextAttempts;
+            changed = true;
+          }
+        }
+
+        // Remove paused drafts for all tests in this deleted series
+        if (nextVal.paused && typeof nextVal.paused === "object" && !Array.isArray(nextVal.paused) && slugSet.size > 0) {
+          const nextPaused = { ...nextVal.paused };
+          let pChanged = false;
+          for (const k of Object.keys(nextPaused)) {
+            if (slugSet.has(k) || slugSet.has(String(nextPaused[k]?.slug || "").trim())) {
+              delete nextPaused[k];
+              pChanged = true;
+            }
+          }
+          if (pChanged) {
+            nextVal.paused = nextPaused;
+            changed = true;
+          }
+        }
+
+        // Remove saved/bookmarked questions belonging to tests in this deleted series
+        if (nextVal.savedQuestions && typeof nextVal.savedQuestions === "object" && !Array.isArray(nextVal.savedQuestions)) {
+          const nextSaved = { ...nextVal.savedQuestions };
+          let sqChanged = false;
+          for (const k of Object.keys(nextSaved)) {
+            const entry = nextSaved[k];
+            const eSlug = String(entry?.slug || entry?.testSlug || "").trim();
+            const eProg = String(entry?.programId || entry?.seriesSlug || "").trim();
+            const keyMatchesSlug = Array.from(slugSet).some((s) => k === s || k.startsWith(s + "::") || k.startsWith(s + ":"));
+            if (keyMatchesSlug || (eSlug && slugSet.has(eSlug)) || (eProg && idSet.has(eProg))) {
+              delete nextSaved[k];
+              sqChanged = true;
+            }
+          }
+          if (sqChanged) {
+            nextVal.savedQuestions = nextSaved;
+            changed = true;
+          }
+        }
+
+        if (changed) {
+          nextVal.syncedAt = nowIso;
+          updates.push({ state_key: key, state_value: nextVal, updated_at: nowIso });
+        }
+      }
+
+      if (updates.length > 0) {
+        await sb.from("site_cms_state").upsert(updates, { onConflict: "state_key" });
+        out.studentSyncsCleaned = updates.length;
+      }
+    })(),
+  ]);
+
+  return out;
+}
