@@ -932,39 +932,15 @@ def _render_options_html(options: dict[str, str]) -> str:
     base_keys = ["a", "b", "c", "d"]
     has_all_four = all(k in options for k in base_keys)
 
-    # 1. Paired options ("Left — Right") -> crisp aligned 4-column table
-    if has_all_four:
-        parsed_pairs = []
-        for k in base_keys:
-            val = options[k]
-            if "\n" not in val and len(_PAIR_OPT_SPLIT_RE.findall(val)) == 1:
-                m = _PAIR_OPT_SPLIT_RE.split(val, maxsplit=1)
-                if len(m) == 3 and m[0].strip() and m[2].strip():
-                    parsed_pairs.append((k, m[0].strip(), m[1], m[2].strip()))
-        if len(parsed_pairs) == 4:
-            max_l_vis = max(_visual_char_len(r[1]) for r in parsed_pairs)
-            l_pct = max(9, min(38, int(max_l_vis * 1.35 + 2)))
-            rows = []
-            for k, left_t, dash_ch, right_t in parsed_pairs:
-                rows.append(
-                    f'<div class="pair-row">'
-                    f'<div class="pair-lbl">({k})</div>'
-                    f'<div class="pair-left" style="width:{l_pct}%;">{html.escape(left_t)}</div>'
-                    f'<div class="pair-dash">{html.escape(dash_ch)}</div>'
-                    f'<div class="pair-right">{html.escape(right_t)}</div>'
-                    f'</div>'
-                )
-            if "e" in options:
-                rows.append(
-                    f'<div class="pair-row">'
-                    f'<div class="pair-lbl">(e)</div>'
-                    f'<div class="pair-e">{html.escape(options["e"])}</div>'
-                    f'</div>'
-                )
-            return f'<div class="opt-pair-table">{"".join(rows)}</div>'
+    # 1. Paired options ("Left — Right") render cleanly as full-width single-line options (step 3 below),
+    #    avoiding narrow fixed-% left columns that break words like "किलिमंजा / रो".
+    has_paired_dash = has_all_four and all(
+        "\n" not in options[k] and len(_PAIR_OPT_SPLIT_RE.findall(options[k])) == 1
+        for k in base_keys
+    )
 
     # 2. Short options -> compact 2x2 grid (pure flex divs, zero nested table!)
-    if has_all_four and all(
+    if has_all_four and not has_paired_dash and all(
         _visual_char_len(options[k]) <= 16 and "\n" not in options[k] for k in base_keys
     ):
         extra_row = ""
@@ -1014,39 +990,15 @@ def _render_option_blocks(options: dict[str, str], allow_grid: bool = True) -> l
     base_keys = ["a", "b", "c", "d"]
     has_all_four = all(k in options for k in base_keys)
 
-    # 1. Paired options ("Left — Right") -> each option is its own aligned row
-    if has_all_four:
-        parsed_pairs = []
-        for k in base_keys:
-            val = options[k]
-            if "\n" not in val and len(_PAIR_OPT_SPLIT_RE.findall(val)) == 1:
-                m = _PAIR_OPT_SPLIT_RE.split(val, maxsplit=1)
-                if len(m) == 3 and m[0].strip() and m[2].strip():
-                    parsed_pairs.append((k, m[0].strip(), m[1], m[2].strip()))
-        if len(parsed_pairs) == 4:
-            max_l_vis = max(_visual_char_len(r[1]) for r in parsed_pairs)
-            l_pct = max(12, min(46, int(max_l_vis * 2.35 + 2.5)))
-            rows = []
-            for k, left_t, dash_ch, right_t in parsed_pairs:
-                rows.append(
-                    f'<div class="pair-row">'
-                    f'<div class="pair-lbl">({k})</div>'
-                    f'<div class="pair-left" style="width:{l_pct}%;">{html.escape(left_t)}</div>'
-                    f'<div class="pair-dash">{html.escape(dash_ch)}</div>'
-                    f'<div class="pair-right">{html.escape(right_t)}</div>'
-                    f'</div>'
-                )
-            if "e" in options:
-                rows.append(
-                    f'<div class="pair-row">'
-                    f'<div class="pair-lbl">(e)</div>'
-                    f'<div class="pair-e">{html.escape(options["e"])}</div>'
-                    f'</div>'
-                )
-            return rows
+    # 1. Paired options ("Left — Right") render cleanly as full-width single-line options (step 3 below),
+    #    keeping short pairs on 1 line and wrapping long pairs smoothly with clean hanging indent.
+    has_paired_dash = has_all_four and all(
+        "\n" not in options[k] and len(_PAIR_OPT_SPLIT_RE.findall(options[k])) == 1
+        for k in base_keys
+    )
 
     # 2. Short options -> 2x2 grid emitted as 2-3 separate rows
-    if allow_grid and _is_short_grid_eligible(options):
+    if allow_grid and not has_paired_dash and _is_short_grid_eligible(options):
         rows = [
             (
                 '<div class="opt-grid-row">'
