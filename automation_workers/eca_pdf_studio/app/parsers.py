@@ -191,11 +191,20 @@ _DOT_OPT_RE = re.compile(r"^([a-e])\.\s+(.+)$")
 
 # Match List-I / List-II detection (supports List-I/II, List-1/2, सूची-I/II, सूची-1/2)
 _LIST_HEADER_RE = re.compile(
-    r"^(List\s*[-\s]?\s*(?:I|1)\b.*?)\s+(List\s*[-\s]?\s*(?:II|2)\b.*)$",
+    r"^(List\s*[-–—:\s]?\s*(?:I|1)\b.*?)\s+(List\s*[-–—:\s]?\s*(?:II|2)\b.*)$",
     flags=re.IGNORECASE,
 )
 _LIST_HEADER_HI_RE = re.compile(
-    r"^(सूची\s*[-\s]?\s*(?:I|1)\b.*?)\s+(सूची\s*[-\s]?\s*(?:II|2)\b.*)$"
+    r"^(सूची\s*[-–—:\s]?\s*(?:I|1|१)\b.*?)\s+(सूची\s*[-–—:\s]?\s*(?:II|2|२)\b.*)$"
+)
+# Stacked single-list header (e.g. "List-I", "List-I (Committee)", "सूची-I : विषय", "सूची-II (नदी):")
+_STACKED_LIST1_HDR_RE = re.compile(
+    r"^(?:सूची|List)\s*[-–—:\s]?\s*(?:I|1|१)(?:\s*\([^)]{1,60}\)|\s*[:\-–—]\s*[^:\n]{1,55})?\s*[:\-–—]?\s*$",
+    flags=re.IGNORECASE,
+)
+_STACKED_LIST2_HDR_RE = re.compile(
+    r"^(?:सूची|List)\s*[-–—:\s]?\s*(?:II|2|२)(?:\s*\([^)]{1,60}\)|\s*[:\-–—]\s*[^:\n]{1,55})?\s*[:\-–—]?\s*$",
+    flags=re.IGNORECASE,
 )
 # Supports BOTH directions:
 # 1) (a)-(e)/(A)-(E)/(क)-(ङ) on left paired with 1.-5./(1)-(5)/i.-v./I.-V. on right
@@ -206,9 +215,25 @@ _LIST_ROW_RE = re.compile(
 _LIST_ROW_REV_RE = re.compile(
     r"^(?:\(([1-5]|i{1,3}|iv|v|I{1,3}|IV|V)\)|([1-5]|i{1,3}|iv|v|I{1,3}|IV|V)[.)])\s+(.+?)\s+((?:\([a-eA-Eक-ङ]\)|[a-eA-Eक-ङ][.)])\s+.+)$"
 )
-# Extra right-only row when List-II has 5 items and List-I has 4 items (e.g. "5. पांडिचेरी" or "E. पांडिचेरी")
-_LIST_RIGHT_ONLY_RE = re.compile(
-    r"^((?:\([1-5]\)|[1-5][.)]|\((?:i{1,3}|iv|v|I{1,3}|IV|V)\)|(?:i{1,3}|iv|I{1,3}|IV|V)[.)]|\([a-eA-Eक-ङ]\)|[a-eA-Eक-ङ][.)])\s+.+)$"
+# Extra right-only row when List-II has 5 items and List-I has 4 items (split by numeric vs alpha family!)
+_LIST_RIGHT_NUM_RE = re.compile(
+    r"^((?:\([1-5]\)|[1-5][.)]|\((?:i{1,3}|iv|v|I{1,3}|IV|V)\)|(?:i{1,3}|iv|I{1,3}|IV|V)[.)])\s+.+)$"
+)
+_LIST_RIGHT_ALPHA_RE = re.compile(
+    r"^((?:\([a-eA-Eक-ङ]\)|[a-eA-Eक-ङ][.)])\s+.+)$"
+)
+# Stacked match-list item (1-5, i-v, a-e, A-E, क-ङ)
+_STACKED_ITEM_RE = re.compile(
+    r"^(?:\([1-5]\)|[1-5][.)]|\((?:i{1,3}|iv|v|I{1,3}|IV|V)\)|(?:i{1,3}|iv|v|I{1,3}|IV|V)[.)]|\([a-eA-Eक-ङ]\)|[a-eA-Eक-ङ][.)])\s+.+$"
+)
+# Detects MCQ option lines like "(A) A-2, B-1, C-3, D-4" or "(E) Not Attempted" so they are NEVER swallowed into a match table!
+_MCQ_CODE_OPT_RE = re.compile(
+    r"^(?:\([a-eA-E]\)|[a-eA-E]\))\s+(?:[a-dA-D1-4]\s*[-–—]\s*[1-4a-dA-DiIvV]|Not\s+Attempted|प्रयास\s+नहीं\s+किया|None\s+of\s+the\s+above|उपर्युक्त\s+में\s+से)",
+    flags=re.IGNORECASE,
+)
+_CLOSING_INSTRUCTION_RE = re.compile(
+    r"^(?:Select\s+the|Choose\s+the|Which\s+of\s+the|Code\s*:|Codes\s*:|नीचे\s+दिए|सही\s+उत्तर|सही\s+कूट|कूट\s*:|उपर्युक्त)",
+    flags=re.IGNORECASE,
 )
 
 
@@ -222,37 +247,56 @@ def _clean_trailing_and_noise(text: str) -> str:
     return text.strip()
 
 
+def _is_valid_right_only_row(rs: str, right_is_alpha: bool, data_row_count: int) -> bool:
+    """Only allow a 5th right-only continuation row when it matches the right column's label family and is NOT an MCQ option."""
+    if _MCQ_CODE_OPT_RE.match(rs):
+        return False
+    if right_is_alpha:
+        # Must be E./(E)/e./(e)/ङ. when 4 rows exist; NEVER swallow (A)-(D) MCQ options!
+        if data_row_count >= 4 and re.match(r"^(?:\([a-dA-D]\)|[a-dA-D]\))\s+", rs):
+            return False
+        return bool(_LIST_RIGHT_ALPHA_RE.match(rs))
+    else:
+        return bool(_LIST_RIGHT_NUM_RE.match(rs))
+
+
 def _convert_match_lists_to_pipe_table(body_text: str) -> str:
     """
-    Detects raw List-I / List-II rows such as:
-        List-I (Buddhist Council)       List-II (President)
-        a. First Buddhist Council       1. Moggaliputta Tissa
-    and converts them to pipe-delimited markdown table lines so pdf_engine renders
-    them as crisp Drishti-style aligned 2-column match tables.
+    Detects BOTH:
+      1) Side-by-side List-I / List-II rows (alpha-left/num-right OR num-left/alpha-right)
+      2) Stacked List-I + items followed by List-II + items
+    and converts them to pipe-delimited markdown table lines so CBT & pdf_engine
+    always render crisp aligned 2-column match tables without mixing List-I & List-II.
     """
     lines = body_text.split("\n")
     out: list[str] = []
     i = 0
     while i < len(lines):
         s = lines[i].strip()
+        # Case 1: Side-by-side header ("List-I ... List-II ...")
         hm = _LIST_HEADER_RE.match(s) or _LIST_HEADER_HI_RE.match(s)
         if hm:
             table_rows = [(hm.group(1).strip(), hm.group(2).strip())]
+            right_is_alpha = False
             j = i + 1
             while j < len(lines):
                 rs = lines[j].strip()
                 if not rs:
                     j += 1
                     continue
-                rm = _LIST_ROW_RE.match(rs) or _LIST_ROW_REV_RE.match(rs)
+                rm_fwd = _LIST_ROW_RE.match(rs)
+                rm_rev = None if rm_fwd else _LIST_ROW_REV_RE.match(rs)
+                rm = rm_fwd or rm_rev
                 if rm:
+                    if rm_rev:
+                        right_is_alpha = True
                     lbl = rm.group(1) or rm.group(2)
                     left_text = rm.group(3).strip()
                     right_cell = rm.group(4).strip()
                     left_cell = f"({lbl}) {left_text}" if rs.startswith("(") else f"{lbl}. {left_text}"
                     table_rows.append((left_cell, right_cell))
                     j += 1
-                elif len(table_rows) >= 2 and _LIST_RIGHT_ONLY_RE.match(rs):
+                elif len(table_rows) >= 2 and _is_valid_right_only_row(rs, right_is_alpha, len(table_rows) - 1):
                     table_rows.append(("", rs))
                     j += 1
                 else:
@@ -262,6 +306,50 @@ def _convert_match_lists_to_pipe_table(body_text: str) -> str:
                     out.append(f"| {left_c} | {right_c} |")
                 i = j
                 continue
+
+        # Case 2: Stacked List-I + items followed by List-II + items
+        if _STACKED_LIST1_HDR_RE.match(s):
+            hdr1 = s.rstrip(":-–— ").strip()
+            j = i + 1
+            items1: list[str] = []
+            while j < len(lines):
+                rs = lines[j].strip()
+                if not rs:
+                    j += 1
+                    continue
+                if _STACKED_LIST2_HDR_RE.match(rs):
+                    break
+                if _STACKED_ITEM_RE.match(rs) and not _MCQ_CODE_OPT_RE.match(rs):
+                    items1.append(rs)
+                    j += 1
+                else:
+                    break
+            if len(items1) >= 2 and j < len(lines) and _STACKED_LIST2_HDR_RE.match(lines[j].strip()):
+                hdr2 = lines[j].strip().rstrip(":-–— ").strip()
+                j += 1
+                items2: list[str] = []
+                while j < len(lines):
+                    rs = lines[j].strip()
+                    if not rs:
+                        j += 1
+                        continue
+                    if _CLOSING_INSTRUCTION_RE.match(rs) or _MCQ_CODE_OPT_RE.match(rs):
+                        break
+                    if _STACKED_ITEM_RE.match(rs):
+                        items2.append(rs)
+                        j += 1
+                    else:
+                        break
+                if len(items2) >= 2:
+                    n_rows = max(len(items1), len(items2))
+                    out.append(f"| {hdr1} | {hdr2} |")
+                    for k in range(n_rows):
+                        l_c = items1[k] if k < len(items1) else ""
+                        r_c = items2[k] if k < len(items2) else ""
+                        out.append(f"| {l_c} | {r_c} |")
+                    i = j
+                    continue
+
         out.append(lines[i])
         i += 1
     return "\n".join(out)
@@ -333,24 +421,66 @@ def _split_body_and_options(block_text: str) -> tuple[str, dict[str, str], str]:
 
     in_match_list = False
     match_row_count = 0
-    for ln in expanded_lines:
+    match_right_is_alpha = False
+    stacked_stage = 0  # 0 = none, 1 = inside List-I items, 2 = inside List-II items
+    for idx_ln, ln in enumerate(expanded_lines):
         s_ln = ln.strip()
         if not current_opt:
+            # Side-by-side header
             if _LIST_HEADER_RE.match(s_ln) or _LIST_HEADER_HI_RE.match(s_ln):
                 in_match_list = True
                 match_row_count = 0
+                match_right_is_alpha = False
+                stacked_stage = 0
                 body_lines.append(strip_emojis(ln))
                 continue
             if in_match_list:
-                if _LIST_ROW_RE.match(s_ln) or _LIST_ROW_REV_RE.match(s_ln):
+                rm_fwd = _LIST_ROW_RE.match(s_ln)
+                rm_rev = None if rm_fwd else _LIST_ROW_REV_RE.match(s_ln)
+                if rm_fwd or rm_rev:
+                    if rm_rev:
+                        match_right_is_alpha = True
                     match_row_count += 1
                     body_lines.append(strip_emojis(ln))
                     continue
-                if match_row_count >= 1 and _LIST_RIGHT_ONLY_RE.match(s_ln):
+                if match_row_count >= 1 and _is_valid_right_only_row(s_ln, match_right_is_alpha, match_row_count):
                     body_lines.append(strip_emojis(ln))
                     continue
-                # Any other line (e.g. 'कूट:', 'Code:', or '(A) a-3, ...') exits the match-list block
+                # Any other line (e.g. 'कूट:', 'Code:', or '(A) A-2, B-1, ...') exits the match-list block
                 in_match_list = False
+
+            # Stacked List-I / List-II protection (prevents List-II (A)-(D) items from being hijacked as MCQ options!)
+            if _STACKED_LIST1_HDR_RE.match(s_ln):
+                stacked_stage = 1
+                body_lines.append(strip_emojis(ln))
+                continue
+            if stacked_stage == 1:
+                if _STACKED_LIST2_HDR_RE.match(s_ln):
+                    stacked_stage = 2
+                    body_lines.append(strip_emojis(ln))
+                    continue
+                if _STACKED_ITEM_RE.match(s_ln) and not _MCQ_CODE_OPT_RE.match(s_ln):
+                    body_lines.append(strip_emojis(ln))
+                    continue
+                stacked_stage = 0
+            elif stacked_stage == 2:
+                if _CLOSING_INSTRUCTION_RE.match(s_ln) or _MCQ_CODE_OPT_RE.match(s_ln):
+                    stacked_stage = 0
+                elif _STACKED_ITEM_RE.match(s_ln):
+                    # Also ensure we don't accidentally swallow real MCQ options if there is no closing instruction:
+                    # Check if remaining lines still contain another (A)...(D) option block later!
+                    has_later_opts = any(
+                        _PAREN_OPT_RE.match(expanded_lines[k].strip())
+                        for k in range(idx_ln + 1, len(expanded_lines))
+                        if _MCQ_CODE_OPT_RE.match(expanded_lines[k].strip()) or _CLOSING_INSTRUCTION_RE.match(expanded_lines[k].strip())
+                    )
+                    # If this line is NOT parenthesized (e.g. "A. ...", "a. ...", "1. ...") OR there are later MCQ options, it's a List-II item!
+                    if (not _PAREN_OPT_RE.match(s_ln)) or has_later_opts:
+                        body_lines.append(strip_emojis(ln))
+                        continue
+                    stacked_stage = 0
+                else:
+                    stacked_stage = 0
 
         opt_parsed = _match_option_line(
             ln, allow_dot_opts=allow_dot_opts, in_match_list=in_match_list

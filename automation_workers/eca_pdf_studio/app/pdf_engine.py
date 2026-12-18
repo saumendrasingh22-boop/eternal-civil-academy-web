@@ -609,17 +609,17 @@ _CLOSING_Q_START_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Match-list headers (e.g. सूची-I, सूची-II, सूची - I (शब्द), सूची-II (विशेषताएँ):, List-I, List-II (Author))
+# Match-list headers (e.g. सूची-I, सूची-II, सूची - I (शब्द), सूची-II : विशेषताएँ, List-I, List-II (Author), List-II - River)
 _LIST_HDR_RE = re.compile(
-    r"^(?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2|१|२)(?:\s*\([^)]*\))?\s*[:\-–—]?\s*$",
+    r"^(?:सूची|List)\s*[-–—:\s]?\s*(?:I{1,2}|1|2|१|२)(?:\s*\([^)]{1,60}\)|\s*[:\-–—]\s*[^:\n]{1,55})?\s*[:\-–—]?\s*$",
     re.IGNORECASE,
 )
 _LIST_HDR_PREFIX_RE = re.compile(
-    r"^((?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2|१|२)(?:\s*\([^)]*\))?\s*[:\-–—]?)\s+(?=\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[a-eA-Eक-ङ][.)])",
+    r"^((?:सूची|List)\s*[-–—:\s]?\s*(?:I{1,2}|1|2|१|२)(?:\s*\([^)]{1,60}\))?\s*[:\-–—]?)\s+(?=\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[a-eA-Eक-ङ][.)])",
     re.IGNORECASE,
 )
 _INLINE_LIST2_SPLIT_RE = re.compile(
-    r"\s+(?=(?:सूची|List)\s*[-–—:]?\s*(?:II|2|२)(?:\s*\([^)]*\))?(?:\s*[:\-–—]?\s*$|\s+(?:\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[a-eA-Eक-ङ][.)])))",
+    r"\s+(?=(?:सूची|List)\s*[-–—:\s]?\s*(?:II|2|२)(?:\s*\([^)]{1,60}\))?(?:\s*[:\-–—]?\s*$|\s+(?:\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[a-eA-Eक-ङ][.)])))",
     re.IGNORECASE,
 )
 _ROMAN_ITEM_RE = re.compile(r"^(\([ivxIVX]{1,4}\)|[ivxIVX]{1,4}[.)])\s+(.+)$")
@@ -676,7 +676,7 @@ def _expand_inline_match_lists(lines: list[str]) -> list[str]:
                     sub = sub.strip()
                     if sub:
                         out.append(sub)
-            elif in_list_section and (_ALPHA_LIST_ITEM_RE.match(part) or _HI_ALPHA_ITEM_RE.match(part)) and _INLINE_ALPHA_SPLIT_RE.search(part):
+            elif in_list_section and (_ALPHA_LIST_ITEM_RE.match(part) or _HI_ALPHA_ITEM_RE.match(part)) and len(_INLINE_ALPHA_SPLIT_RE.findall(part)) >= 2:
                 for sub in _INLINE_ALPHA_SPLIT_RE.split(part):
                     sub = sub.strip()
                     if sub:
@@ -2072,21 +2072,30 @@ tr.q-row-last td.col-hi {{
     break-inside: auto;
 }}
 .match-row {{
-    display: block;
+    display: table;
+    table-layout: fixed;
     width: 100%;
-    break-inside: auto;
+    border-collapse: collapse;
+    break-inside: avoid;
 }}
 .match-cell {{
-    display: inline-block;
+    display: table-cell;
     vertical-align: top;
-    width: 49%;
-    padding: 0.4mm 1mm 0.4mm 0;
+    width: 50%;
+    padding: 0.55mm 1.8mm 0.55mm 0.8mm;
     box-sizing: border-box;
     text-align: left;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}}
+.match-cell + .match-cell {{
+    border-left: 0.45pt solid #cbd5e1;
+    padding-left: 2.0mm;
 }}
 .match-hdr {{
     font-weight: 700;
-    padding-bottom: 0.6mm;
+    padding-bottom: 0.85mm;
+    border-bottom: 0.55pt solid #94a3b8;
 }}
 .q-opts {{
     margin-top: 0.7mm;
@@ -2414,16 +2423,32 @@ body {{
     text-align: left;
     break-inside: auto;
 }}
-.match-row {{ display: block; width: 100%; break-inside: auto; }}
+.match-row {{
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+    border-collapse: collapse;
+    break-inside: avoid;
+}}
 .match-cell {{
-    display: inline-block;
+    display: table-cell;
     vertical-align: top;
-    width: 49%;
-    padding: 0.4mm 1mm 0.4mm 0;
+    width: 50%;
+    padding: 0.55mm 1.8mm 0.55mm 0.8mm;
     box-sizing: border-box;
     text-align: left;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
 }}
-.match-hdr {{ font-weight: 700; padding-bottom: 0.6mm; }}
+.match-cell + .match-cell {{
+    border-left: 0.45pt solid #cbd5e1;
+    padding-left: 2.0mm;
+}}
+.match-hdr {{
+    font-weight: 700;
+    padding-bottom: 0.85mm;
+    border-bottom: 0.55pt solid #94a3b8;
+}}
 .opt-grid {{ width: 100%; break-inside: auto; }}
 .opt-grid-row {{ display: block; width: 100%; break-inside: auto; }}
 .opt-grid-cell {{
@@ -2785,21 +2810,30 @@ a.key-link {{
     break-inside: auto;
 }}
 .match-row {{
-    display: block;
+    display: table;
+    table-layout: fixed;
     width: 100%;
-    break-inside: auto;
+    border-collapse: collapse;
+    break-inside: avoid;
 }}
 .match-cell {{
-    display: inline-block;
+    display: table-cell;
     vertical-align: top;
-    width: 49%;
-    padding: 0.4mm 2mm 0.4mm 0;
+    width: 50%;
+    padding: 0.55mm 2.0mm 0.55mm 0.8mm;
     box-sizing: border-box;
     text-align: left;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}}
+.match-cell + .match-cell {{
+    border-left: 0.45pt solid #cbd5e1;
+    padding-left: 2.2mm;
 }}
 .match-hdr {{
     font-weight: 700;
-    padding-bottom: 0.6mm;
+    padding-bottom: 0.85mm;
+    border-bottom: 0.55pt solid #94a3b8;
 }}
 .sol-item {{
     margin-bottom: 3.2mm;
