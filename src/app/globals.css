@@ -10,6 +10,10 @@
    ============================================================================ */
 
 @layer base {
+  html,
+  body {
+    overflow-x: clip;
+  }
   body {
     background-color: #F2F4F7;
     color: #162238;
@@ -1495,16 +1499,9 @@ html.eca-dark .eca-nav-sliding-pill {
 html.eca-dark .eca-nav-sliding-bar {
   background: #F87171 !important;
 }
-.eca-swipe-peek-panel {
-  background: #F2F4F7;
-  color: #122344;
-  border-left: 1px solid rgba(18, 35, 68, 0.10);
-  border-right: 1px solid rgba(18, 35, 68, 0.10);
-  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.10), 8px 0 24px rgba(15, 23, 42, 0.10);
-}
-html.eca-dark .eca-swipe-peek-panel {
-  background: #0E1420 !important;
-  color: #F1F5F9 !important;
-  border-color: rgba(255, 255, 255, 0.10) !important;
-  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45), 8px 0 24px rgba(0, 0, 0, 0.45) !important;
+/* v173: Pin fixed mobile bottom nav cleanly to GPU layer so it never hides or jumps on scroll */
+.eca-main-bottom-nav {
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  backface-visibility: hidden;
 }
