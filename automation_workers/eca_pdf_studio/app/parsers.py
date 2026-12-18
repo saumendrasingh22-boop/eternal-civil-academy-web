@@ -197,13 +197,18 @@ _LIST_HEADER_RE = re.compile(
 _LIST_HEADER_HI_RE = re.compile(
     r"^(सूची\s*[-\s]?\s*(?:I|1)\b.*?)\s+(सूची\s*[-\s]?\s*(?:II|2)\b.*)$"
 )
-# Supports (a)-(e), a)-e), a.-e., (A)-(E), A.-E., (क)-(ङ), क.-ङ. paired with 1.-5., 1)-5), i.-v., I.-V.
+# Supports BOTH directions:
+# 1) (a)-(e)/(A)-(E)/(क)-(ङ) on left paired with 1.-5./(1)-(5)/i.-v./I.-V. on right
+# 2) 1.-5./(1)-(5)/i.-v. on left paired with (a)-(e)/(A)-(E)/A.-E./(क)-(ङ) on right
 _LIST_ROW_RE = re.compile(
-    r"^(?:\(([a-eA-E]|[क-ङ])\)|([a-eA-E]|[क-ङ])[.)])\s+(.+?)\s+((?:[1-5]|i{1,3}|iv|I{1,3}|IV|V)[.)]\s+.+)$"
+    r"^(?:\(([a-eA-E]|[क-ङ])\)|([a-eA-E]|[क-ङ])[.)])\s+(.+?)\s+((?:\([1-5]\)|[1-5][.)]|\((?:i{1,3}|iv|v|I{1,3}|IV|V)\)|(?:i{1,3}|iv|I{1,3}|IV|V)[.)])\s+.+)$"
 )
-# Extra right-only row when List-II has 5 items and List-I has 4 items (e.g. "5. पांडिचेरी")
+_LIST_ROW_REV_RE = re.compile(
+    r"^(?:\(([1-5]|i{1,3}|iv|v|I{1,3}|IV|V)\)|([1-5]|i{1,3}|iv|v|I{1,3}|IV|V)[.)])\s+(.+?)\s+((?:\([a-eA-Eक-ङ]\)|[a-eA-Eक-ङ][.)])\s+.+)$"
+)
+# Extra right-only row when List-II has 5 items and List-I has 4 items (e.g. "5. पांडिचेरी" or "E. पांडिचेरी")
 _LIST_RIGHT_ONLY_RE = re.compile(
-    r"^((?:[1-5]|i{1,3}|iv|I{1,3}|IV|V)[.)]\s+.+)$"
+    r"^((?:\([1-5]\)|[1-5][.)]|\((?:i{1,3}|iv|v|I{1,3}|IV|V)\)|(?:i{1,3}|iv|I{1,3}|IV|V)[.)]|\([a-eA-Eक-ङ]\)|[a-eA-Eक-ङ][.)])\s+.+)$"
 )
 
 
@@ -239,7 +244,7 @@ def _convert_match_lists_to_pipe_table(body_text: str) -> str:
                 if not rs:
                     j += 1
                     continue
-                rm = _LIST_ROW_RE.match(rs)
+                rm = _LIST_ROW_RE.match(rs) or _LIST_ROW_REV_RE.match(rs)
                 if rm:
                     lbl = rm.group(1) or rm.group(2)
                     left_text = rm.group(3).strip()
@@ -272,7 +277,7 @@ def _match_option_line(
     """
     s = ln.strip()
     # Inside a Match-List block, NEVER hijack '(a) ... 1. ...' rows as options!
-    if in_match_list and _LIST_ROW_RE.match(s):
+    if in_match_list and (_LIST_ROW_RE.match(s) or _LIST_ROW_REV_RE.match(s)):
         return None
     m = _PAREN_OPT_RE.match(s)
     if m:
@@ -281,7 +286,7 @@ def _match_option_line(
         if not rest.startswith(":"):
             return key, rest
     if allow_dot_opts:
-        if _LIST_ROW_RE.match(s):
+        if _LIST_ROW_RE.match(s) or _LIST_ROW_REV_RE.match(s):
             return None
         m2 = _DOT_OPT_RE.match(s)
         if m2:
@@ -318,7 +323,7 @@ def _split_body_and_options(block_text: str) -> tuple[str, dict[str, str], str]:
     for ln in lines:
         s = ln.strip()
         # Do NOT split Match List header/rows on spaces
-        if _LIST_HEADER_RE.match(s) or _LIST_HEADER_HI_RE.match(s) or _LIST_ROW_RE.match(s):
+        if _LIST_HEADER_RE.match(s) or _LIST_HEADER_HI_RE.match(s) or _LIST_ROW_RE.match(s) or _LIST_ROW_REV_RE.match(s):
             expanded_lines.append(s)
             continue
         parts = re.split(r"(?=\s{2,}(?:\([a-eA-E]\)|[a-eA-E]\))\s)", ln)
@@ -337,7 +342,7 @@ def _split_body_and_options(block_text: str) -> tuple[str, dict[str, str], str]:
                 body_lines.append(strip_emojis(ln))
                 continue
             if in_match_list:
-                if _LIST_ROW_RE.match(s_ln):
+                if _LIST_ROW_RE.match(s_ln) or _LIST_ROW_REV_RE.match(s_ln):
                     match_row_count += 1
                     body_lines.append(strip_emojis(ln))
                     continue

@@ -609,24 +609,26 @@ _CLOSING_Q_START_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Match-list headers (e.g. सूची-I, सूची-II, सूची - I (शब्द), List-I, List-II (Author))
+# Match-list headers (e.g. सूची-I, सूची-II, सूची - I (शब्द), सूची-II (विशेषताएँ):, List-I, List-II (Author))
 _LIST_HDR_RE = re.compile(
-    r"^(?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2)(?:\s*\([^)]*\))?\s*[:\-–—]?\s*$",
+    r"^(?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2|१|२)(?:\s*\([^)]*\))?\s*[:\-–—]?\s*$",
     re.IGNORECASE,
 )
 _LIST_HDR_PREFIX_RE = re.compile(
-    r"^((?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2)(?:\s*\([^)]*\))?\s*[:\-–—]?)\s+(?=\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[A-Dक-ङ][.)])",
+    r"^((?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2|१|२)(?:\s*\([^)]*\))?\s*[:\-–—]?)\s+(?=\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[a-eA-Eक-ङ][.)])",
     re.IGNORECASE,
 )
 _INLINE_LIST2_SPLIT_RE = re.compile(
-    r"\s+(?=(?:सूची|List)\s*[-–—:]?\s*(?:II|2)(?:\s*\([^)]*\))?(?:\s*[:\-–—]?\s*$|\s+(?:\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[A-Dक-ङ][.)])))",
+    r"\s+(?=(?:सूची|List)\s*[-–—:]?\s*(?:II|2|२)(?:\s*\([^)]*\))?(?:\s*[:\-–—]?\s*$|\s+(?:\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[a-eA-Eक-ङ][.)])))",
     re.IGNORECASE,
 )
 _ROMAN_ITEM_RE = re.compile(r"^(\([ivxIVX]{1,4}\)|[ivxIVX]{1,4}[.)])\s+(.+)$")
-_ALPHA_LIST_ITEM_RE = re.compile(r"^(\([A-D]\)|[A-D][.)])\s+(.+)$")
+_ALPHA_LIST_ITEM_RE = re.compile(r"^(\([a-eA-E]\)|[a-eA-E][.)])\s+(.+)$")
 _NUM_PAREN_ITEM_RE = re.compile(r"^(\(\d{1,2}\)|\d{1,2}\))\s+(.+)$")
 _HI_ALPHA_ITEM_RE = re.compile(r"^(\([क-ङ]\)|[क-ङ][.)])\s+(.+)$")
-_INLINE_ROMAN_SPLIT_RE = re.compile(r"\s+(?=\((?:ii|iii|iv|v|vi|II|III|IV|V|VI)\)\s+)")
+_INLINE_ROMAN_SPLIT_RE = re.compile(r"\s+(?=(?:\((?:ii|iii|iv|v|vi|II|III|IV|V|VI)\)|(?:ii|iii|iv|v|vi|II|III|IV|V|VI)[.)])\s+)")
+_INLINE_ALPHA_SPLIT_RE = re.compile(r"\s+(?=(?:\([B-Eb-e]\)|[B-Eb-e][.)]|\([ख-ङ]\)|[ख-ङ][.)])\s+)")
+_INLINE_NUM_SPLIT_RE = re.compile(r"\s+(?=(?:\([2-5]\)|[2-5][.)])\s+)")
 
 
 def _is_match_list_item(ln: str) -> bool:
@@ -668,9 +670,19 @@ def _expand_inline_match_lists(lines: list[str]) -> list[str]:
                 out.append(part)
                 in_list_section = True
                 continue
-            # Inside a सूची-I / सूची-II section, split inline "(i) ... (ii) ... (iii) ... (iv) ..."
+            # Inside a सूची-I / सूची-II section, split inline Roman (i)..(iv), Alpha A..D / (A)..(D), or Numbered 1..4 items
             if in_list_section and _ROMAN_ITEM_RE.match(part) and _INLINE_ROMAN_SPLIT_RE.search(part):
                 for sub in _INLINE_ROMAN_SPLIT_RE.split(part):
+                    sub = sub.strip()
+                    if sub:
+                        out.append(sub)
+            elif in_list_section and (_ALPHA_LIST_ITEM_RE.match(part) or _HI_ALPHA_ITEM_RE.match(part)) and _INLINE_ALPHA_SPLIT_RE.search(part):
+                for sub in _INLINE_ALPHA_SPLIT_RE.split(part):
+                    sub = sub.strip()
+                    if sub:
+                        out.append(sub)
+            elif in_list_section and (_STMT_LINE_RE.match(part) or _NUM_PAREN_ITEM_RE.match(part)) and _INLINE_NUM_SPLIT_RE.search(part):
+                for sub in _INLINE_NUM_SPLIT_RE.split(part):
                     sub = sub.strip()
                     if sub:
                         out.append(sub)
