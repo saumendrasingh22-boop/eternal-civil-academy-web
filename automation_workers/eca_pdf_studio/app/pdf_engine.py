@@ -516,6 +516,44 @@ _AR_LABEL_RE = re.compile(
 _CODE_LINE_RE = re.compile(r"^(Codes?\s*[:\-–—]?|कूट\s*[:\-–—]?)\s*$", flags=re.IGNORECASE)
 
 
+def _should_stack_match_rows(rows: list[tuple[str, str]], max_side_len: int = 30) -> bool:
+    """
+    Decides whether a Match-the-Following table should render side-by-side (2 columns)
+    or stacked (List-I on top, List-II below, each item on its own clean line):
+      - Short items (<= max_side_len chars in every cell, e.g. river/city/year/short name) -> crisp 2-column side-by-side
+      - Long items (> max_side_len chars in any cell, e.g. multi-word clauses/descriptions) -> clean stacked List-I then List-II
+    """
+    if len(rows) < 2:
+        return False
+    data_rows = rows[1:]
+    max_data = max(
+        (max(len(l.strip()), len(r.strip())) for l, r in data_rows),
+        default=0,
+    )
+    hdr_l, hdr_r = rows[0]
+    max_hdr = max(len(hdr_l.strip()), len(hdr_r.strip()))
+    return (max_data > max_side_len) or (max_hdr > max_side_len + 10)
+
+
+def _render_stacked_match_blocks(rows: list[tuple[str, str]]) -> list[str]:
+    """Renders List-I (header + each item on its own line) followed by List-II (header + each item on its own line)."""
+    if not rows:
+        return []
+    hdr_l, hdr_r = rows[0]
+    left_items = [l.strip() for l, _ in rows[1:] if l and l.strip()]
+    right_items = [r.strip() for _, r in rows[1:] if r and r.strip()]
+    blks: list[str] = []
+    if hdr_l.strip():
+        blks.append(f'<div class="match-stack-hdr">{html.escape(hdr_l.strip())}</div>')
+    for it in left_items:
+        blks.append(f'<div class="match-stack-item">{html.escape(it)}</div>')
+    if hdr_r.strip():
+        blks.append(f'<div class="match-stack-hdr match-stack-hdr2">{html.escape(hdr_r.strip())}</div>')
+    for it in right_items:
+        blks.append(f'<div class="match-stack-item">{html.escape(it)}</div>')
+    return blks
+
+
 def _format_question_body(text: str) -> str:
     """
     Formats question body to authentic UPSC/BPSC/Drishti exam-paper standards:
@@ -535,38 +573,49 @@ def _format_question_body(text: str) -> str:
             i += 1
             continue
 
-        # Stacked सूची-I / सूची-II (or List-I / List-II) -> crisp 2-column match table
+        # Stacked सूची-I / सूची-II (or List-I / List-II) -> adaptive 2-column or clean stacked
         stacked = _try_consume_stacked_match_lists(lines, i)
         if stacked is not None:
             m_rows, next_i = stacked
-            rows_html = []
-            for r_idx, (c_left, c_right) in enumerate(m_rows):
-                cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
-                rows_html.append(
-                    f'<div class="match-row"><div class="{cls}">{html.escape(c_left)}</div><div class="{cls}">{html.escape(c_right)}</div></div>'
-                )
-            out.append(f'<div class="match-table">{"".join(rows_html)}</div>')
+            if _should_stack_match_rows(m_rows, max_side_len=46):
+                out.append(f'<div class="match-stack-wrap">{"".join(_render_stacked_match_blocks(m_rows))}</div>')
+            else:
+                rows_html = []
+                for r_idx, (c_left, c_right) in enumerate(m_rows):
+                    cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
+                    rows_html.append(
+                        f'<div class="match-row"><div class="{cls}">{html.escape(c_left)}</div><div class="{cls}">{html.escape(c_right)}</div></div>'
+                    )
+                out.append(f'<div class="match-table">{"".join(rows_html)}</div>')
             i = next_i
             continue
 
-        # Match List table
+        # Match List table -> adaptive 2-column (short items) or clean stacked (long items)
         if ln.startswith("|") and "|" in ln[1:]:
             t_lines = []
             while i < len(lines) and lines[i].strip().startswith("|"):
                 t_lines.append(lines[i].strip())
                 i += 1
-            rows_html = []
-            for r_idx, tl in enumerate(t_lines):
+            parsed_rows = []
+            for tl in t_lines:
                 if all(ch in "|-: " for ch in tl):
                     continue
-                cells = [html.escape(c.strip()) for c in tl.strip("|").split("|")]
-                cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
-                row_divs = "".join(f'<div class="{cls}">{c}</div>' for c in cells)
-                rows_html.append(f'<div class="match-row">{row_divs}</div>')
-            if rows_html:
-                out.append(
-                    f'<div class="match-table">{"".join(rows_html)}</div>'
-                )
+                parts = [c.strip() for c in tl.strip("|").split("|")]
+                if len(parts) == 2:
+                    parsed_rows.append((parts[0], parts[1]))
+            if len(parsed_rows) >= 2 and _should_stack_match_rows(parsed_rows, max_side_len=46):
+                out.append(f'<div class="match-stack-wrap">{"".join(_render_stacked_match_blocks(parsed_rows))}</div>')
+            else:
+                rows_html = []
+                for r_idx, tl in enumerate(t_lines):
+                    if all(ch in "|-: " for ch in tl):
+                        continue
+                    cells = [html.escape(c.strip()) for c in tl.strip("|").split("|")]
+                    cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
+                    row_divs = "".join(f'<div class="{cls}">{c}</div>' for c in cells)
+                    rows_html.append(f'<div class="match-row">{row_divs}</div>')
+                if rows_html:
+                    out.append(f'<div class="match-table">{"".join(rows_html)}</div>')
             continue
 
         # Numbered statements inside question (1. ..., 2. ..., 3. ...)
@@ -756,7 +805,7 @@ def _try_consume_stacked_match_lists(lines: list[str], start_idx: int) -> tuple[
     return rows, j
 
 
-def _format_question_body_blocks(text: str) -> list[str]:
+def _format_question_body_blocks(text: str, max_side_len: int = 30) -> list[str]:
     """Splits a question body into clean full-width logical HTML blocks (stem, each match row, each statement, A/R, closing line) so WeasyPrint wraps naturally across the full column width while splitting questions smoothly across page boundaries."""
     if not text:
         return [""]
@@ -769,30 +818,43 @@ def _format_question_body_blocks(text: str) -> list[str]:
             i += 1
             continue
 
-        # Stacked सूची-I / सूची-II (or List-I / List-II) -> crisp 2-column exam-paper match table!
+        # Stacked सूची-I / सूची-II (or List-I / List-II) -> adaptive 2-column (short) or clean stacked (long)!
         stacked = _try_consume_stacked_match_lists(lines, i)
         if stacked is not None:
             m_rows, next_i = stacked
-            for r_idx, (c_left, c_right) in enumerate(m_rows):
-                cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
-                row_divs = f'<div class="{cls}">{html.escape(c_left)}</div><div class="{cls}">{html.escape(c_right)}</div>'
-                blocks.append(f'<div class="match-table-row"><div class="match-row">{row_divs}</div></div>')
+            if _should_stack_match_rows(m_rows, max_side_len=max_side_len):
+                blocks.extend(_render_stacked_match_blocks(m_rows))
+            else:
+                for r_idx, (c_left, c_right) in enumerate(m_rows):
+                    cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
+                    row_divs = f'<div class="{cls}">{html.escape(c_left)}</div><div class="{cls}">{html.escape(c_right)}</div>'
+                    blocks.append(f'<div class="match-table-row"><div class="match-row">{row_divs}</div></div>')
             i = next_i
             continue
 
-        # Match List table -> emit EACH row as its own atomic micro-block
+        # Match List table -> adaptive 2-column (short items) or clean stacked (long items)
         if ln.startswith("|") and "|" in ln[1:]:
             t_lines = []
             while i < len(lines) and lines[i].strip().startswith("|"):
                 t_lines.append(lines[i].strip())
                 i += 1
-            for r_idx, tl in enumerate(t_lines):
+            parsed_rows = []
+            for tl in t_lines:
                 if all(ch in "|-: " for ch in tl):
                     continue
-                cells = [html.escape(c.strip()) for c in tl.strip("|").split("|")]
-                cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
-                row_divs = "".join(f'<div class="{cls}">{c}</div>' for c in cells)
-                blocks.append(f'<div class="match-table-row"><div class="match-row">{row_divs}</div></div>')
+                parts = [c.strip() for c in tl.strip("|").split("|")]
+                if len(parts) == 2:
+                    parsed_rows.append((parts[0], parts[1]))
+            if len(parsed_rows) >= 2 and _should_stack_match_rows(parsed_rows, max_side_len=max_side_len):
+                blocks.extend(_render_stacked_match_blocks(parsed_rows))
+            else:
+                for r_idx, tl in enumerate(t_lines):
+                    if all(ch in "|-: " for ch in tl):
+                        continue
+                    cells = [html.escape(c.strip()) for c in tl.strip("|").split("|")]
+                    cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
+                    row_divs = "".join(f'<div class="{cls}">{c}</div>' for c in cells)
+                    blocks.append(f'<div class="match-table-row"><div class="match-row">{row_divs}</div></div>')
             continue
 
         # Standalone List header (fallback if only 1 list is present)
@@ -2097,6 +2159,30 @@ tr.q-row-last td.col-hi {{
     padding-bottom: 0.85mm;
     border-bottom: 0.55pt solid #94a3b8;
 }}
+.match-stack-wrap {{
+    margin: 0.9mm 0 1.0mm 0;
+    break-inside: auto;
+}}
+.match-stack-hdr {{
+    font-weight: 700;
+    font-size: 0.94em;
+    margin: 1.0mm 0 0.45mm 0;
+    padding-bottom: 0.35mm;
+    border-bottom: 0.45pt solid #cbd5e1;
+    break-after: avoid;
+}}
+.match-stack-hdr2 {{
+    margin-top: 1.8mm;
+}}
+.match-stack-item {{
+    font-size: 0.92em;
+    line-height: 1.35;
+    margin: 0.35mm 0 0.35mm 1.2mm;
+    padding-left: 4.5mm;
+    text-indent: -4.5mm;
+    text-align: left;
+    break-inside: avoid;
+}}
 .q-opts {{
     margin-top: 0.7mm;
     text-align: left;
@@ -2448,6 +2534,30 @@ body {{
     font-weight: 700;
     padding-bottom: 0.85mm;
     border-bottom: 0.55pt solid #94a3b8;
+}}
+.match-stack-wrap {{
+    margin: 0.9mm 0 1.0mm 0;
+    break-inside: auto;
+}}
+.match-stack-hdr {{
+    font-weight: 700;
+    font-size: 0.94em;
+    margin: 1.0mm 0 0.45mm 0;
+    padding-bottom: 0.35mm;
+    border-bottom: 0.45pt solid #cbd5e1;
+    break-after: avoid;
+}}
+.match-stack-hdr2 {{
+    margin-top: 1.8mm;
+}}
+.match-stack-item {{
+    font-size: 0.92em;
+    line-height: 1.35;
+    margin: 0.35mm 0 0.35mm 1.2mm;
+    padding-left: 4.5mm;
+    text-indent: -4.5mm;
+    text-align: left;
+    break-inside: avoid;
 }}
 .opt-grid {{ width: 100%; break-inside: auto; }}
 .opt-grid-row {{ display: block; width: 100%; break-inside: auto; }}
@@ -2834,6 +2944,30 @@ a.key-link {{
     font-weight: 700;
     padding-bottom: 0.85mm;
     border-bottom: 0.55pt solid #94a3b8;
+}}
+.match-stack-wrap {{
+    margin: 0.9mm 0 1.0mm 0;
+    break-inside: auto;
+}}
+.match-stack-hdr {{
+    font-weight: 700;
+    font-size: 0.94em;
+    margin: 1.0mm 0 0.45mm 0;
+    padding-bottom: 0.35mm;
+    border-bottom: 0.45pt solid #cbd5e1;
+    break-after: avoid;
+}}
+.match-stack-hdr2 {{
+    margin-top: 1.8mm;
+}}
+.match-stack-item {{
+    font-size: 0.92em;
+    line-height: 1.35;
+    margin: 0.35mm 0 0.35mm 1.2mm;
+    padding-left: 4.5mm;
+    text-indent: -4.5mm;
+    text-align: left;
+    break-inside: avoid;
 }}
 .sol-item {{
     margin-bottom: 3.2mm;
