@@ -48,15 +48,15 @@ export default function MobileBottomNav() {
   const [pressedHref, setPressedHref] = useState<string | null>(null);
   const pressTimerRef = useRef<number | null>(null);
 
-  // Real-time refs for 60/120fps finger tracking (zero React re-renders during drag)
+  // Zero-rerender DOM refs for true 60/120fps 1:1 finger tracking
   const pillTrackRef = useRef<HTMLDivElement | null>(null);
-  const peekPanelRef = useRef<HTMLDivElement | null>(null);
-  const peekBarRef = useRef<HTMLDivElement | null>(null);
+  const leftPeekRef = useRef<HTMLDivElement | null>(null);
+  const rightPeekRef = useRef<HTMLDivElement | null>(null);
+  const leftBarRef = useRef<HTMLDivElement | null>(null);
+  const rightBarRef = useRef<HTMLDivElement | null>(null);
   const pendingEnterDirRef = useRef<"next" | "prev" | null>(null);
   const commitTimerRef = useRef<number | null>(null);
 
-  const [peekTargetIdx, setPeekTargetIdx] = useState<number | null>(null);
-  const [peekSide, setPeekSide] = useState<"right" | "left">("right");
   const [optimisticIdx, setOptimisticIdx] = useState<number | null>(null);
 
   const curPath = (pathname || "/").replace(/\/+$/, "") || "/";
@@ -65,12 +65,36 @@ export default function MobileBottomNav() {
   );
   const displayActiveIdx = optimisticIdx !== null ? optimisticIdx : routeActiveIdx;
 
-  // Clear optimistic highlight once route actually arrives
+  const prevItem = routeActiveIdx > 0 ? NAV_ITEMS[routeActiveIdx - 1] : null;
+  const nextItem = routeActiveIdx >= 0 && routeActiveIdx < NAV_ITEMS.length - 1 ? NAV_ITEMS[routeActiveIdx + 1] : null;
+
+  // Clear optimistic highlight & hide any peek panels once route arrives
   useEffect(() => {
     setOptimisticIdx(null);
+    const hidePeek = (el: HTMLDivElement | null, dir: "left" | "right") => {
+      if (!el) return;
+      el.style.transition = "opacity 140ms ease-out";
+      el.style.opacity = "0";
+      window.setTimeout(() => {
+        el.style.visibility = "hidden";
+        el.style.transition = "none";
+        el.style.transform = dir === "right" ? "translate3d(100%, 0, 0)" : "translate3d(-100%, 0, 0)";
+        el.style.opacity = "1";
+      }, 150);
+    };
+    hidePeek(leftPeekRef.current, "left");
+    hidePeek(rightPeekRef.current, "right");
   }, [pathname]);
 
-  // Smooth directional slide-in when arriving on a new tab via swipe or tab tap
+  // Keep sliding pill synced with active tab (no inline React transform prop so drag is never overwritten!)
+  useIsomorphicLayoutEffect(() => {
+    const pill = pillTrackRef.current;
+    if (!pill || displayActiveIdx < 0) return;
+    pill.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)";
+    pill.style.transform = `translate3d(${displayActiveIdx * 100}%, 0, 0)`;
+  }, [displayActiveIdx]);
+
+  // Smooth directional slide-in when arriving on a new tab
   useIsomorphicLayoutEffect(() => {
     const dir = pendingEnterDirRef.current;
     if (!dir || typeof document === "undefined") return;
@@ -79,15 +103,15 @@ export default function MobileBottomNav() {
     const mainEl = document.querySelector("main") as HTMLElement | null;
     if (!mainEl) return;
 
-    const startOffset = dir === "next" ? "26%" : "-26%";
+    const startOffset = dir === "next" ? "20%" : "-20%";
     mainEl.style.transition = "none";
     mainEl.style.transform = `translate3d(${startOffset}, 0, 0)`;
-    mainEl.style.opacity = "0.72";
+    mainEl.style.opacity = "0.78";
     void mainEl.offsetWidth;
 
     const raf = window.requestAnimationFrame(() => {
       mainEl.style.transition =
-        "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out";
+        "transform 210ms cubic-bezier(0.22, 1, 0.36, 1), opacity 190ms ease-out";
       mainEl.style.transform = "translate3d(0, 0, 0)";
       mainEl.style.opacity = "1";
     });
@@ -95,21 +119,13 @@ export default function MobileBottomNav() {
       mainEl.style.transition = "";
       mainEl.style.transform = "";
       mainEl.style.opacity = "";
-    }, 250);
+    }, 240);
 
     return () => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(clean);
     };
   }, [pathname]);
-
-  // Keep sliding pill synced whenever active tab changes
-  useEffect(() => {
-    const pill = pillTrackRef.current;
-    if (!pill || displayActiveIdx < 0) return;
-    pill.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1)";
-    pill.style.transform = `translate3d(${displayActiveIdx * 100}%, 0, 0)`;
-  }, [displayActiveIdx]);
 
   const triggerTabPress = (href: string) => {
     if (pressTimerRef.current) window.clearTimeout(pressTimerRef.current);
@@ -120,7 +136,7 @@ export default function MobileBottomNav() {
     }, 210);
   };
 
-  // Prefetch all 5 bottom-nav routes on idle so swiping is 0ms instant
+  // Prefetch all 5 bottom-nav routes on idle so swiping is instant
   useEffect(() => {
     const run = () => {
       for (const r of NAV_ROUTES) {
@@ -137,11 +153,11 @@ export default function MobileBottomNav() {
         } catch {}
       };
     }
-    const tid = window.setTimeout(run, 500);
+    const tid = window.setTimeout(run, 450);
     return () => window.clearTimeout(tid);
   }, [router]);
 
-  // Mobile-only 1:1 continuous finger-tracking swipe between bottom tabs + incoming tab peek + live pill glide
+  // Mobile-only 1:1 continuous finger-tracking swipe (ZERO setState during drag, passive:false on x-lock!)
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (curPath.startsWith("/test-series/live-cbt")) return;
@@ -153,12 +169,18 @@ export default function MobileBottomNav() {
     let startTime = 0;
     let axis: "none" | "x" | "y" = "none";
     let tracking = false;
-    let activePeekIdx: number | null = null;
     let mainEl: HTMLElement | null = null;
+    let prevBodyOverflowX = "";
+
+    const restoreBodyOverflow = () => {
+      document.body.style.overflowX = prevBodyOverflowX;
+    };
 
     const resetVisuals = (animate: boolean) => {
       const pill = pillTrackRef.current;
-      const peek = peekPanelRef.current;
+      const lp = leftPeekRef.current;
+      const rp = rightPeekRef.current;
+
       if (mainEl) {
         if (animate) {
           mainEl.style.transition = "transform 210ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out";
@@ -169,34 +191,40 @@ export default function MobileBottomNav() {
             capturedMain.style.transition = "";
             capturedMain.style.transform = "";
             capturedMain.style.opacity = "";
+            restoreBodyOverflow();
           }, 230);
         } else {
           mainEl.style.transition = "";
           mainEl.style.transform = "";
           mainEl.style.opacity = "";
+          restoreBodyOverflow();
         }
+      } else {
+        restoreBodyOverflow();
       }
+
       if (pill) {
         pill.style.transition = animate ? "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)" : "";
         pill.style.transform = `translate3d(${routeActiveIdx * 100}%, 0, 0)`;
       }
-      if (peek) {
+
+      const snapBackPeek = (el: HTMLDivElement | null, dir: "left" | "right") => {
+        if (!el || el.style.visibility !== "visible") return;
         if (animate) {
-          peek.style.transition = "transform 210ms cubic-bezier(0.22, 1, 0.36, 1)";
-          peek.style.transform =
-            activePeekIdx !== null && activePeekIdx > routeActiveIdx
-              ? "translate3d(100%, 0, 0)"
-              : "translate3d(-100%, 0, 0)";
+          el.style.transition = "transform 210ms cubic-bezier(0.22, 1, 0.36, 1)";
+          el.style.transform = dir === "right" ? "translate3d(100%, 0, 0)" : "translate3d(-100%, 0, 0)";
           window.setTimeout(() => {
-            setPeekTargetIdx(null);
+            el.style.visibility = "hidden";
+            el.style.transition = "none";
           }, 220);
         } else {
-          setPeekTargetIdx(null);
+          el.style.visibility = "hidden";
+          el.style.transition = "none";
+          el.style.transform = dir === "right" ? "translate3d(100%, 0, 0)" : "translate3d(-100%, 0, 0)";
         }
-      } else {
-        setPeekTargetIdx(null);
-      }
-      activePeekIdx = null;
+      };
+      snapBackPeek(lp, "left");
+      snapBackPeek(rp, "right");
     };
 
     const onTouchStart = (e: TouchEvent) => {
@@ -213,8 +241,8 @@ export default function MobileBottomNav() {
         return;
       }
       const t = e.touches[0];
-      // Ignore extreme screen-edge system back gestures (< 22px from edge)
-      if (t.clientX < 22 || t.clientX > window.innerWidth - 22) {
+      // Leave 20px screen-edge free for Android/iOS system back gesture
+      if (t.clientX < 20 || t.clientX > window.innerWidth - 20) {
         tracking = false;
         return;
       }
@@ -228,8 +256,8 @@ export default function MobileBottomNav() {
       startTime = Date.now();
       axis = "none";
       tracking = true;
-      activePeekIdx = null;
       mainEl = document.querySelector("main") as HTMLElement | null;
+      prevBodyOverflowX = document.body.style.overflowX;
     };
 
     const onTouchMove = (e: TouchEvent) => {
@@ -240,9 +268,10 @@ export default function MobileBottomNav() {
       lastX = t.clientX;
 
       if (axis === "none") {
-        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-        if (Math.abs(dx) > Math.abs(dy) * 1.25) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.15) {
           axis = "x";
+          document.body.style.overflowX = "hidden";
         } else {
           axis = "y";
           tracking = false;
@@ -251,10 +280,14 @@ export default function MobileBottomNav() {
       }
       if (axis !== "x") return;
 
+      // Prevent browser scroll/overscroll from fighting horizontal tab slide
+      if (e.cancelable) e.preventDefault();
+
       const w = Math.max(320, window.innerWidth);
-      const nextIdx = dx < 0 ? routeActiveIdx + 1 : routeActiveIdx - 1;
+      const swipingLeft = dx < 0;
+      const nextIdx = swipingLeft ? routeActiveIdx + 1 : routeActiveIdx - 1;
       const outOfBounds = nextIdx < 0 || nextIdx >= NAV_ROUTES.length;
-      const effectiveDx = outOfBounds ? dx * 0.22 : Math.max(-w * 0.85, Math.min(w * 0.85, dx));
+      const effectiveDx = outOfBounds ? dx * 0.22 : Math.max(-w, Math.min(w, dx));
 
       // 1. Slide current <main> 1:1 with finger
       if (mainEl) {
@@ -262,29 +295,34 @@ export default function MobileBottomNav() {
         mainEl.style.transform = `translate3d(${effectiveDx}px, 0, 0)`;
       }
 
-      // 2. Show & slide incoming next-tab preview panel alongside current page
+      // 2. Slide adjacent incoming tab curtain pixel-for-pixel glued to <main>'s edge!
+      const lp = leftPeekRef.current;
+      const rp = rightPeekRef.current;
       if (!outOfBounds) {
-        if (activePeekIdx !== nextIdx) {
-          activePeekIdx = nextIdx;
-          setPeekSide(dx < 0 ? "right" : "left");
-          setPeekTargetIdx(nextIdx);
-        }
-        const peek = peekPanelRef.current;
-        if (peek) {
-          peek.style.transition = "none";
-          const peekX = dx < 0 ? w + effectiveDx : -w + effectiveDx;
-          peek.style.transform = `translate3d(${peekX}px, 0, 0)`;
-        }
-        const bar = peekBarRef.current;
-        if (bar) {
-          const pct = Math.min(100, Math.round((Math.abs(effectiveDx) / 90) * 100));
-          bar.style.width = `${pct}%`;
+        if (swipingLeft && rp) {
+          if (lp && lp.style.visibility === "visible") lp.style.visibility = "hidden";
+          rp.style.visibility = "visible";
+          rp.style.opacity = "1";
+          rp.style.transition = "none";
+          rp.style.transform = `translate3d(${w + effectiveDx}px, 0, 0)`;
+          if (rightBarRef.current) {
+            rightBarRef.current.style.width = `${Math.min(100, Math.round((Math.abs(effectiveDx) / 90) * 100))}%`;
+          }
+        } else if (!swipingLeft && lp) {
+          if (rp && rp.style.visibility === "visible") rp.style.visibility = "hidden";
+          lp.style.visibility = "visible";
+          lp.style.opacity = "1";
+          lp.style.transition = "none";
+          lp.style.transform = `translate3d(${-w + effectiveDx}px, 0, 0)`;
+          if (leftBarRef.current) {
+            leftBarRef.current.style.width = `${Math.min(100, Math.round((Math.abs(effectiveDx) / 90) * 100))}%`;
+          }
         }
 
-        // 3. Glide bottom-nav active pill in real time with finger!
+        // 3. Glide bottom-nav active pill 1:1 with finger!
         const pill = pillTrackRef.current;
         if (pill) {
-          const frac = Math.max(-1, Math.min(1, -effectiveDx / (w * 0.55)));
+          const frac = Math.max(-1, Math.min(1, -effectiveDx / (w * 0.6)));
           pill.style.transition = "none";
           pill.style.transform = `translate3d(${(routeActiveIdx + frac) * 100}%, 0, 0)`;
         }
@@ -301,19 +339,21 @@ export default function MobileBottomNav() {
       const elapsed = Math.max(1, Date.now() - startTime);
       const velocity = Math.abs(dx) / elapsed;
 
-      const nextIdx = dx < 0 ? routeActiveIdx + 1 : routeActiveIdx - 1;
+      const swipingLeft = dx < 0;
+      const nextIdx = swipingLeft ? routeActiveIdx + 1 : routeActiveIdx - 1;
       const outOfBounds = nextIdx < 0 || nextIdx >= NAV_ROUTES.length;
-      const shouldCommit = !outOfBounds && (Math.abs(dx) >= 62 || (Math.abs(dx) >= 34 && velocity >= 0.35));
+      const shouldCommit = !outOfBounds && (Math.abs(dx) >= 58 || (Math.abs(dx) >= 32 && velocity >= 0.32));
 
       if (!shouldCommit) {
         resetVisuals(true);
         return;
       }
 
-      // Commit swipe smoothly!
+      // Commit swipe smoothly: finish sliding current page out & incoming tab fully in!
       const w = Math.max(320, window.innerWidth);
       const targetHref = NAV_ROUTES[nextIdx];
-      const dir: "next" | "prev" = dx < 0 ? "next" : "prev";
+      const dir: "next" | "prev" = swipingLeft ? "next" : "prev";
+      const activePeek = swipingLeft ? rightPeekRef.current : leftPeekRef.current;
 
       try {
         if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
@@ -330,14 +370,12 @@ export default function MobileBottomNav() {
         pillTrackRef.current.style.transform = `translate3d(${nextIdx * 100}%, 0, 0)`;
       }
       if (mainEl) {
-        const exitX = dir === "next" ? -w * 0.45 : w * 0.45;
-        mainEl.style.transition = "transform 165ms cubic-bezier(0.22, 1, 0.36, 1), opacity 155ms ease-out";
-        mainEl.style.transform = `translate3d(${exitX}px, 0, 0)`;
-        mainEl.style.opacity = "0.25";
+        mainEl.style.transition = "transform 175ms cubic-bezier(0.22, 1, 0.36, 1)";
+        mainEl.style.transform = `translate3d(${swipingLeft ? -w : w}px, 0, 0)`;
       }
-      if (peekPanelRef.current) {
-        peekPanelRef.current.style.transition = "transform 165ms cubic-bezier(0.22, 1, 0.36, 1)";
-        peekPanelRef.current.style.transform = "translate3d(0, 0, 0)";
+      if (activePeek) {
+        activePeek.style.transition = "transform 175ms cubic-bezier(0.22, 1, 0.36, 1)";
+        activePeek.style.transform = "translate3d(0, 0, 0)";
       }
 
       const capturedMain = mainEl;
@@ -348,7 +386,7 @@ export default function MobileBottomNav() {
           capturedMain.style.transform = "";
           capturedMain.style.opacity = "";
         }
-        setPeekTargetIdx(null);
+        restoreBodyOverflow();
         try {
           window.dispatchEvent(new CustomEvent("eca-tab-reset", { detail: { href: targetHref } }));
         } catch {}
@@ -357,7 +395,7 @@ export default function MobileBottomNav() {
         } else {
           router.push(targetHref);
         }
-      }, 155);
+      }, 170);
     };
 
     const onTouchCancel = () => {
@@ -367,7 +405,7 @@ export default function MobileBottomNav() {
     };
 
     window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("touchend", onTouchEnd, { passive: true });
     window.addEventListener("touchcancel", onTouchCancel, { passive: true });
 
@@ -376,6 +414,7 @@ export default function MobileBottomNav() {
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onTouchEnd);
       window.removeEventListener("touchcancel", onTouchCancel);
+      restoreBodyOverflow();
     };
   }, [curPath, routeActiveIdx, router]);
 
@@ -417,33 +456,58 @@ export default function MobileBottomNav() {
     } catch {}
   };
 
-  const peekItem = peekTargetIdx !== null ? NAV_ITEMS[peekTargetIdx] : null;
-  const PeekIcon = peekItem?.icon;
+  const PrevIcon = prevItem?.icon;
+  const NextIcon = nextItem?.icon;
 
   return (
     <>
-      {/* Real-time Incoming Next-Tab Slide Preview Curtain (mobile only) */}
-      {peekItem && PeekIcon && (
+      {/* Pre-mounted Left Adjacent Tab Slide Curtain (zero-rerender 1:1 finger tracking) */}
+      {prevItem && PrevIcon && (
         <div
-          ref={peekPanelRef}
+          ref={leftPeekRef}
           aria-hidden="true"
-          style={{
-            transform: peekSide === "right" ? "translate3d(100%, 0, 0)" : "translate3d(-100%, 0, 0)",
-          }}
+          style={{ visibility: "hidden", transform: "translate3d(-100%, 0, 0)" }}
           className="eca-swipe-peek-panel lg:hidden fixed inset-0 bottom-15 z-30 pointer-events-none flex flex-col items-center justify-center px-6 will-change-transform"
         >
           <div className="flex flex-col items-center gap-3 text-center max-w-[240px]">
             <div className="w-14 h-14 rounded-2xl bg-[#122344] dark:bg-white/10 text-white flex items-center justify-center shadow-md border border-white/15">
-              <PeekIcon className="w-7 h-7" strokeWidth={2.2} />
+              <PrevIcon className="w-7 h-7" strokeWidth={2.2} />
             </div>
             <div className="space-y-0.5">
-              <div className="text-base font-extrabold tracking-tight">{peekItem.label}</div>
-              <div className="text-xs font-medium opacity-70">{peekItem.subtitle}</div>
+              <div className="text-base font-extrabold tracking-tight">{prevItem.label}</div>
+              <div className="text-xs font-medium opacity-70">{prevItem.subtitle}</div>
             </div>
             <div className="w-28 h-1 rounded-full bg-slate-300/60 dark:bg-white/15 overflow-hidden mt-1">
               <div
-                ref={peekBarRef}
-                className="h-full rounded-full bg-[#122344] dark:bg-white transition-[width] duration-75"
+                ref={leftBarRef}
+                className="h-full rounded-full bg-[#122344] dark:bg-white"
+                style={{ width: "20%" }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pre-mounted Right Adjacent Tab Slide Curtain (zero-rerender 1:1 finger tracking) */}
+      {nextItem && NextIcon && (
+        <div
+          ref={rightPeekRef}
+          aria-hidden="true"
+          style={{ visibility: "hidden", transform: "translate3d(100%, 0, 0)" }}
+          className="eca-swipe-peek-panel lg:hidden fixed inset-0 bottom-15 z-30 pointer-events-none flex flex-col items-center justify-center px-6 will-change-transform"
+        >
+          <div className="flex flex-col items-center gap-3 text-center max-w-[240px]">
+            <div className="w-14 h-14 rounded-2xl bg-[#122344] dark:bg-white/10 text-white flex items-center justify-center shadow-md border border-white/15">
+              <NextIcon className="w-7 h-7" strokeWidth={2.2} />
+            </div>
+            <div className="space-y-0.5">
+              <div className="text-base font-extrabold tracking-tight">{nextItem.label}</div>
+              <div className="text-xs font-medium opacity-70">{nextItem.subtitle}</div>
+            </div>
+            <div className="w-28 h-1 rounded-full bg-slate-300/60 dark:bg-white/15 overflow-hidden mt-1">
+              <div
+                ref={rightBarRef}
+                className="h-full rounded-full bg-[#122344] dark:bg-white"
                 style={{ width: "20%" }}
               />
             </div>
@@ -456,15 +520,12 @@ export default function MobileBottomNav() {
         className="eca-main-bottom-nav lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_14px_rgba(0,0,0,0.08)]"
       >
         <div className="relative grid grid-cols-5 h-15 px-1">
-          {/* Smooth Sliding Active Tab Indicator Pill + Top Bar (tracks finger 1:1 during swipe!) */}
+          {/* Smooth Sliding Active Tab Indicator Pill + Top Bar (tracks finger 1:1 during drag!) */}
           {displayActiveIdx >= 0 && (
             <div
               ref={pillTrackRef}
               aria-hidden="true"
-              style={{
-                width: "20%",
-                transform: `translate3d(${displayActiveIdx * 100}%, 0, 0)`,
-              }}
+              style={{ width: "20%" }}
               className="pointer-events-none absolute top-0 bottom-0 left-0 flex flex-col items-center justify-center px-1.5 py-1 will-change-transform"
             >
               <span className="eca-nav-sliding-bar absolute top-0 w-8 h-[2.5px] rounded-b-full" />
