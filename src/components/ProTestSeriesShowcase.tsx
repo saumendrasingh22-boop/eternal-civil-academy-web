@@ -80,6 +80,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const router = useRouter();
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
   const programsRef = useRef<TestSeriesProgram[]>([]);
+  const returningFromCbtRef = useRef<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [attemptStats, setAttemptStats] = useState<Record<string, { attempts: number; firstScore: number; firstMax: number; lastScore?: number; lastMax?: number }>>({});
   const [pausedStats, setPausedStats] = useState<Record<string, { currentIdx: number; timeLeft: number; totalQuestions?: number }>>({});
@@ -94,12 +95,24 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === "object") setAttemptStats(parsed);
         }
-        // Consume CBT return flag ONCE so focus/visibility events never yank scroll repeatedly
+        // Consume CBT return flag ONCE so focus/visibility events never yank scroll repeatedly,
+        // while keeping returningFromCbtRef=true for applyInitialUrl in the same mount cycle
         if (window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+          returningFromCbtRef.current = true;
           window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
           const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
           if (rawRet) {
             const ret = JSON.parse(rawRet);
+            if (ret?.series && programsRef.current.length > 0) {
+              const sLow = String(ret.series).trim().toLowerCase();
+              const matchedProg = programsRef.current.find(
+                (pr) => (pr.slug || "").toLowerCase() === sLow || (pr.id || "").toLowerCase() === sLow
+              );
+              if (matchedProg) {
+                lastOpenedSeriesIdRef.current = matchedProg.id;
+                setSelectedId(matchedProg.id);
+              }
+            }
             if (ret?.tab === "full" || ret?.tab === "sectional") {
               setActiveSectionTab(ret.tab);
             }
@@ -338,7 +351,9 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         const sp = new URLSearchParams(window.location.search);
         let qSeries = (sp.get("series") || "").trim();
         const qTest = (sp.get("test") || sp.get("testId") || "").trim();
-        if (!qSeries && window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+        const isReturningFromCbt =
+          returningFromCbtRef.current || window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1";
+        if (!qSeries && isReturningFromCbt) {
           try {
             const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
             if (rawRet) {
@@ -375,15 +390,28 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         setSelectedId(found.id);
 
         try {
-          if (window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+          if (isReturningFromCbt) {
+            returningFromCbtRef.current = false;
             const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
             if (rawRet) {
               const ret = JSON.parse(rawRet);
               if (ret?.tab === "full" || ret?.tab === "sectional") {
                 setActiveSectionTab(ret.tab);
               }
+              if (
+                ret?.filter === "all" ||
+                ret?.filter === "unattempted" ||
+                ret?.filter === "paused" ||
+                ret?.filter === "attempted"
+              ) {
+                setTestStatusFilter(ret.filter);
+              }
               if (ret?.testId) {
-                setPendingReturnTest({ testId: ret.testId, tab: ret.tab });
+                setPendingReturnTest({
+                  testId: ret.testId,
+                  tab: ret.tab,
+                  scrollY: typeof ret.scrollY === "number" ? ret.scrollY : undefined,
+                });
                 setSharedTargetTestId(ret.testId);
               }
             }
