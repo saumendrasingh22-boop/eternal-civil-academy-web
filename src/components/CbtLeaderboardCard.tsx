@@ -167,6 +167,7 @@ export default function CbtLeaderboardCard({
   const [studentName, setStudentName] = useState("");
   const [nameInput, setNameInput] = useState("");
   const [hasUnlockedRank, setHasUnlockedRank] = useState(false);
+  const [profileChecked, setProfileChecked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [savingName, setSavingName] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -278,6 +279,7 @@ export default function CbtLeaderboardCard({
       setNameInput(savedName);
       submitAndLoad(key, savedName);
     }
+    setProfileChecked(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
@@ -519,7 +521,7 @@ export default function CbtLeaderboardCard({
       )}
 
       {/* Inline Name Gate if candidate hasn't submitted name yet (Rank & Leaderboard unlock) */}
-      {(!studentName || !hasUnlockedRank) && (
+      {profileChecked && (!studentName || (!hasUnlockedRank && !loading && !savingName)) && (
         <div className="rounded-2xl border-2 border-amber-300 bg-amber-50/70 p-4 space-y-2.5">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#0B1B3D] text-[#FF9933] flex items-center justify-center shrink-0">
@@ -663,6 +665,8 @@ export default function CbtLeaderboardCard({
                 <div className="text-[11px] font-semibold text-slate-500">
                   {hasUnlockedRank
                     ? "All-India Live Rank"
+                    : studentName || loading || savingName
+                    ? "Calculating rank..."
                     : "Enter name above to unlock"}
                 </div>
               </div>
