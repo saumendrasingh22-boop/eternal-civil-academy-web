@@ -264,6 +264,77 @@ def report_job_result(payload: dict) -> None:
     raise last_err
 
 
+_SWALLOWED_OPT_LINE_RE = re.compile(r"^\(([A-E])\)\s+(.+)$")
+
+
+def _sanitize_cbt_question_for_rebuild(body: str, opts: dict[str, str], convert_match_fn) -> tuple[str, dict[str, str]]:
+    """
+    Heals legacy/pre-v199 CBT questions loaded from Supabase during Rebuild PDFs:
+      1. Recovers swallowed uppercase MCQ options like '|  | (A) a-1, b-2, c-4, d-3 |' back into opts
+         when a-d are missing/empty, and strips them from the question body.
+      2. Collapses accidental 3+ cell pipe rows ('| List-I |  | List-II |' -> '| List-I | List-II |')
+         so neither PDF nor CBT ever sees >2 columns.
+      3. Converts unconverted List-I / List-II blocks into clean 2-column pipe tables.
+    """
+    if not body:
+        return body, opts
+
+    cleaned_lines: list[str] = []
+    recovered: dict[str, str] = {}
+    for raw_ln in body.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        s = raw_ln.strip()
+        if s.startswith("|") and "|" in s[1:]:
+            if all(ch in "|-: " for ch in s):
+                continue
+            parts = [c.strip() for c in s.strip("|").split("|")]
+            non_empty = [p for p in parts if p]
+            # Check if this pipe row is a swallowed MCQ option row: e.g. |  | (A) a-1, b-2, c-4, d-3 |
+            if len(non_empty) == 1:
+                m_opt = _SWALLOWED_OPT_LINE_RE.match(non_empty[0])
+                if m_opt:
+                    recovered[m_opt.group(1).lower()] = m_opt.group(2).strip()
+                    continue
+            # Normalize to strictly 2 columns
+            if len(parts) > 2:
+                if len(non_empty) == 2:
+                    l_c, r_c = non_empty[0], non_empty[1]
+                elif len(non_empty) == 1:
+                    l_c, r_c = (parts[0], "") if parts[0] else ("", non_empty[0])
+                elif len(non_empty) == 0:
+                    continue
+                else:
+                    l_c, r_c = non_empty[0], " ".join(non_empty[1:])
+                cleaned_lines.append(f"| {l_c} | {r_c} |")
+            elif len(parts) == 2:
+                cleaned_lines.append(f"| {parts[0]} | {parts[1]} |")
+            else:
+                cleaned_lines.append(s)
+        else:
+            # Also catch bare swallowed option lines if options a-d are empty
+            m_bare = _SWALLOWED_OPT_LINE_RE.match(s)
+            if m_bare and not any(str(opts.get(k) or "").strip() for k in ("a", "b", "c", "d")):
+                recovered[m_bare.group(1).lower()] = m_bare.group(2).strip()
+                continue
+            cleaned_lines.append(raw_ln)
+
+    new_opts = dict(opts)
+    missing_core = not all(str(new_opts.get(k) or "").strip() for k in ("a", "b", "c", "d"))
+    if missing_core and all(k in recovered for k in ("a", "b", "c", "d")):
+        for k in ("a", "b", "c", "d"):
+            if not str(new_opts.get(k) or "").strip():
+                new_opts[k] = recovered[k]
+        if "e" in recovered and "e" in new_opts and not str(new_opts.get("e") or "").strip():
+            new_opts["e"] = recovered["e"]
+
+    new_body = "\n".join(cleaned_lines).strip()
+    if "|" not in new_body and re.search(r"(?:List|सूची)\s*[-–—:\s]?\s*(?:I|1|१)", new_body, re.I):
+        try:
+            new_body = convert_match_fn(new_body)
+        except Exception:
+            pass
+    return new_body, new_opts
+
+
 def process_job(job: dict, release_obj: dict) -> None:
     job_id = str(job.get("jobId") or "")
     program_id = str(job.get("programId") or "")
@@ -273,7 +344,7 @@ def process_job(job: dict, release_obj: dict) -> None:
     meta_in = job.get("meta") or {}
 
     try:
-        from app.parsers import parse_single_lang_test_txt, merge_hindi_english_tests, QuestionItem
+        from app.parsers import parse_single_lang_test_txt, merge_hindi_english_tests, QuestionItem, _convert_match_lists_to_pipe_table
         from app.pdf_engine import build_test_question_paper_pdf, build_single_lang_question_paper_pdf, build_test_solution_pdf
 
         cbt_questions = job.get("cbtQuestions")
@@ -302,12 +373,16 @@ def process_job(job: dict, release_obj: dict) -> None:
                 if has_five:
                     en_opts["e"] = str(o_en.get("E") or "Not Attempted")
                     hi_opts["e"] = str(o_hi.get("E") or "प्रयास नहीं किया")
+                raw_hi_body = str(item.get("questionHi") or item.get("questionEn") or "")
+                raw_en_body = str(item.get("questionEn") or item.get("questionHi") or "")
+                clean_hi_body, clean_hi_opts = _sanitize_cbt_question_for_rebuild(raw_hi_body, hi_opts, _convert_match_lists_to_pipe_table)
+                clean_en_body, clean_en_opts = _sanitize_cbt_question_for_rebuild(raw_en_body, en_opts, _convert_match_lists_to_pipe_table)
                 merged.append(QuestionItem(
                     q_no=int(item.get("id") or idx),
-                    hi_body=str(item.get("questionHi") or item.get("questionEn") or ""),
-                    hi_options=hi_opts,
-                    en_body=str(item.get("questionEn") or item.get("questionHi") or ""),
-                    en_options=en_opts,
+                    hi_body=clean_hi_body,
+                    hi_options=clean_hi_opts,
+                    en_body=clean_en_body,
+                    en_options=clean_en_opts,
                     answer=str(item.get("correct") or "A").strip().lower(),
                     exp_hi=str(item.get("explanationHi") or item.get("explanationEn") or ""),
                     exp_en=str(item.get("explanationEn") or item.get("explanationHi") or ""),

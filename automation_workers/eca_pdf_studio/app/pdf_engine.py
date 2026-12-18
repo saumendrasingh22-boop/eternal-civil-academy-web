@@ -516,6 +516,50 @@ _AR_LABEL_RE = re.compile(
 _CODE_LINE_RE = re.compile(r"^(Codes?\s*[:\-–—]?|कूट\s*[:\-–—]?)\s*$", flags=re.IGNORECASE)
 
 
+_SWALLOWED_MCQ_OPT_RE = re.compile(r"^\([A-E]\)\s+.+$")
+
+
+def _normalize_pipe_table_rows(t_lines: list[str]) -> list[tuple[str, str]]:
+    """
+    Normalizes any pipe-delimited table lines into strict 2-column (left, right) rows:
+      - Skips markdown divider rows (|---|---|)
+      - Collapses accidental 3+ column empty middle cells (| List-I |  | List-II | -> (List-I, List-II))
+      - Drops stale swallowed uppercase MCQ option rows (|  | (A) a-1, b-2... |) so they never pollute the table
+    Guarantees .match-row NEVER receives >2 cells (preventing 150% width overflow across the bilingual divider).
+    """
+    rows: list[tuple[str, str]] = []
+    for tl in t_lines:
+        if all(ch in "|-: " for ch in tl):
+            continue
+        raw_parts = [c.strip() for c in tl.strip("|").split("|")]
+        if len(raw_parts) > 2:
+            non_empty = [p for p in raw_parts if p]
+            if len(non_empty) == 2:
+                parts = non_empty
+            elif len(non_empty) == 1:
+                # Preserve left vs right placement
+                parts = (raw_parts[0], "") if raw_parts[0] else ("", non_empty[0])
+            elif len(non_empty) == 0:
+                continue
+            else:
+                parts = (non_empty[0], " ".join(non_empty[1:]))
+        elif len(raw_parts) == 2:
+            parts = (raw_parts[0], raw_parts[1])
+        elif len(raw_parts) == 1:
+            parts = (raw_parts[0], "")
+        else:
+            continue
+
+        left_c, right_c = parts[0], parts[1]
+        # Skip stale swallowed MCQ options like "(A) a-1, b-2, c-4, d-3" or "(E) Not Attempted"
+        if (not left_c and _SWALLOWED_MCQ_OPT_RE.match(right_c)) or (not right_c and _SWALLOWED_MCQ_OPT_RE.match(left_c)):
+            continue
+        if not left_c and not right_c:
+            continue
+        rows.append((left_c, right_c))
+    return rows
+
+
 def _should_stack_match_rows(rows: list[tuple[str, str]], max_side_len: int = 30) -> bool:
     """
     Decides whether a Match-the-Following table should render side-by-side (2 columns)
@@ -590,32 +634,23 @@ def _format_question_body(text: str) -> str:
             i = next_i
             continue
 
-        # Match List table -> adaptive 2-column (short items) or clean stacked (long items)
+        # Match List table -> strict 2-col normalization + adaptive 2-column (short) or clean stacked (long)
         if ln.startswith("|") and "|" in ln[1:]:
             t_lines = []
             while i < len(lines) and lines[i].strip().startswith("|"):
                 t_lines.append(lines[i].strip())
                 i += 1
-            parsed_rows = []
-            for tl in t_lines:
-                if all(ch in "|-: " for ch in tl):
-                    continue
-                parts = [c.strip() for c in tl.strip("|").split("|")]
-                if len(parts) == 2:
-                    parsed_rows.append((parts[0], parts[1]))
+            parsed_rows = _normalize_pipe_table_rows(t_lines)
             if len(parsed_rows) >= 2 and _should_stack_match_rows(parsed_rows, max_side_len=46):
                 out.append(f'<div class="match-stack-wrap">{"".join(_render_stacked_match_blocks(parsed_rows))}</div>')
-            else:
+            elif parsed_rows:
                 rows_html = []
-                for r_idx, tl in enumerate(t_lines):
-                    if all(ch in "|-: " for ch in tl):
-                        continue
-                    cells = [html.escape(c.strip()) for c in tl.strip("|").split("|")]
+                for r_idx, (c_left, c_right) in enumerate(parsed_rows):
                     cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
-                    row_divs = "".join(f'<div class="{cls}">{c}</div>' for c in cells)
-                    rows_html.append(f'<div class="match-row">{row_divs}</div>')
-                if rows_html:
-                    out.append(f'<div class="match-table">{"".join(rows_html)}</div>')
+                    rows_html.append(
+                        f'<div class="match-row"><div class="{cls}">{html.escape(c_left)}</div><div class="{cls}">{html.escape(c_right)}</div></div>'
+                    )
+                out.append(f'<div class="match-table">{"".join(rows_html)}</div>')
             continue
 
         # Numbered statements inside question (1. ..., 2. ..., 3. ...)
@@ -832,28 +867,19 @@ def _format_question_body_blocks(text: str, max_side_len: int = 30) -> list[str]
             i = next_i
             continue
 
-        # Match List table -> adaptive 2-column (short items) or clean stacked (long items)
+        # Match List table -> strict 2-col normalization + adaptive 2-column (short) or clean stacked (long)
         if ln.startswith("|") and "|" in ln[1:]:
             t_lines = []
             while i < len(lines) and lines[i].strip().startswith("|"):
                 t_lines.append(lines[i].strip())
                 i += 1
-            parsed_rows = []
-            for tl in t_lines:
-                if all(ch in "|-: " for ch in tl):
-                    continue
-                parts = [c.strip() for c in tl.strip("|").split("|")]
-                if len(parts) == 2:
-                    parsed_rows.append((parts[0], parts[1]))
+            parsed_rows = _normalize_pipe_table_rows(t_lines)
             if len(parsed_rows) >= 2 and _should_stack_match_rows(parsed_rows, max_side_len=max_side_len):
                 blocks.extend(_render_stacked_match_blocks(parsed_rows))
-            else:
-                for r_idx, tl in enumerate(t_lines):
-                    if all(ch in "|-: " for ch in tl):
-                        continue
-                    cells = [html.escape(c.strip()) for c in tl.strip("|").split("|")]
+            elif parsed_rows:
+                for r_idx, (c_left, c_right) in enumerate(parsed_rows):
                     cls = "match-cell match-hdr" if r_idx == 0 else "match-cell"
-                    row_divs = "".join(f'<div class="{cls}">{c}</div>' for c in cells)
+                    row_divs = f'<div class="{cls}">{html.escape(c_left)}</div><div class="{cls}">{html.escape(c_right)}</div>'
                     blocks.append(f'<div class="match-table-row"><div class="match-row">{row_divs}</div></div>')
             continue
 
