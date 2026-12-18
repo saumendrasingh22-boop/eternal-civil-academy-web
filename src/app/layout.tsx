@@ -122,7 +122,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{if(localStorage.getItem("eca_theme_mode_v1")==="dark"){var r=document.documentElement;r.classList.add("eca-dark");r.style.backgroundColor="#0E1420";r.style.colorScheme="dark";}if(window.location.pathname==="/"){var raw=localStorage.getItem("eca_active_cbt_session_v1");if(raw){var s=JSON.parse(raw);if(s&&typeof s.url==="string"&&s.url.indexOf("/test-series/live-cbt")===0){document.documentElement.style.visibility="hidden";window.location.replace(s.url);}}}}catch(e){}})();`,
+            __html: `(function(){try{if(localStorage.getItem("eca_theme_mode_v1")==="dark"){var r=document.documentElement;r.classList.add("eca-dark");r.style.backgroundColor="#0E1420";r.style.colorScheme="dark";}var p=window.location.pathname||"/";if(p==="/"){var raw=localStorage.getItem("eca_active_cbt_session_v1");if(raw){var s=JSON.parse(raw);if(s&&typeof s.url==="string"&&s.url.indexOf("/test-series/live-cbt")===0){document.documentElement.style.visibility="hidden";window.location.replace(s.url);return;}}}else if(p.indexOf("/test-series/live-cbt")!==0&&p.indexOf("/admin")!==0){var alive=sessionStorage.getItem("eca_session_alive_v1");if(!alive){var exRaw=localStorage.getItem("eca_last_exited_tab_v1");if(exRaw){var ex=JSON.parse(exRaw);var curFull=p+(window.location.search||"");if(ex&&(ex.full===curFull||ex.path===p)){localStorage.removeItem("eca_last_exited_tab_v1");document.documentElement.style.visibility="hidden";window.location.replace("/");return;}}}}sessionStorage.setItem("eca_session_alive_v1","1");}catch(e){}})();`,
           }}
         />
         <link rel="preload" as="image" href="/hero/aspirant-circle.webp" />

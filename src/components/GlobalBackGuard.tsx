@@ -87,13 +87,72 @@ export default function GlobalBackGuard() {
     renderedPathRef.current = pathname;
     if (typeof window !== "undefined") {
       wasOnTabMainRef.current = isTabMainPage(pathname, window.location.search || "");
+      try {
+        window.sessionStorage.setItem("eca_session_alive_v1", "1");
+      } catch {}
       if (!pathname.startsWith("/test-series/live-cbt") && pathname !== "/") {
         try {
           window.localStorage.removeItem("eca_active_cbt_session_v1");
         } catch {}
       }
+      if (pathname === "/") {
+        try {
+          window.localStorage.removeItem("eca_last_exited_tab_v1");
+        } catch {}
+      }
     }
   }, [pathname]);
+
+  // If user exits/leaves the website from any non-CBT, non-Admin tab and re-enters, open Home ("/") first
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (pathname === "/" || pathname.startsWith("/test-series/live-cbt") || pathname.startsWith("/admin")) {
+      return;
+    }
+
+    let hiddenAt = 0;
+
+    const recordTabExit = () => {
+      try {
+        if (window.__ecaTestActive) return;
+        // Never interrupt an active Razorpay checkout or open modal dialog (e.g., UPI/Login flow)
+        if (document.querySelector(".razorpay-container, [role='dialog']")) return;
+        hiddenAt = Date.now();
+        window.localStorage.setItem(
+          "eca_last_exited_tab_v1",
+          JSON.stringify({
+            path: window.location.pathname || "/",
+            full: (window.location.pathname || "/") + (window.location.search || ""),
+            at: hiddenAt,
+          })
+        );
+      } catch {}
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        recordTabExit();
+      } else if (document.visibilityState === "visible" && hiddenAt > 0) {
+        const awayMs = Date.now() - hiddenAt;
+        hiddenAt = 0;
+        if (awayMs >= 1500) {
+          if (window.__ecaTestActive) return;
+          if (document.querySelector(".razorpay-container, [role='dialog']")) return;
+          try {
+            window.localStorage.removeItem("eca_last_exited_tab_v1");
+          } catch {}
+          router.replace("/");
+        }
+      }
+    };
+
+    window.addEventListener("pagehide", recordTabExit);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", recordTabExit);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [pathname, router]);
 
   // 1. Keep manual scrollRestoration on Home ("/") and Test Series routes so browser never clamps scrollY onto Footer
   useEffect(() => {
