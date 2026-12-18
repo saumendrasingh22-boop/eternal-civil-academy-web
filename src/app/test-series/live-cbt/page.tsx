@@ -515,8 +515,34 @@ export default function LiveCbtSimulatorPage() {
           setPreStartMode("started");
           setSolutionIdx(0);
           setOpenExplanationMap({});
+          let restoredTab: "analysis" | "solutions" | "leaderboard" = "analysis";
+          let restoredScorecardOpen = modeParam === "scorecard";
+          let restoredScrollTop = 0;
+          try {
+            const rawPos = window.localStorage.getItem(`eca_sol_pos_${slug}`);
+            if (rawPos) {
+              const parsedPos = JSON.parse(rawPos);
+              if (
+                parsedPos?.scorecardTab === "analysis" ||
+                parsedPos?.scorecardTab === "solutions" ||
+                parsedPos?.scorecardTab === "leaderboard"
+              ) {
+                restoredTab = parsedPos.scorecardTab;
+              }
+              if (typeof parsedPos?.showScorecardModal === "boolean" && modeParam === "scorecard") {
+                restoredScorecardOpen = parsedPos.showScorecardModal;
+              }
+              if (typeof parsedPos?.scrollTop === "number" && parsedPos.scrollTop > 0) {
+                restoredScrollTop = parsedPos.scrollTop;
+              }
+            }
+          } catch {}
+          setScorecardTab(restoredTab);
+          if (restoredScrollTop > 0) {
+            scorecardScrollTopRef.current = restoredScrollTop;
+          }
           setSubmitted(true);
-          if (modeParam === "scorecard") {
+          if (restoredScorecardOpen) {
             isScorecardEntryRef.current = true;
             setShowScorecardModal(true);
           }
@@ -1518,14 +1544,19 @@ export default function LiveCbtSimulatorPage() {
           setConfirmModal(null);
           setPreStartMode("resume");
         } else if (submitted) {
-          // Direct exit while reading Solutions -> remember exact question position (zero timeout)
+          // Direct exit / PDF viewer switch while in Analysis/Scorecard/Solutions -> remember exact tab, scroll & question position
           const slugKey = getCbtSlugKey();
+          const curScrollTop = scorecardBodyRef.current?.scrollTop || scorecardScrollTopRef.current || 0;
           if (slugKey) {
             window.localStorage.setItem(
               `eca_sol_pos_${slugKey}`,
-              JSON.stringify({ solutionIdx, showScorecardModal, scorecardTab })
+              JSON.stringify({ solutionIdx, showScorecardModal, scorecardTab, scrollTop: curScrollTop })
             );
           }
+          const u = new URL(window.location.href);
+          u.searchParams.delete("fresh");
+          u.searchParams.set("mode", showScorecardModal ? "scorecard" : "solutions");
+          window.history.replaceState(window.history.state, "", u.pathname + u.search);
         }
       } catch {}
     };
@@ -1806,6 +1837,22 @@ export default function LiveCbtSimulatorPage() {
 
   const handleSilentPdfDownload = async (key: string, url: string | undefined, fallbackName: string) => {
     if (!url || downloadingPdfKey === key) return;
+    try {
+      if (typeof window !== "undefined" && submitted) {
+        const slugKey = getCbtSlugKey();
+        const curScrollTop = scorecardBodyRef.current?.scrollTop || scorecardScrollTopRef.current || 0;
+        if (slugKey) {
+          window.localStorage.setItem(
+            `eca_sol_pos_${slugKey}`,
+            JSON.stringify({ solutionIdx, showScorecardModal, scorecardTab, scrollTop: curScrollTop })
+          );
+        }
+        const u = new URL(window.location.href);
+        u.searchParams.delete("fresh");
+        u.searchParams.set("mode", showScorecardModal ? "scorecard" : "solutions");
+        window.history.replaceState(window.history.state, "", u.pathname + u.search);
+      }
+    } catch {}
     setDownloadingPdfKey(key);
     try {
       await silentDownloadPdf(url, fallbackName);
@@ -1834,6 +1881,21 @@ export default function LiveCbtSimulatorPage() {
     setSolutionIdx(0);
     setOpenExplanationMap({});
     setScorecardTab("analysis");
+    try {
+      if (typeof window !== "undefined") {
+        const slugKey = getCbtSlugKey();
+        if (slugKey) {
+          window.localStorage.setItem(
+            `eca_sol_pos_${slugKey}`,
+            JSON.stringify({ solutionIdx: 0, showScorecardModal: true, scorecardTab: "analysis", scrollTop: 0 })
+          );
+        }
+        const u = new URL(window.location.href);
+        u.searchParams.delete("fresh");
+        u.searchParams.set("mode", "scorecard");
+        window.history.replaceState(window.history.state, "", u.pathname + u.search);
+      }
+    } catch {}
     setIsAnalyzingSubmit(true);
     setSubmitted(true);
     window.setTimeout(() => {
@@ -2283,6 +2345,13 @@ export default function LiveCbtSimulatorPage() {
                 setShowScorecardDrawer(false);
                 setShowSolFilterSheet(false);
                 setReportModalOpen(false);
+                try {
+                  const slugKey = getCbtSlugKey();
+                  if (slugKey) window.localStorage.removeItem(`eca_sol_pos_${slugKey}`);
+                  const u = new URL(window.location.href);
+                  u.searchParams.delete("mode");
+                  window.history.replaceState(window.history.state, "", u.pathname + u.search);
+                } catch {}
                 setPreStartMode("instructions");
                 setSubmitted(false);
                 setReviewFilter("all");
