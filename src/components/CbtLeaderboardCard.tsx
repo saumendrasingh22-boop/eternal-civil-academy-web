@@ -526,12 +526,12 @@ export default function CbtLeaderboardCard({
 
       {/* ==================== TAB 2: SOLUTIONS LIST ==================== */}
       {activeTab === "solutions" && solutionsListSlot && (
-        <div>{solutionsListSlot}</div>
+        <div key="tab-solutions" className="eca-tab-panel-enter">{solutionsListSlot}</div>
       )}
 
       {/* ==================== TAB 1: ANALYSIS ==================== */}
       {activeTab === "analysis" && (
-        <div className="space-y-5">
+        <div key="tab-analysis" className="eca-tab-panel-enter space-y-5">
           {/* QUICK SUMMARY HEADER + CATEGORY PICKER + CUT-OFF */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -923,7 +923,7 @@ export default function CbtLeaderboardCard({
 
       {/* ==================== TAB 3: SCOREBOARD (TOP 30) ==================== */}
       {activeTab === "leaderboard" && (
-        <div className="space-y-4 pb-24">
+        <div key="tab-leaderboard" className="eca-tab-panel-enter space-y-4 pb-24">
           {!hasUnlockedRank ? (
             <div className="text-center py-8 text-xs sm:text-sm font-bold text-slate-500">
               {isHi

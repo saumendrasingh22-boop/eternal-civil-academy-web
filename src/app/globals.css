@@ -1346,3 +1346,53 @@ html.eca-dark .eca-palette-active-ring {
   font-size: 1.18rem !important;
   line-height: 1.8 !important;
 }
+
+/* v164: Silky CBT screen/modal/tab micro-transitions & exact-test return glow */
+@keyframes ecaCbtScreenFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes ecaModalBackdropIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes ecaModalCardPop {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.98); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes ecaTabFadeSlide {
+  from { opacity: 0; transform: translate3d(0, 5px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes ecaReturnCardGlow {
+  0%   { box-shadow: 0 0 0 0 rgba(20, 52, 122, 0.36); border-color: #14347A; }
+  35%  { box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.28); border-color: #2563EB; }
+  100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+}
+.eca-cbt-screen-enter {
+  animation: ecaCbtScreenFadeIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.eca-cbt-modal-backdrop {
+  animation: ecaModalBackdropIn 150ms ease-out both;
+}
+.eca-cbt-modal-card {
+  animation: ecaModalCardPop 185ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.eca-tab-panel-enter {
+  animation: ecaTabFadeSlide 165ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.eca-return-card-glow {
+  animation: ecaReturnCardGlow 1.3s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+html.eca-dark .eca-return-card-glow {
+  animation: ecaReturnCardGlow 1.3s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .eca-cbt-screen-enter,
+  .eca-cbt-modal-backdrop,
+  .eca-cbt-modal-card,
+  .eca-tab-panel-enter,
+  .eca-return-card-glow {
+    animation: none !important;
+  }
+}

@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -101,8 +103,20 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
             if (ret?.tab === "full" || ret?.tab === "sectional") {
               setActiveSectionTab(ret.tab);
             }
+            if (
+              ret?.filter === "all" ||
+              ret?.filter === "unattempted" ||
+              ret?.filter === "paused" ||
+              ret?.filter === "attempted"
+            ) {
+              setTestStatusFilter(ret.filter);
+            }
             if (ret?.testId) {
-              setPendingReturnTest({ testId: ret.testId, tab: ret.tab });
+              setPendingReturnTest({
+                testId: ret.testId,
+                tab: ret.tab,
+                scrollY: typeof ret.scrollY === "number" ? ret.scrollY : undefined,
+              });
               setSharedTargetTestId(ret.testId);
             }
           }
@@ -124,11 +138,41 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   }, []);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedExamFilter, setSelectedExamFilter] = useState<string>("ALL");
-  const [activeSectionTab, setActiveSectionTab] = useState<"sectional" | "full">("sectional");
-  const [testStatusFilter, setTestStatusFilter] = useState<"all" | "unattempted" | "paused" | "attempted">("all");
+  const [activeSectionTab, setActiveSectionTab] = useState<"sectional" | "full">(() => {
+    try {
+      if (typeof window !== "undefined" && window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+        const raw = window.sessionStorage.getItem("eca_return_test_v1");
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed?.tab === "full" || parsed?.tab === "sectional") return parsed.tab;
+      }
+    } catch {}
+    return "sectional";
+  });
+  const [testStatusFilter, setTestStatusFilter] = useState<"all" | "unattempted" | "paused" | "attempted">(() => {
+    try {
+      if (typeof window !== "undefined" && window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+        const raw = window.sessionStorage.getItem("eca_return_test_v1");
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (
+          parsed?.filter === "all" ||
+          parsed?.filter === "unattempted" ||
+          parsed?.filter === "paused" ||
+          parsed?.filter === "attempted"
+        ) {
+          return parsed.filter;
+        }
+      }
+    } catch {}
+    return "all";
+  });
   const [showScheduleModalId, setShowScheduleModalId] = useState<string | null>(null);
   const [sharedTargetTestId, setSharedTargetTestId] = useState<string | null>(null);
-  const [pendingReturnTest, setPendingReturnTest] = useState<{ testId: string; tab?: "sectional" | "full" } | null>(null);
+  const [highlightedReturnTestId, setHighlightedReturnTestId] = useState<string | null>(null);
+  const [pendingReturnTest, setPendingReturnTest] = useState<{
+    testId: string;
+    tab?: "sectional" | "full";
+    scrollY?: number;
+  } | null>(null);
 
   const lastOpenedSeriesIdRef = useRef<string | null>(null);
 
@@ -138,8 +182,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     window.history.scrollRestoration = "manual";
   }, []);
 
-  // Scroll directly to the exact test card ONLY AFTER programs finish loading and the card is mounted in DOM
-  useEffect(() => {
+  // Scroll directly to the exact test card BEFORE paint (zero visible jump) once DOM is ready
+  useIsomorphicLayoutEffect(() => {
     if (loading || !selectedId || !pendingReturnTest?.testId) return;
     const targetId = pendingReturnTest.testId;
     if (pendingReturnTest.tab && pendingReturnTest.tab !== activeSectionTab) {
@@ -175,6 +219,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       }
     }
     let cancelled = false;
+    let glowTimer: number | null = null;
     const doScroll = () => {
       if (cancelled) return false;
       const el = document.getElementById(`shared-test-${targetId}`);
@@ -182,20 +227,37 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         el.scrollIntoView({ behavior: "auto", block: "center" });
         return true;
       }
+      if (typeof pendingReturnTest.scrollY === "number" && pendingReturnTest.scrollY > 0) {
+        window.scrollTo({ top: pendingReturnTest.scrollY, behavior: "auto" });
+        return true;
+      }
       return false;
     };
-    const raf = requestAnimationFrame(() => {
-      doScroll();
-      if (!cancelled) {
-        try {
-          window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
-        } catch {}
-        setPendingReturnTest(null);
-      }
-    });
+    const positionedNow = doScroll();
+    const finishReturn = () => {
+      if (cancelled) return;
+      try {
+        window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
+      } catch {}
+      setPendingReturnTest(null);
+      setHighlightedReturnTestId(targetId);
+      glowTimer = window.setTimeout(() => {
+        setHighlightedReturnTestId((cur) => (cur === targetId ? null : cur));
+      }, 1350);
+    };
+    let raf = 0;
+    if (positionedNow) {
+      finishReturn();
+    } else {
+      raf = requestAnimationFrame(() => {
+        doScroll();
+        finishReturn();
+      });
+    }
     return () => {
       cancelled = true;
-      cancelAnimationFrame(raf);
+      if (raf) cancelAnimationFrame(raf);
+      if (glowTimer) window.clearTimeout(glowTimer);
     };
   }, [loading, selectedId, activeSectionTab, pendingReturnTest]);
   const [enrollmentGateTest, setEnrollmentGateTest] = useState<ScheduledSeriesTest | null>(null);
@@ -772,12 +834,15 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 if (!slugKey) return;
                 try {
                   const sSlug = activeProgram.slug || activeProgram.id;
+                  window.sessionStorage.setItem("eca_cbt_entry_from_series_v1", "1");
                   window.sessionStorage.setItem(
                     "eca_return_test_v1",
                     JSON.stringify({
                       series: sSlug,
                       testId: t.id,
                       tab: activeSectionTab,
+                      filter: testStatusFilter,
+                      scrollY: Math.round(window.scrollY || 0),
                       slug: slugKey,
                     })
                   );
@@ -808,6 +873,8 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   key={t.id}
                   id={`shared-test-${t.id}`}
                   className={`eca-card-perf relative bg-white rounded-2xl border p-4 sm:p-5 shadow-xs flex flex-col gap-3.5 transition ${
+                    highlightedReturnTestId === t.id ? "eca-return-card-glow" : ""
+                  } ${
                     isSharedTarget
                       ? "eca-sky-selected-card"
                       : canAccess
@@ -1195,6 +1262,22 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   </div>
                   <Link
                     href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(firstPausedTest.linkedSmartQuizSlug)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(firstPausedTest.id)}&lang=${lang}`}
+                    onClick={() => {
+                      try {
+                        window.sessionStorage.setItem("eca_cbt_entry_from_series_v1", "1");
+                        window.sessionStorage.setItem(
+                          "eca_return_test_v1",
+                          JSON.stringify({
+                            series: activeProgram.slug || activeProgram.id,
+                            testId: firstPausedTest.id,
+                            tab: activeSectionTab,
+                            filter: testStatusFilter,
+                            scrollY: Math.round(window.scrollY || 0),
+                            slug: firstPausedTest.linkedSmartQuizSlug || "",
+                          })
+                        );
+                      } catch {}
+                    }}
                     onMouseEnter={() => prewarmSmartQuiz(firstPausedTest.linkedSmartQuizSlug || "")}
                     onFocus={() => prewarmSmartQuiz(firstPausedTest.linkedSmartQuizSlug || "")}
                     onPointerDown={() => prewarmSmartQuiz(firstPausedTest.linkedSmartQuizSlug || "")}

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { CBT_QUESTIONS, BilingualCbtQuestion } from "@/lib/siteData";
 import { loadLiveTests, DEFAULT_LIVE_TESTS } from "@/lib/liveTestsStore";
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
@@ -143,6 +144,10 @@ function formatCbtSubjectTitle(rawTitle: string, lang: "en" | "hi"): string {
 }
 
 export default function LiveCbtSimulatorPage() {
+  const router = useRouter();
+  const pushedHistoryDepthRef = React.useRef<number>(0);
+  const scorecardBodyRef = React.useRef<HTMLDivElement | null>(null);
+  const scorecardScrollTopRef = React.useRef<number>(0);
   const [testTitle, setTestTitle] = useState("Loading Test...");
   const [questions, setQuestions] = useState<BilingualCbtQuestion[]>([]);
   const [expectedTotalQuestions, setExpectedTotalQuestions] = useState<number>(0);
@@ -1046,6 +1051,8 @@ export default function LiveCbtSimulatorPage() {
           totalQuestions: questions.length,
           testTitle: testTitle || undefined,
           pausedAt: new Date().toISOString(),
+          lang,
+          savedAt: Date.now(),
         };
         window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
       } catch {}
@@ -1060,14 +1067,24 @@ export default function LiveCbtSimulatorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHydrated, submitted, preStartMode, questions.length, currentIdx, answers, markedReview, Math.floor(timeLeft / 5)]);
 
-  // Lock background page scroll during full-screen distraction-free CBT exam mode
+  // Pre-warm /test-series route bundle so returning from CBT is instant (0ms SPA)
+  useEffect(() => {
+    try {
+      router.prefetch("/test-series");
+    } catch {}
+  }, [router]);
+
+  // Lock background page scroll & overscroll cleanly during full-screen CBT exam mode
   useEffect(() => {
     if (typeof document === "undefined") return;
     if (!submitted) {
       const prevOverflow = document.body.style.overflow;
+      const prevOverscroll = document.documentElement.style.overscrollBehavior;
       document.body.style.overflow = "hidden";
+      document.documentElement.style.overscrollBehavior = "none";
       return () => {
         document.body.style.overflow = prevOverflow;
+        document.documentElement.style.overscrollBehavior = prevOverscroll;
       };
     }
   }, [submitted]);
@@ -1091,11 +1108,14 @@ export default function LiveCbtSimulatorPage() {
     (window as any).__ecaTestActive = true;
     if (!window.history.state?.ecaCbtGuard) {
       window.history.pushState({ ecaCbtGuard: true }, "", window.location.href);
+      pushedHistoryDepthRef.current += 1;
     }
 
     const onPopState = () => {
       if (allowLeaveRef.current) return;
+      pushedHistoryDepthRef.current = Math.max(0, pushedHistoryDepthRef.current - 1);
       window.history.pushState({ ecaCbtGuard: true }, "", window.location.href);
+      pushedHistoryDepthRef.current += 1;
       if (showPaletteDrawer) {
         setShowPaletteDrawer(false);
         return;
@@ -1169,65 +1189,88 @@ export default function LiveCbtSimulatorPage() {
     } catch {}
   };
 
-  const handleReturnToSeriesWithoutSaving = () => {
+  const persistCurrentReturnMeta = () => {
     try {
-      if (typeof window !== "undefined") {
-        window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
-        const sp = new URLSearchParams(window.location.search);
-        const spTestId = (sp.get("testId") || "").trim();
-        const spSeries = (sp.get("series") || "").trim();
-        const slugKey = getCbtSlugKey();
-        if (spTestId && spSeries) {
-          const existingRaw = window.sessionStorage.getItem("eca_return_test_v1");
-          let prevTab: string | undefined;
-          try {
-            const parsed = existingRaw ? JSON.parse(existingRaw) : null;
-            if (parsed && parsed.testId === spTestId) prevTab = parsed.tab;
-          } catch {}
-          window.sessionStorage.setItem(
-            "eca_return_test_v1",
-            JSON.stringify({ series: spSeries, testId: spTestId, slug: slugKey, ...(prevTab ? { tab: prevTab } : {}) })
-          );
-        }
-      }
-    } catch {}
-    try {
+      if (typeof window === "undefined") return;
+      window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
       const sp = new URLSearchParams(window.location.search);
       const spTestId = (sp.get("testId") || "").trim();
       const spSeries = (sp.get("series") || "").trim();
       const slugKey = getCbtSlugKey();
-      window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
       if (spTestId && spSeries) {
-        const existingRaw = window.sessionStorage.getItem("eca_return_test_v1");
         let prevTab: string | undefined;
+        let prevFilter: string | undefined;
+        let prevScrollY: number | undefined;
         try {
-          prevTab = existingRaw ? JSON.parse(existingRaw)?.tab : undefined;
+          const existingRaw = window.sessionStorage.getItem("eca_return_test_v1");
+          const parsed = existingRaw ? JSON.parse(existingRaw) : null;
+          if (parsed && parsed.testId === spTestId) {
+            prevTab = parsed.tab;
+            prevFilter = parsed.filter;
+            if (typeof parsed.scrollY === "number") prevScrollY = parsed.scrollY;
+          }
         } catch {}
         window.sessionStorage.setItem(
           "eca_return_test_v1",
-          JSON.stringify({ series: spSeries, testId: spTestId, slug: slugKey, ...(prevTab ? { tab: prevTab } : {}) })
+          JSON.stringify({
+            series: spSeries,
+            testId: spTestId,
+            slug: slugKey,
+            ...(prevTab ? { tab: prevTab } : {}),
+            ...(prevFilter ? { filter: prevFilter } : {}),
+            ...(typeof prevScrollY === "number" ? { scrollY: prevScrollY } : {}),
+          })
         );
       }
     } catch {}
+  };
+
+  const exitCbtSmoothly = () => {
     allowLeaveRef.current = true;
     (window as any).__ecaTestActive = false;
     try {
       document.body.style.overflow = "";
+      document.documentElement.style.overscrollBehavior = "";
     } catch {}
     const sp = new URLSearchParams(window.location.search);
     const spSeries = (sp.get("series") || "").trim();
     const spTestId = (sp.get("testId") || "").trim();
-    const fallbackSeriesUrl = spSeries
+    const exactSeriesUrl = spSeries
       ? `/test-series?series=${encodeURIComponent(spSeries)}${spTestId ? `&testId=${encodeURIComponent(spTestId)}` : ""}`
       : "/test-series";
-    const cameFromSameOriginSeries =
-      typeof document !== "undefined" &&
-      document.referrer.startsWith(window.location.origin + "/test-series");
-    if (cameFromSameOriginSeries && !window.history.state?.ecaCbtGuard && window.history.length > 1) {
-      window.history.back();
+    let enteredFromSeries = false;
+    try {
+      if (window.sessionStorage.getItem("eca_cbt_entry_from_series_v1") === "1") {
+        enteredFromSeries = true;
+        window.sessionStorage.removeItem("eca_cbt_entry_from_series_v1");
+      } else if (
+        typeof document !== "undefined" &&
+        document.referrer.startsWith(window.location.origin + "/test-series")
+      ) {
+        enteredFromSeries = true;
+      }
+    } catch {}
+    const internalDepth = Math.max(
+      pushedHistoryDepthRef.current,
+      window.history.state?.ecaCbtGuard ||
+        window.history.state?.ecaSolQuestionView ||
+        window.history.state?.ecaSolOverlay
+        ? 1
+        : 0
+    );
+    const totalPop = internalDepth + 1;
+    if (enteredFromSeries && window.history.length > totalPop) {
+      pushedHistoryDepthRef.current = 0;
+      window.history.go(-totalPop);
       return;
     }
-    window.location.replace(fallbackSeriesUrl);
+    pushedHistoryDepthRef.current = 0;
+    router.replace(exactSeriesUrl, { scroll: false });
+  };
+
+  const handleReturnToSeriesWithoutSaving = () => {
+    persistCurrentReturnMeta();
+    exitCbtSmoothly();
   };
 
   const handlePauseAndExit = () => {
@@ -1245,38 +1288,16 @@ export default function LiveCbtSimulatorPage() {
           totalQuestions: questions.length,
           testTitle: testTitle || undefined,
           pausedAt: new Date().toISOString(),
+          lang,
+          savedAt: Date.now(),
         };
         window.localStorage.setItem("eca_cbt_paused_v1", JSON.stringify(all));
         pushStudentCloudNow(true);
-        window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
-        const sp = new URLSearchParams(window.location.search);
-        const spTestId = (sp.get("testId") || "").trim();
-        const spSeries = (sp.get("series") || "").trim();
-        if (spTestId && spSeries && !window.sessionStorage.getItem("eca_return_test_v1")) {
-          window.sessionStorage.setItem(
-            "eca_return_test_v1",
-            JSON.stringify({ series: spSeries, testId: spTestId, slug: slugKey })
-          );
-        }
       }
     } catch {}
-    allowLeaveRef.current = true;
-    (window as any).__ecaTestActive = false;
-    try {
-      document.body.style.overflow = "";
-    } catch {}
+    persistCurrentReturnMeta();
     setConfirmModal(null);
-    const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
-    const stepsBack = hasGuard ? -2 : -1;
-    const spSeries = (new URLSearchParams(window.location.search).get("series") || "").trim();
-    const fallbackSeriesUrl = spSeries ? `/test-series?series=${encodeURIComponent(spSeries)}` : "/test-series";
-    // Pop live-cbt (and its Back-guard entry) cleanly off browser history so pressing Back
-    // goes step-by-step: Test -> Same Test Series -> All Test Series -> Home (never loops into another test!)
-    if (window.history.length > (hasGuard ? 2 : 1)) {
-      window.history.go(stepsBack);
-    } else {
-      window.location.replace(fallbackSeriesUrl);
-    }
+    exitCbtSmoothly();
   };
 
   // Persist exact return test card on browser Back/pagehide AND handle Backspace key cleanly
@@ -1386,6 +1407,7 @@ export default function LiveCbtSimulatorPage() {
     };
 
     const onSolutionsPopState = () => {
+      pushedHistoryDepthRef.current = Math.max(0, pushedHistoryDepthRef.current - 1);
       if (suppressNextPopRef.current) {
         suppressNextPopRef.current = false;
         return;
@@ -1412,14 +1434,17 @@ export default function LiveCbtSimulatorPage() {
         returnToScorecardRef.current = null;
         setScorecardTab(ret.tab);
         setShowScorecardModal(true);
+        const savedTop = scorecardScrollTopRef.current;
         const targetIdx = typeof solutionIdx === "number" ? solutionIdx : ret.scrollIdx;
-        if (typeof targetIdx === "number") {
-          window.setTimeout(() => {
+        window.requestAnimationFrame(() => {
+          if (scorecardBodyRef.current && savedTop > 0) {
+            scorecardBodyRef.current.scrollTop = savedTop;
+          } else if (typeof targetIdx === "number") {
             document
               .getElementById(`sol-list-item-${targetIdx}`)
               ?.scrollIntoView({ behavior: "auto", block: "center" });
-          }, 120);
-        }
+          }
+        });
         return;
       }
       handleExitFromSolutions();
@@ -1606,44 +1631,8 @@ export default function LiveCbtSimulatorPage() {
   };
 
   const handleExitFromSolutions = () => {
-    try {
-      window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
-      const sp = new URLSearchParams(window.location.search);
-      const spTestId = (sp.get("testId") || "").trim();
-      const spSeries = (sp.get("series") || "").trim();
-      if (spTestId && spSeries) {
-        const existingRaw = window.sessionStorage.getItem("eca_return_test_v1");
-        let prevTab: string | undefined;
-        try {
-          const parsed = existingRaw ? JSON.parse(existingRaw) : null;
-          if (parsed && parsed.testId === spTestId) prevTab = parsed.tab;
-        } catch {}
-        window.sessionStorage.setItem(
-          "eca_return_test_v1",
-          JSON.stringify({ series: spSeries, testId: spTestId, slug: getCbtSlugKey(), ...(prevTab ? { tab: prevTab } : {}) })
-        );
-      }
-      document.body.style.overflow = "";
-    } catch {}
-    allowLeaveRef.current = true;
-    (window as any).__ecaTestActive = false;
-    const sp = new URLSearchParams(window.location.search);
-    const spSeries = (sp.get("series") || "").trim();
-    const spTestId = (sp.get("testId") || "").trim();
-    if (spSeries) {
-      const exactTestUrl = spTestId
-        ? `/test-series?series=${encodeURIComponent(spSeries)}&testId=${encodeURIComponent(spTestId)}`
-        : `/test-series?series=${encodeURIComponent(spSeries)}`;
-      window.location.replace(exactTestUrl);
-      return;
-    }
-    const hasGuard = Boolean(window.history.state?.ecaCbtGuard);
-    const stepsBack = hasGuard ? -2 : -1;
-    if (window.history.length > (hasGuard ? 2 : 1)) {
-      window.history.go(stepsBack);
-    } else {
-      window.location.replace("/test-series");
-    }
+    persistCurrentReturnMeta();
+    exitCbtSmoothly();
   };
 
   const handleSwipeStart = (e: React.TouchEvent<HTMLElement>) => {
@@ -1989,7 +1978,7 @@ export default function LiveCbtSimulatorPage() {
     }
 
     return (
-      <div className={`eca-cbt-shell ${fontScaleClass} ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
+      <div className={`eca-cbt-shell eca-cbt-screen-enter ${fontScaleClass} ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
         {/* 1. Top Header: Back + Subject + Compact Score | Scorecard + Re-Attempt */}
         <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-xs">
           <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -2001,14 +1990,17 @@ export default function LiveCbtSimulatorPage() {
                   returnToScorecardRef.current = null;
                   setScorecardTab(ret.tab);
                   setShowScorecardModal(true);
+                  const savedTop = scorecardScrollTopRef.current;
                   const targetIdx = typeof solutionIdx === "number" ? solutionIdx : ret.scrollIdx;
-                  if (typeof targetIdx === "number") {
-                    window.setTimeout(() => {
+                  window.requestAnimationFrame(() => {
+                    if (scorecardBodyRef.current && savedTop > 0) {
+                      scorecardBodyRef.current.scrollTop = savedTop;
+                    } else if (typeof targetIdx === "number") {
                       document
                         .getElementById(`sol-list-item-${targetIdx}`)
                         ?.scrollIntoView({ behavior: "auto", block: "center" });
-                    }, 120);
-                  }
+                    }
+                  });
                   try {
                     if (typeof window !== "undefined" && window.history.state?.ecaSolQuestionView) {
                       suppressNextPopRef.current = true;
@@ -2061,6 +2053,7 @@ export default function LiveCbtSimulatorPage() {
                 try {
                   if (typeof window !== "undefined" && !window.history.state?.ecaSolOverlay) {
                     window.history.pushState({ ecaSolOverlay: "scorecard" }, "", window.location.href);
+                    pushedHistoryDepthRef.current += 1;
                   }
                 } catch {}
                 setShowScorecardModal(true);
@@ -2144,6 +2137,7 @@ export default function LiveCbtSimulatorPage() {
                 try {
                   if (typeof window !== "undefined" && window.history.state?.ecaSolOverlay !== "filter") {
                     window.history.pushState({ ecaSolOverlay: "filter" }, "", window.location.href);
+                    pushedHistoryDepthRef.current += 1;
                   }
                 } catch {}
                 setDraftSolFilter(reviewFilter);
@@ -2306,6 +2300,7 @@ export default function LiveCbtSimulatorPage() {
                 try {
                   if (typeof window !== "undefined" && window.history.state?.ecaSolOverlay !== "report") {
                     window.history.pushState({ ecaSolOverlay: "report" }, "", window.location.href);
+                    pushedHistoryDepthRef.current += 1;
                   }
                 } catch {}
                 setReportReason("Wrong Answer Key");
@@ -2724,7 +2719,7 @@ export default function LiveCbtSimulatorPage() {
 
         {/* Scorecard & Full Analytics Modal (Leaderboard, Strong/Weak Areas, Subject Breakdown, PDFs) */}
         {showScorecardModal && (
-          <div className="eca-cbt-shell fixed inset-0 z-[10005] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+          <div className="eca-cbt-shell eca-cbt-screen-enter fixed inset-0 z-[10005] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
             {/* Full-Screen Scorecard Sticky Top Header */}
             <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-3 shrink-0 shadow-xs">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -2756,6 +2751,7 @@ export default function LiveCbtSimulatorPage() {
                     try {
                       if (typeof window !== "undefined" && window.history.state?.ecaSolOverlay !== "drawer") {
                         window.history.pushState({ ecaSolOverlay: "drawer" }, "", window.location.href);
+                        pushedHistoryDepthRef.current += 1;
                       }
                     } catch {}
                     setDrawerFilter(hasSavedOrMarked ? "saved" : "all");
@@ -2771,7 +2767,7 @@ export default function LiveCbtSimulatorPage() {
             </header>
 
             {/* Full-Screen Scrollable Scorecard Body */}
-            <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6">
+            <div ref={scorecardBodyRef} className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6">
               <div className="max-w-4xl md:max-w-5xl lg:max-w-6xl xl:max-w-[96vw] mx-auto space-y-5">
 
               {isGuestUser && !dismissedGuestBanner && (
@@ -2924,10 +2920,14 @@ export default function LiveCbtSimulatorPage() {
                           const rawStem = (lang === "hi" ? q.questionHi : q.questionEn) || q.questionEn || q.questionHi || "";
                           const snippet = rawStem.replace(/\s+/g, " ").trim();
                           const openSolItem = () => {
+                            if (scorecardBodyRef.current) {
+                              scorecardScrollTopRef.current = scorecardBodyRef.current.scrollTop;
+                            }
                             returnToScorecardRef.current = { tab: "solutions", scrollIdx: idx };
                             try {
                               if (typeof window !== "undefined" && !window.history.state?.ecaSolQuestionView) {
                                 window.history.pushState({ ecaSolQuestionView: true }, "", window.location.href);
+                                pushedHistoryDepthRef.current += 1;
                               }
                             } catch {}
                             setReviewFilter("all");
@@ -3153,10 +3153,14 @@ export default function LiveCbtSimulatorPage() {
                             key={q.id}
                             type="button"
                             onClick={() => {
+                              if (scorecardBodyRef.current) {
+                                scorecardScrollTopRef.current = scorecardBodyRef.current.scrollTop;
+                              }
                               returnToScorecardRef.current = { tab: scorecardTab, scrollIdx: idx };
                               try {
                                 if (typeof window !== "undefined" && !window.history.state?.ecaSolQuestionView) {
                                   window.history.pushState({ ecaSolQuestionView: true }, "", window.location.href);
+                                  pushedHistoryDepthRef.current += 1;
                                 }
                               } catch {}
                               setShowScorecardDrawer(false);
@@ -3199,8 +3203,8 @@ export default function LiveCbtSimulatorPage() {
   // ECA_LOADING_SPINNER: Sleek dark-header app skeleton (NO blank white screen, strictly English UI)
   if (questions.length === 0) {
     return (
-      <div className="fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
-        <header className="bg-[#0B1B3D] text-white border-b-2 border-[#E60000] px-4 py-3 flex items-center justify-between shrink-0">
+      <div className={`eca-cbt-shell eca-cbt-screen-enter ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
+        <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/60 px-4 py-3 flex items-center justify-between shrink-0">
           <div className="text-xs sm:text-sm font-extrabold truncate">
             {testTitle || "Loading Test..."}
           </div>
@@ -3220,7 +3224,7 @@ export default function LiveCbtSimulatorPage() {
               </button>
             </div>
           ) : (
-            <div className="max-w-3xl w-full bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4 animate-pulse">
+            <div className="eca-cbt-card max-w-3xl w-full bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4 animate-pulse">
               <div className="flex items-center gap-3">
                 <div className="w-5 h-5 rounded-full border-2 border-[#0B1B3D]/20 border-t-[#E60000] animate-spin" />
                 <span className="text-sm font-extrabold text-[#0B1B3D]">Loading Test Questions...</span>
@@ -3289,7 +3293,7 @@ export default function LiveCbtSimulatorPage() {
   // PRE-START SCREEN 1: New Test Instructions + Default Language Picker
   if (preStartMode === "instructions") {
     return (
-      <div className={`eca-cbt-prestart-bg ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
+      <div className={`eca-cbt-prestart-bg eca-cbt-screen-enter ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
         {/* Top Bar */}
         <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/60 px-3 sm:px-5 py-3 flex items-center gap-3 shrink-0">
           <button
@@ -3740,7 +3744,7 @@ export default function LiveCbtSimulatorPage() {
                           return { ...prev, [pageQ.id]: opt };
                         });
                       }}
-                      className={`w-full text-left p-3.5 lg:p-4 rounded-xl border-[1.5px] flex items-start gap-3 lg:gap-4 transition ${
+                      className={`w-full text-left p-3.5 lg:p-4 rounded-xl border-[1.5px] flex items-start gap-3 lg:gap-4 transition duration-150 active:scale-[0.988] ${
                         selected
                           ? "eca-cbt-opt-selected border-[#14347A] bg-blue-50/80 font-bold shadow-xs"
                           : "eca-cbt-opt border-slate-200 hover:border-slate-300 lg:hover:border-[#14347A]/50 lg:hover:bg-slate-50/80 bg-white"
@@ -3792,7 +3796,7 @@ export default function LiveCbtSimulatorPage() {
               onClick={() =>
                 setMarkedReview((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))
               }
-              className={`w-full lg:w-auto lg:min-w-[132px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] flex items-center justify-center gap-1.5 transition ${
+              className={`w-full lg:w-auto lg:min-w-[132px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] flex items-center justify-center gap-1.5 transition duration-150 active:scale-[0.97] ${
                 markedReview[currentQ.id]
                   ? "eca-cbt-btn-active border-[#0B1B3D] bg-[#0B1B3D] text-white"
                   : "eca-cbt-btn border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50"
@@ -3811,7 +3815,7 @@ export default function LiveCbtSimulatorPage() {
               type="button"
               disabled={currentIdx === 0}
               onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-              className="eca-cbt-btn w-full lg:w-auto lg:min-w-[112px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
+              className="eca-cbt-btn w-full lg:w-auto lg:min-w-[112px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition duration-150 active:scale-[0.97]"
             >
               Previous
             </button>
@@ -3820,7 +3824,7 @@ export default function LiveCbtSimulatorPage() {
               <button
                 type="button"
                 onClick={() => setCurrentIdx((i) => i + 1)}
-                className="eca-cbt-btn eca-cbt-btn-primary w-full lg:w-auto lg:min-w-[144px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-6 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] hover:bg-slate-50 transition"
+                className="eca-cbt-btn eca-cbt-btn-primary w-full lg:w-auto lg:min-w-[144px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-6 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] hover:bg-slate-50 transition duration-150 active:scale-[0.97]"
               >
                 Save &amp; Next
               </button>
@@ -4017,11 +4021,11 @@ export default function LiveCbtSimulatorPage() {
       {/* Simple 2-Button Yes/No Confirmation Modal (Strictly English UI) */}
       {confirmModal && (
         <div
-          className="fixed inset-0 z-[10001] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+          className="eca-cbt-modal-backdrop fixed inset-0 z-[10001] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
           onClick={() => setConfirmModal(null)}
         >
           <div
-            className="eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-center"
+            className="eca-cbt-card eca-cbt-modal-card bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-center"
             onClick={(e) => e.stopPropagation()}
           >
             {confirmModal === "submit" ? (
@@ -4092,6 +4096,13 @@ export default function LiveCbtSimulatorPage() {
                 <h3 className="text-lg font-extrabold text-[#0B1B3D]">
                   Do you want to pause the test?
                 </h3>
+                <div className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-3 py-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tabular-nums">
+                  <span>Q.{currentIdx + 1}/{displayTotalQ}</span>
+                  <span className="opacity-40">•</span>
+                  <span>{answeredCount} Attempted</span>
+                  <span className="opacity-40">•</span>
+                  <span className="font-mono">{formatTime(timeLeft)} Left</span>
+                </div>
                 <p className="text-xs font-semibold text-slate-600">
                   Your remaining time, current question, and answers will be saved so you can resume right here later.
                 </p>
@@ -4118,8 +4129,16 @@ export default function LiveCbtSimulatorPage() {
       )}
       {/* Live Exam Question Report / Doubt Modal (v153 #7) */}
       {reportModalOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[10015] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="eca-cbt-card bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setReportModalOpen(false)}
+          className="eca-cbt-modal-backdrop fixed inset-0 z-[10015] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="eca-cbt-card eca-cbt-modal-card bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4"
+          >
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-[#DC2626]" />

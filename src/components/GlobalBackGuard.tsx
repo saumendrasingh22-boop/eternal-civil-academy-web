@@ -231,6 +231,8 @@ export default function GlobalBackGuard() {
 
     const onPopState = (ev: PopStateEvent) => {
       if (window.__ecaTestActive) return;
+      // Live CBT owns its own clean SPA return to /test-series; never hijack its exit popstate
+      if (renderedPathRef.current.startsWith("/test-series/live-cbt")) return;
 
       const nowPath = window.location.pathname || "/";
       const nowSearch = window.location.search || "";
