@@ -1347,6 +1347,7 @@ export default function LiveCbtSimulatorPage() {
         let prevTab: string | undefined;
         let prevFilter: string | undefined;
         let prevScrollY: number | undefined;
+        let prevViewportTop: number | undefined;
         try {
           const existingRaw = window.sessionStorage.getItem("eca_return_test_v1");
           const parsed = existingRaw ? JSON.parse(existingRaw) : null;
@@ -1354,6 +1355,7 @@ export default function LiveCbtSimulatorPage() {
             prevTab = parsed.tab;
             prevFilter = parsed.filter;
             if (typeof parsed.scrollY === "number") prevScrollY = parsed.scrollY;
+            if (typeof parsed.viewportTop === "number") prevViewportTop = parsed.viewportTop;
           }
         } catch {}
         window.sessionStorage.setItem(
@@ -1365,6 +1367,7 @@ export default function LiveCbtSimulatorPage() {
             ...(prevTab ? { tab: prevTab } : {}),
             ...(prevFilter ? { filter: prevFilter } : {}),
             ...(typeof prevScrollY === "number" ? { scrollY: prevScrollY } : {}),
+            ...(typeof prevViewportTop === "number" ? { viewportTop: prevViewportTop } : {}),
           })
         );
       }
@@ -1427,6 +1430,7 @@ export default function LiveCbtSimulatorPage() {
     clearActiveCbtSession();
     try {
       document.body.style.overflow = "";
+      document.documentElement.style.overflow = "";
       document.documentElement.style.overscrollBehavior = "";
     } catch {}
     const sp = new URLSearchParams(window.location.search);
@@ -1501,25 +1505,7 @@ export default function LiveCbtSimulatorPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const persistReturnCard = () => {
-      try {
-        const sp = new URLSearchParams(window.location.search);
-        const spTestId = (sp.get("testId") || "").trim();
-        const spSeries = (sp.get("series") || "").trim();
-        const slugKey = getCbtSlugKey();
-        window.sessionStorage.setItem("eca_returning_from_cbt_v1", "1");
-        if (spTestId && spSeries) {
-          const existingRaw = window.sessionStorage.getItem("eca_return_test_v1");
-          let prevTab: string | undefined;
-          try {
-            const parsed = existingRaw ? JSON.parse(existingRaw) : null;
-            if (parsed && parsed.testId === spTestId) prevTab = parsed.tab;
-          } catch {}
-          window.sessionStorage.setItem(
-            "eca_return_test_v1",
-            JSON.stringify({ series: spSeries, testId: spTestId, slug: slugKey, ...(prevTab ? { tab: prevTab } : {}) })
-          );
-        }
-      } catch {}
+      persistCurrentReturnMeta();
     };
 
     const onDirectExitOrHide = () => {

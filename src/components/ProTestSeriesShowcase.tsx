@@ -130,6 +130,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 testId: ret.testId,
                 tab: ret.tab,
                 scrollY: typeof ret.scrollY === "number" ? ret.scrollY : undefined,
+                viewportTop: typeof ret.viewportTop === "number" ? ret.viewportTop : undefined,
               });
               setSharedTargetTestId(ret.testId);
             }
@@ -186,6 +187,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     testId: string;
     tab?: "sectional" | "full";
     scrollY?: number;
+    viewportTop?: number;
   } | null>(null);
 
   const lastOpenedSeriesIdRef = useRef<string | null>(null);
@@ -233,50 +235,73 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       }
     }
     let cancelled = false;
+    let userScrolled = false;
     let glowTimer: number | null = null;
+    const settleTimers: number[] = [];
+
+    const cancelOnUserInput = () => {
+      userScrolled = true;
+      settleTimers.forEach((id) => window.clearTimeout(id));
+      settleTimers.length = 0;
+    };
+    window.addEventListener("wheel", cancelOnUserInput, { passive: true, once: true });
+    window.addEventListener("touchstart", cancelOnUserInput, { passive: true, once: true });
+
     const doScroll = () => {
-      if (cancelled) return false;
-      // Pixel-exact return: restore the EXACT scrollY where the user clicked the test (0px vertical shift!)
+      if (cancelled || userScrolled) return false;
+      const el = document.getElementById(`shared-test-${targetId}`);
+      // 1. Exact pixel viewport anchor: keeps the exact test card at the exact same pixel on screen
+      if (el && typeof pendingReturnTest.viewportTop === "number" && pendingReturnTest.viewportTop >= 0) {
+        const currentRectTop = el.getBoundingClientRect().top;
+        const exactY = Math.max(0, Math.round(window.scrollY + (currentRectTop - pendingReturnTest.viewportTop)));
+        window.scrollTo({ top: exactY, behavior: "auto" });
+        return true;
+      }
+      // 2. Fallback: exact recorded scrollY
       if (typeof pendingReturnTest.scrollY === "number" && pendingReturnTest.scrollY >= 0) {
-        const el = document.getElementById(`shared-test-${targetId}`);
         if (el || pendingReturnTest.scrollY > 0) {
           window.scrollTo({ top: pendingReturnTest.scrollY, behavior: "auto" });
           return true;
         }
       }
-      // Fallback for shared links with no recorded scrollY
-      const el = document.getElementById(`shared-test-${targetId}`);
+      // 3. Fallback for shared links with no recorded scrollY
       if (el) {
         el.scrollIntoView({ behavior: "auto", block: "center" });
         return true;
       }
       return false;
     };
-    const positionedNow = doScroll();
-    const finishReturn = () => {
-      if (cancelled) return;
-      try {
-        window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
-      } catch {}
-      setPendingReturnTest(null);
-      setHighlightedReturnTestId(targetId);
-      glowTimer = window.setTimeout(() => {
-        setHighlightedReturnTestId((cur) => (cur === targetId ? null : cur));
-      }, 1350);
-    };
-    let raf = 0;
-    if (positionedNow) {
-      finishReturn();
-    } else {
-      raf = requestAnimationFrame(() => {
+
+    doScroll();
+    const raf = requestAnimationFrame(() => {
+      doScroll();
+    });
+    // Re-assert briefly after Next.js App Router popstate/scroll-restoration settles (cancelled instantly on user input)
+    settleTimers.push(
+      window.setTimeout(() => {
         doScroll();
-        finishReturn();
-      });
-    }
+      }, 60),
+      window.setTimeout(() => {
+        doScroll();
+        if (cancelled) return;
+        try {
+          window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
+        } catch {}
+        setPendingReturnTest(null);
+        setHighlightedReturnTestId(targetId);
+        glowTimer = window.setTimeout(() => {
+          setHighlightedReturnTestId((cur) => (cur === targetId ? null : cur));
+        }, 1350);
+      }, 170)
+    );
+
     return () => {
       cancelled = true;
-      if (raf) cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf);
+      settleTimers.forEach((id) => window.clearTimeout(id));
       if (glowTimer) window.clearTimeout(glowTimer);
+      window.removeEventListener("wheel", cancelOnUserInput);
+      window.removeEventListener("touchstart", cancelOnUserInput);
     };
   }, [loading, selectedId, activeSectionTab, pendingReturnTest]);
   const [enrollmentGateTest, setEnrollmentGateTest] = useState<ScheduledSeriesTest | null>(null);
@@ -881,6 +906,10 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                       tab: activeSectionTab,
                       filter: testStatusFilter,
                       scrollY: Math.round(window.scrollY || 0),
+                      viewportTop: (() => {
+                        const cardEl = document.getElementById(`shared-test-${t.id}`);
+                        return cardEl ? Math.round(cardEl.getBoundingClientRect().top) : undefined;
+                      })(),
                       slug: slugKey,
                     })
                   );
