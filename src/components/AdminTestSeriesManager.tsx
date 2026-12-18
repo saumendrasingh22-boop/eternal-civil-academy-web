@@ -248,12 +248,14 @@ export default function AdminTestSeriesManager() {
                   questionPdfEnUrl: remoteT.questionPdfEnUrl ?? localT.questionPdfEnUrl,
                   solutionPdfEnUrl: remoteT.solutionPdfEnUrl ?? localT.solutionPdfEnUrl,
                   solutionPdfHiUrl: remoteT.solutionPdfHiUrl ?? localT.solutionPdfHiUrl,
+                  rawTxtArchiveUrl: remoteT.rawTxtArchiveUrl ?? localT.rawTxtArchiveUrl,
                   linkedSmartQuizSlug: remoteT.linkedSmartQuizSlug ?? localT.linkedSmartQuizSlug,
                   totalQuestions: remoteT.totalQuestions ?? localT.totalQuestions,
                   maxMarks: remoteT.maxMarks ?? localT.maxMarks,
                   negativeFraction: remoteT.negativeFraction ?? localT.negativeFraction,
                   negativeMarks: remoteT.negativeMarks ?? localT.negativeMarks,
                   pdfBuildStatus: remoteT.pdfBuildStatus ?? localT.pdfBuildStatus,
+                  pdfBuildJobId: remoteT.pdfBuildJobId ?? localT.pdfBuildJobId,
                   pdfBuildMessage: remoteT.pdfBuildMessage ?? localT.pdfBuildMessage,
                 };
               }),
@@ -2074,7 +2076,7 @@ export default function AdminTestSeriesManager() {
                             <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] font-extrabold">
                               {t.questionPdfEnUrl && (
                                 <a
-                                  href={t.questionPdfEnUrl}
+                                  href={t.pdfBuildJobId ? `${t.questionPdfEnUrl}?_v=${encodeURIComponent(t.pdfBuildJobId)}` : t.questionPdfEnUrl}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100"
@@ -2084,7 +2086,7 @@ export default function AdminTestSeriesManager() {
                               )}
                               {t.solutionPdfHiUrl && (
                                 <a
-                                  href={t.solutionPdfHiUrl}
+                                  href={t.pdfBuildJobId ? `${t.solutionPdfHiUrl}?_v=${encodeURIComponent(t.pdfBuildJobId)}` : t.solutionPdfHiUrl}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100"
@@ -2094,7 +2096,7 @@ export default function AdminTestSeriesManager() {
                               )}
                               {t.solutionPdfEnUrl && (
                                 <a
-                                  href={t.solutionPdfEnUrl}
+                                  href={t.pdfBuildJobId ? `${t.solutionPdfEnUrl}?_v=${encodeURIComponent(t.pdfBuildJobId)}` : t.solutionPdfEnUrl}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100"

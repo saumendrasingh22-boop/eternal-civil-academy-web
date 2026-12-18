@@ -141,6 +141,7 @@ function sanitizeForPublic(program: TestSeriesProgram, nowMs: number): TestSerie
         if (publicOpen) {
           return {
             ...t,
+            rawTxtArchiveUrl: undefined,
             hasQuestionPdfEn: hasQEn,
             hasQuestionPdfHi: hasQHi,
             hasSolutionPdfEn: hasSEn,
@@ -154,6 +155,7 @@ function sanitizeForPublic(program: TestSeriesProgram, nowMs: number): TestSerie
           questionPdfHiUrl: undefined,
           solutionPdfEnUrl: undefined,
           solutionPdfHiUrl: undefined,
+          rawTxtArchiveUrl: undefined,
           hasQuestionPdfEn: hasQEn,
           hasQuestionPdfHi: hasQHi,
           hasSolutionPdfEn: hasSEn,

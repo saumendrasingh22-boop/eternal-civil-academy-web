@@ -8,6 +8,9 @@ Supports sequential batch rebuilds and cleans up superseded old PDFs safely.
 """
 import argparse
 import json
+import zlib
+import hmac
+import hashlib
 import os
 import re
 import secrets
@@ -116,6 +119,109 @@ def upload_pdf_to_github(release_obj: dict, pdf_path: Path, asset_name: str) -> 
             if attempt < 3:
                 time.sleep(3 * attempt)
     raise last_err
+
+
+def upload_bytes_to_github(release_obj: dict, data: bytes, asset_name: str, content_type: str = "application/octet-stream") -> str:
+    headers = {
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "ECA-Ditto-Builder/1.0",
+    }
+    for asset in release_obj.get("assets", []):
+        if asset.get("name") == asset_name:
+            requests.delete(
+                f"https://api.github.com/repos/{GITHUB_REPO}/releases/assets/{asset['id']}",
+                headers=headers,
+                timeout=30,
+            )
+
+    upload_base = str(release_obj.get("upload_url", "")).split("{")[0]
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            up = requests.post(
+                f"{upload_base}?name={asset_name}",
+                headers={
+                    "Authorization": f"Bearer {GITHUB_TOKEN}",
+                    "Accept": "application/vnd.github+json",
+                    "Content-Type": content_type,
+                    "User-Agent": "ECA-Ditto-Builder/1.0",
+                },
+                data=data,
+                timeout=120,
+            )
+            up.raise_for_status()
+            return str(up.json().get("browser_download_url", ""))
+        except Exception as exc:
+            last_err = exc
+            print(f"Upload retry {attempt}/3 for {asset_name}: {exc}", file=sys.stderr)
+            if attempt < 3:
+                time.sleep(3 * attempt)
+    raise last_err
+
+
+def _keystream(secret: bytes, nonce: bytes, length: int) -> bytes:
+    out = bytearray()
+    counter = 0
+    while len(out) < length:
+        block = hashlib.sha256(secret + nonce + counter.to_bytes(4, "big")).digest()
+        out.extend(block)
+        counter += 1
+    return bytes(out[:length])
+
+
+def _encode_raw_txt_blob(en_txt: str, hi_txt: str, secret: str) -> bytes:
+    """Compresses & encrypts raw EN+HI .txt into an opaque binary blob (ECA1) using BOT_API_SECRET."""
+    key = hashlib.sha256((secret or "eca-fallback-key").encode("utf-8")).digest()
+    payload = zlib.compress(
+        json.dumps({"en": en_txt, "hi": hi_txt}, ensure_ascii=False).encode("utf-8"),
+        level=9,
+    )
+    nonce = os.urandom(16)
+    ks = _keystream(key, nonce, len(payload))
+    ct = bytes(a ^ b for a, b in zip(payload, ks))
+    tag = hmac.new(key, b"ECA1" + nonce + ct, hashlib.sha256).digest()[:16]
+    return b"ECA1" + nonce + ct + tag
+
+
+def _decode_raw_txt_blob(blob: bytes, secret: str) -> tuple[str, str]:
+    """Verifies & decodes an ECA1 encrypted binary archive back to (en_txt, hi_txt)."""
+    if not blob or len(blob) < 36 or blob[:4] != b"ECA1":
+        raise ValueError("Invalid ECA1 encoded archive header")
+    key = hashlib.sha256((secret or "eca-fallback-key").encode("utf-8")).digest()
+    nonce = blob[4:20]
+    tag = blob[-16:]
+    ct = blob[20:-16]
+    expected_tag = hmac.new(key, b"ECA1" + nonce + ct, hashlib.sha256).digest()[:16]
+    if not hmac.compare_digest(tag, expected_tag):
+        raise ValueError("ECA1 archive integrity check failed")
+    ks = _keystream(key, nonce, len(ct))
+    raw_json = zlib.decompress(bytes(a ^ b for a, b in zip(ct, ks))).decode("utf-8")
+    obj = json.loads(raw_json)
+    return str(obj.get("en") or ""), str(obj.get("hi") or "")
+
+
+def _opaque_archive_name(program_id: str, test_id: str, secret: str) -> str:
+    digest = hmac.new(
+        (secret or "eca-fallback-key").encode("utf-8"),
+        f"{program_id}:{test_id}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()[:12]
+    return f"eca_s_{digest}.bin"
+
+
+def fetch_encoded_raw_txt(archive_url: str, secret: str) -> tuple[str, str]:
+    """Downloads and decodes the opaque .bin source archive from GitHub Releases."""
+    try:
+        headers = {"User-Agent": "ECA-Ditto-Builder/1.0"}
+        if GITHUB_TOKEN:
+            headers["Authorization"] = f"Bearer {GITHUB_TOKEN}"
+        r = requests.get(archive_url, headers=headers, timeout=45)
+        r.raise_for_status()
+        return _decode_raw_txt_blob(r.content, secret)
+    except Exception as exc:
+        print(f"fetch_encoded_raw_txt fallback ({archive_url}): {exc}", file=sys.stderr)
+        return "", ""
 
 
 def delete_old_github_assets(release_obj: dict, old_urls: list[str], keep_names: set[str]) -> None:
@@ -347,6 +453,21 @@ def process_job(job: dict, release_obj: dict) -> None:
         from app.parsers import parse_single_lang_test_txt, merge_hindi_english_tests, QuestionItem, _convert_match_lists_to_pipe_table
         from app.pdf_engine import build_test_question_paper_pdf, build_single_lang_question_paper_pdf, build_test_solution_pdf
 
+        raw_txt_archive_url = str(job.get("rawTxtArchiveUrl") or "").strip()
+        if not en_txt.strip() and not hi_txt.strip() and raw_txt_archive_url:
+            print(f"[{job_id}] Downloading coded source archive from GitHub Releases for 100% fresh rebuild...")
+            en_txt, hi_txt = fetch_encoded_raw_txt(raw_txt_archive_url, BOT_API_SECRET)
+            if en_txt.strip() or hi_txt.strip():
+                print(f"[{job_id}] Decoded original raw .txt (EN={len(en_txt)} chars, HI={len(hi_txt)} chars) — re-parsing from scratch with latest parser!")
+        elif (en_txt.strip() or hi_txt.strip()):
+            try:
+                enc_blob = _encode_raw_txt_blob(en_txt, hi_txt, BOT_API_SECRET)
+                arch_name = _opaque_archive_name(program_id, test_id, BOT_API_SECRET)
+                raw_txt_archive_url = upload_bytes_to_github(release_obj, enc_blob, arch_name)
+                print(f"[{job_id}] Saved coded source archive on GitHub Releases: {arch_name} ({len(enc_blob)/1024:.1f} KB, 0 KB in Supabase)")
+            except Exception as arch_exc:
+                print(f"[{job_id}] Warning: could not upload coded source archive: {arch_exc}", file=sys.stderr)
+
         cbt_questions = job.get("cbtQuestions")
         linked_slug = str(job.get("linkedSmartQuizSlug") or "").strip()
         if (not isinstance(cbt_questions, list) or len(cbt_questions) == 0) and linked_slug and not en_txt.strip() and not hi_txt.strip():
@@ -514,6 +635,7 @@ def process_job(job: dict, release_obj: dict) -> None:
                 "questionPdfUrl": qp_url,
                 "solutionPdfHiUrl": sol_hi_url,
                 "solutionPdfEnUrl": sol_en_url,
+                "rawTxtArchiveUrl": raw_txt_archive_url,
                 "totalQuestions": len(merged),
                 "cbtQuiz": cbt_quiz,
             })

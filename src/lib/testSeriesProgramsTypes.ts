@@ -29,6 +29,7 @@ export interface ScheduledSeriesTest {
   questionPdfHiUrl?: string;
   solutionPdfEnUrl?: string;
   solutionPdfHiUrl?: string;
+  rawTxtArchiveUrl?: string;
   // Safe public availability flags when URLs are stripped for locked/upcoming tests
   hasQuestionPdfEn?: boolean;
   hasQuestionPdfHi?: boolean;

@@ -19,6 +19,7 @@ interface TxtBuildJob {
   hindiTxt: string;
   cbtQuestions?: any[];
   linkedSmartQuizSlug?: string;
+  rawTxtArchiveUrl?: string;
   hasFiveOptions?: boolean;
   oldPdfUrls?: string[];
   meta: {
@@ -295,15 +296,16 @@ export async function POST(req: NextRequest) {
         loadState<TxtBuildJob[]>(JOBS_KEY, []),
       ]);
 
-      if (!foundQuiz || !Array.isArray(foundQuiz.questions) || foundQuiz.questions.length === 0) {
+      const targetProgram = programs.find((p) => p.id === programId);
+      const targetTest = targetProgram?.tests?.find((t) => t.id === testId);
+      const rawTxtArchiveUrl = String(targetTest?.rawTxtArchiveUrl || "").trim();
+
+      if (!rawTxtArchiveUrl && (!foundQuiz || !Array.isArray(foundQuiz.questions) || foundQuiz.questions.length === 0)) {
         return NextResponse.json(
           { error: "Saved questions not found for this test in database (lost earlier due to old 8.5 MB limit). Please re-upload English + Hindi .txt once — after that, 1-click rebuild will always work." },
           { status: 404 }
         );
       }
-
-      const targetProgram = programs.find((p) => p.id === programId);
-      const targetTest = targetProgram?.tests?.find((t) => t.id === testId);
       const oldPdfUrls = [
         targetTest?.questionPdfEnUrl,
         targetTest?.solutionPdfHiUrl,
@@ -311,12 +313,13 @@ export async function POST(req: NextRequest) {
       ].filter((u): u is string => Boolean(u && u.trim()));
 
       const meta = body?.meta || {};
-      const marksNum = Number(meta.marks) || Number(targetTest?.maxMarks) || foundQuiz.questions.length;
+      const qLenFallback = Array.isArray(foundQuiz?.questions) && foundQuiz.questions.length > 0 ? foundQuiz.questions.length : Number(targetTest?.totalQuestions) || 150;
+      const marksNum = Number(meta.marks) || Number(targetTest?.maxMarks) || qLenFallback;
       const negFraction = String(meta.negativeFraction || targetTest?.negativeFraction || "1/3");
-      const { pos, neg } = calcPosNeg(marksNum, foundQuiz.questions.length, negFraction);
+      const { pos, neg } = calcPosNeg(marksNum, qLenFallback, negFraction);
 
       // Immediately sync Live CBT scoring in dedicated fast per-quiz row (~300 KB, <150ms)
-      if (sb) {
+      if (sb && foundQuiz) {
         await saveSingleQuiz(sb, {
           ...foundQuiz,
           titleEn: String(meta.titleEn || foundQuiz.titleEn || ""),
@@ -338,6 +341,7 @@ export async function POST(req: NextRequest) {
         englishTxt: "",
         hindiTxt: "",
         linkedSmartQuizSlug: slug,
+        rawTxtArchiveUrl: rawTxtArchiveUrl || undefined,
         hasFiveOptions: isBpscExamTag(targetProgram?.examTag || meta.examTag),
         oldPdfUrls,
         meta: {
@@ -489,6 +493,7 @@ export async function POST(req: NextRequest) {
             englishTxt: "",
             hindiTxt: "",
             linkedSmartQuizSlug: slug,
+            rawTxtArchiveUrl: t.rawTxtArchiveUrl || undefined,
             hasFiveOptions: isBpscExamTag(prog.examTag),
             oldPdfUrls,
             meta: {
@@ -698,6 +703,7 @@ export async function POST(req: NextRequest) {
               questionPdfHiUrl: undefined,
               solutionPdfHiUrl: nextSolHi,
               solutionPdfEnUrl: nextSolEn,
+              rawTxtArchiveUrl: String(body?.rawTxtArchiveUrl || t.rawTxtArchiveUrl || '') || undefined,
               totalQuestions: Number(body?.totalQuestions) || t.totalQuestions,
               linkedSmartQuizSlug: linkedSlug || t.linkedSmartQuizSlug,
               pdfBuildStatus: "ready" as const,
