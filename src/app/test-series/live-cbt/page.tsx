@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect } from "react";
 import { useRouter } from "next/navigation";
 import { CBT_QUESTIONS, BilingualCbtQuestion } from "@/lib/siteData";
 import { loadLiveTests, DEFAULT_LIVE_TESTS } from "@/lib/liveTestsStore";
@@ -1057,6 +1057,13 @@ export default function LiveCbtSimulatorPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirmModal]);
+
+  // Pixel-exact pre-paint scrollTop restoration when returning from a Question Detail back to Solutions/Scorecard list
+  useLayoutEffect(() => {
+    if (showScorecardModal && scorecardBodyRef.current && scorecardScrollTopRef.current > 0) {
+      scorecardBodyRef.current.scrollTop = scorecardScrollTopRef.current;
+    }
+  }, [showScorecardModal, scorecardTab]);
 
   // Auto-dismiss 1-Tap Direct Resume toast after 2.4s
   useEffect(() => {

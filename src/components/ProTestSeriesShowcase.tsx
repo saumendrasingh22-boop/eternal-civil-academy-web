@@ -236,13 +236,18 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     let glowTimer: number | null = null;
     const doScroll = () => {
       if (cancelled) return false;
+      // Pixel-exact return: restore the EXACT scrollY where the user clicked the test (0px vertical shift!)
+      if (typeof pendingReturnTest.scrollY === "number" && pendingReturnTest.scrollY >= 0) {
+        const el = document.getElementById(`shared-test-${targetId}`);
+        if (el || pendingReturnTest.scrollY > 0) {
+          window.scrollTo({ top: pendingReturnTest.scrollY, behavior: "auto" });
+          return true;
+        }
+      }
+      // Fallback for shared links with no recorded scrollY
       const el = document.getElementById(`shared-test-${targetId}`);
       if (el) {
         el.scrollIntoView({ behavior: "auto", block: "center" });
-        return true;
-      }
-      if (typeof pendingReturnTest.scrollY === "number" && pendingReturnTest.scrollY > 0) {
-        window.scrollTo({ top: pendingReturnTest.scrollY, behavior: "auto" });
         return true;
       }
       return false;
@@ -487,6 +492,13 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           setActiveSectionTab("sectional");
           const lastId = lastOpenedSeriesIdRef.current || window.sessionStorage.getItem("eca_last_series_card_v1") || "";
           const scrollBackToCard = () => {
+            try {
+              const savedFrontY = Number(window.sessionStorage.getItem("eca_series_front_scrollY_v1"));
+              if (Number.isFinite(savedFrontY) && savedFrontY >= 0 && window.sessionStorage.getItem("eca_series_front_scrollY_v1") !== null) {
+                window.scrollTo({ top: savedFrontY, behavior: "auto" });
+                return;
+              }
+            } catch {}
             if (lastId) {
               const cardEl = document.getElementById(`series-card-${lastId}`);
               if (cardEl) {
@@ -558,6 +570,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     try {
       if (typeof window !== "undefined") {
         window.sessionStorage.setItem("eca_last_series_card_v1", prog.id);
+        window.sessionStorage.setItem("eca_series_front_scrollY_v1", String(Math.round(window.scrollY || 0)));
         window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
         const cleanSlug = prog.slug || prog.id;
         router.push(`/test-series?series=${encodeURIComponent(cleanSlug)}`, { scroll: false });
