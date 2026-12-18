@@ -189,6 +189,20 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     scrollY?: number;
     viewportTop?: number;
   } | null>(null);
+  const [returnMaskActive, setReturnMaskActive] = useState<boolean>(() => {
+    try {
+      return typeof window !== "undefined" && window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  // Safety failsafe so return mask can never stay hidden
+  useEffect(() => {
+    if (!returnMaskActive) return;
+    const t = window.setTimeout(() => setReturnMaskActive(false), 450);
+    return () => window.clearTimeout(t);
+  }, [returnMaskActive]);
 
   const lastOpenedSeriesIdRef = useRef<string | null>(null);
 
@@ -276,23 +290,21 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     const raf = requestAnimationFrame(() => {
       doScroll();
     });
-    // Re-assert briefly after Next.js App Router popstate/scroll-restoration settles (cancelled instantly on user input)
+    // Lock exact pixel while masked (~75ms) so Next.js popstate scroll-reset settles invisibly with ZERO visible jump/shake, then fade in smoothly
     settleTimers.push(
-      window.setTimeout(() => {
-        doScroll();
-      }, 60),
       window.setTimeout(() => {
         doScroll();
         if (cancelled) return;
         try {
           window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
         } catch {}
+        setReturnMaskActive(false);
         setPendingReturnTest(null);
         setHighlightedReturnTestId(targetId);
         glowTimer = window.setTimeout(() => {
           setHighlightedReturnTestId((cur) => (cur === targetId ? null : cur));
         }, 1350);
-      }, 170)
+      }, 75)
     );
 
     return () => {
@@ -685,7 +697,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     const tests = (activeProgram.tests || []).slice().sort((a, b) => a.testNumber - b.testNumber);
 
     return (
-      <div className="space-y-5" data-tick={refreshTick}>
+      <div className={`space-y-5 transition-opacity duration-150 ease-out ${returnMaskActive ? "opacity-0" : "opacity-100"}`} data-tick={refreshTick}>
 
         {/* Smart Enrollment Gate Banner: Shown automatically when a non-enrolled user opens a shared paid test link */}
         {enrollmentGateTest && !isSeriesPaidUnlocked && (
