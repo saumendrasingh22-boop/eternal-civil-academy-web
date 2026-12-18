@@ -2587,22 +2587,22 @@ export default function LiveCbtSimulatorPage() {
                           e.currentTarget.blur();
                           setReattemptPicks((prev) => ({ ...prev, [pageQ.id]: key }));
                         }}
-                        className={`w-full text-left p-3.5 sm:p-4 rounded-xl border-2 flex items-start gap-3 transition ${
+                        className={`w-full text-left p-3.5 sm:p-4 rounded-xl border flex items-start gap-3 transition ${
                           reattemptMode && !rePick ? "cursor-pointer hover:border-[#14347A]" : "cursor-default"
                         } ${
                           isRightOpt
-                            ? "eca-cbt-sol-opt-correct border-emerald-500 bg-emerald-50/90 text-slate-900"
+                            ? "eca-cbt-sol-opt-correct"
                             : isUserWrongOpt
-                            ? "eca-cbt-sol-opt-wrong border-[#DC2626] bg-red-50/90 text-slate-900"
+                            ? "eca-cbt-sol-opt-wrong"
                             : "eca-cbt-opt border-slate-200 bg-white text-slate-800"
                         }`}
                       >
                         <span
-                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 mt-0.5 ${
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 ${
                             isRightOpt
-                              ? "bg-emerald-600 text-white"
+                              ? "eca-cbt-sol-badge-correct"
                               : isUserWrongOpt
-                              ? "bg-[#DC2626] text-white"
+                              ? "eca-cbt-sol-badge-wrong"
                               : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
                           }`}
                         >
@@ -2613,15 +2613,16 @@ export default function LiveCbtSimulatorPage() {
                             {renderInlineBold(optText)}
                           </span>
                           {reattemptMode ? (
-                            <span className="h-[18px] mt-1 flex items-center text-[11px] font-extrabold leading-none">
+                            <span className="h-[18px] mt-1 flex items-center text-[11px] font-semibold leading-none">
                               {isRightOpt ? (
-                                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
-                                  <Check className="w-3.5 h-3.5" />
+                                <span className="eca-cbt-sol-tag-correct inline-flex items-center gap-1">
+                                  <Check className="w-3.5 h-3.5 stroke-[2.2]" />
                                   {activeUserPick === key ? "Correct Answer (Your Choice)" : "Correct Answer"}
                                 </span>
                               ) : isUserWrongOpt ? (
-                                <span className="inline-flex items-center gap-1 text-[#DC2626] dark:text-red-300">
-                                  ✗ Your Answer (Wrong)
+                                <span className="eca-cbt-sol-tag-wrong inline-flex items-center gap-1">
+                                  <X className="w-3.5 h-3.5 stroke-[2.2]" />
+                                  Your Answer (Wrong)
                                 </span>
                               ) : (
                                 <span aria-hidden="true">&nbsp;</span>
@@ -2630,16 +2631,17 @@ export default function LiveCbtSimulatorPage() {
                           ) : (
                             <>
                               {isRightOpt && (
-                                <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                                  <Check className="w-3.5 h-3.5" />
+                                <span className="eca-cbt-sol-tag-correct inline-flex items-center gap-1 mt-1.5 text-[11px] font-semibold">
+                                  <Check className="w-3.5 h-3.5 stroke-[2.2]" />
                                   {activeUserPick === key
                                     ? "Correct Answer (Your Choice)"
                                     : "Correct Answer"}
                                 </span>
                               )}
                               {isUserWrongOpt && (
-                                <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-extrabold text-[#DC2626] dark:text-red-300">
-                                  ✗ Your Answer (Wrong)
+                                <span className="eca-cbt-sol-tag-wrong inline-flex items-center gap-1 mt-1.5 text-[11px] font-semibold">
+                                  <X className="w-3.5 h-3.5 stroke-[2.2]" />
+                                  Your Answer (Wrong)
                                 </span>
                               )}
                             </>

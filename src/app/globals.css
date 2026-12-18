@@ -246,15 +246,43 @@ html:not(.eca-dark) .eca-cbt-opt-badge-selected {
   background-color: #2B4E8E !important;
   color: #FAFBFD !important;
 }
+/* v177: Calm, naturally dissolved Solution Correct/Wrong options, badges & ticks (Light Mode) */
 html:not(.eca-dark) .eca-cbt-sol-opt-correct {
-  background-color: #EFF7F3 !important;
-  border-color: #4D9A73 !important;
-  color: #1A4E36 !important;
+  background-color: #EEF6F1 !important;
+  border-color: rgba(42, 128, 86, 0.34) !important;
+  color: #1C2A24 !important;
+  box-shadow: none !important;
 }
 html:not(.eca-dark) .eca-cbt-sol-opt-wrong {
-  background-color: #FBF2F2 !important;
-  border-color: #C96A6A !important;
-  color: #7D2B2B !important;
+  background-color: #FAF0F0 !important;
+  border-color: rgba(178, 68, 68, 0.34) !important;
+  color: #2E1E1E !important;
+  box-shadow: none !important;
+}
+html:not(.eca-dark) .eca-cbt-sol-badge-correct {
+  background-color: rgba(42, 128, 86, 0.14) !important;
+  border: 1px solid rgba(42, 128, 86, 0.32) !important;
+  color: #1F6B47 !important;
+}
+html:not(.eca-dark) .eca-cbt-sol-badge-wrong {
+  background-color: rgba(178, 64, 64, 0.13) !important;
+  border: 1px solid rgba(178, 64, 64, 0.30) !important;
+  color: #9E3434 !important;
+}
+html:not(.eca-dark) .eca-cbt-sol-tag-correct {
+  color: #256B49 !important;
+}
+html:not(.eca-dark) .eca-cbt-sol-tag-wrong {
+  color: #9E3535 !important;
+}
+/* Paper Texture Light Mode: gentle translucent ink wash so book paper grain stays visible */
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-sol-opt-correct {
+  background-color: rgba(38, 118, 78, 0.08) !important;
+  border-color: rgba(38, 118, 78, 0.30) !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-sol-opt-wrong {
+  background-color: rgba(168, 56, 56, 0.075) !important;
+  border-color: rgba(168, 56, 56, 0.28) !important;
 }
 html:not(.eca-dark) .eca-cbt-sol-exp-box {
   background-color: #F5F7FA !important;
@@ -741,15 +769,34 @@ html.eca-dark .eca-cbt-sol-unattempted {
   border-color: #324463 !important;
   color: #BFCBDE !important;
 }
+/* v177: Calm, naturally dissolved Solution Correct/Wrong options, badges & ticks (Dark Mode & Dark Paper) */
 html.eca-dark .eca-cbt-sol-opt-correct {
-  background-color: rgba(58, 152, 110, 0.14) !important;
-  border-color: #59A984 !important;
-  color: #D7F0E4 !important;
+  background-color: rgba(46, 138, 96, 0.11) !important;
+  border-color: rgba(78, 170, 124, 0.32) !important;
+  color: #D9E6DF !important;
+  box-shadow: none !important;
 }
 html.eca-dark .eca-cbt-sol-opt-wrong {
-  background-color: rgba(196, 82, 82, 0.14) !important;
-  border-color: #C97878 !important;
-  color: #F5DFDF !important;
+  background-color: rgba(180, 68, 68, 0.11) !important;
+  border-color: rgba(196, 94, 94, 0.32) !important;
+  color: #EBDADA !important;
+  box-shadow: none !important;
+}
+html.eca-dark .eca-cbt-sol-badge-correct {
+  background-color: rgba(68, 160, 114, 0.16) !important;
+  border: 1px solid rgba(88, 182, 134, 0.30) !important;
+  color: #8FD4B0 !important;
+}
+html.eca-dark .eca-cbt-sol-badge-wrong {
+  background-color: rgba(190, 82, 82, 0.16) !important;
+  border: 1px solid rgba(208, 104, 104, 0.30) !important;
+  color: #E2A3A3 !important;
+}
+html.eca-dark .eca-cbt-sol-tag-correct {
+  color: #82C9A4 !important;
+}
+html.eca-dark .eca-cbt-sol-tag-wrong {
+  color: #DF9B9B !important;
 }
 html.eca-dark .eca-cbt-sol-exp-btn {
   background-color: #1C273B !important;
