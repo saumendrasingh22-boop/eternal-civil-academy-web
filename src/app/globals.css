@@ -1486,3 +1486,32 @@ html.eca-dark .eca-simple-confirm-primary {
 html.eca-dark .eca-simple-confirm-primary:hover {
   background-color: #E2E8F0 !important;
 }
+
+/* v170: Premium Mobile Tab Swipe + Sliding Bottom-Nav Pill */
+.eca-nav-sliding-pill {
+  background: rgba(18, 35, 68, 0.08);
+  border: 1px solid rgba(18, 35, 68, 0.10);
+}
+.eca-nav-sliding-bar {
+  background: #C23B3B;
+}
+html.eca-dark .eca-nav-sliding-pill {
+  background: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+html.eca-dark .eca-nav-sliding-bar {
+  background: #F87171 !important;
+}
+.eca-swipe-peek-panel {
+  background: #F2F4F7;
+  color: #122344;
+  border-left: 1px solid rgba(18, 35, 68, 0.10);
+  border-right: 1px solid rgba(18, 35, 68, 0.10);
+  box-shadow: -8px 0 24px rgba(15, 23, 42, 0.10), 8px 0 24px rgba(15, 23, 42, 0.10);
+}
+html.eca-dark .eca-swipe-peek-panel {
+  background: #0E1420 !important;
+  color: #F1F5F9 !important;
+  border-color: rgba(255, 255, 255, 0.10) !important;
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.45), 8px 0 24px rgba(0, 0, 0, 0.45) !important;
+}
