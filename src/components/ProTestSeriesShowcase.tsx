@@ -92,8 +92,9 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === "object") setAttemptStats(parsed);
         }
-        // Queue exact return target without clearing the flag until the DOM card actually scrolls into view!
+        // Consume CBT return flag ONCE so focus/visibility events never yank scroll repeatedly
         if (window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+          window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
           const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
           if (rawRet) {
             const ret = JSON.parse(rawRet);
@@ -184,19 +185,12 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       return false;
     };
     const raf = requestAnimationFrame(() => {
-      const ok = doScroll();
-      if (ok) {
-        // Re-confirm after brief layout settle so nothing can push viewport down to footer
-        setTimeout(doScroll, 120);
-        setTimeout(() => {
-          doScroll();
-          if (!cancelled) {
-            try {
-              window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
-            } catch {}
-            setPendingReturnTest(null);
-          }
-        }, 320);
+      doScroll();
+      if (!cancelled) {
+        try {
+          window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
+        } catch {}
+        setPendingReturnTest(null);
       }
     });
     return () => {
@@ -306,22 +300,12 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         const cleanSeriesUrl = `/test-series?series=${encodeURIComponent(cleanSeriesSlug)}`;
 
         try {
-          if (window.history.state?.ecaChainBuilt) {
-            window.history.replaceState(
-              { ...window.history.state, ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
-              "",
-              cleanSeriesUrl
-            );
-          } else if (!window.history.state?.ecaSeriesId) {
-            window.history.replaceState({ ecaSeriesRoot: true, ecaChainTarget: "/test-series" }, "", "/test-series");
-            window.history.pushState({ ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug }, "", cleanSeriesUrl);
-          } else if (qTest) {
-            window.history.replaceState(
-              { ...window.history.state, ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
-              "",
-              cleanSeriesUrl
-            );
-          }
+          // Never push duplicate /test-series entries; cleanly tag the current entry in-place
+          window.history.replaceState(
+            { ...(window.history.state || {}), ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
+            "",
+            cleanSeriesUrl
+          );
         } catch {}
 
         lastOpenedSeriesIdRef.current = found.id;
@@ -436,8 +420,6 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
           };
           requestAnimationFrame(() => {
             scrollBackToCard();
-            setTimeout(scrollBackToCard, 80);
-            setTimeout(scrollBackToCard, 180);
           });
         } else {
           const qLower = qSeries.toLowerCase();
@@ -487,7 +469,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
         const url = new URL(window.location.href);
         url.searchParams.set("series", prog.slug || prog.id);
-        window.history.pushState({ ecaSeriesId: prog.id }, "", url.toString());
+        window.history.pushState({ ecaSeriesId: prog.id, ecaSeriesPushed: true }, "", url.toString());
         window.scrollTo({ top: 0, behavior: "auto" });
       }
     } catch {}
@@ -496,16 +478,20 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const closeProgram = () => {
     try {
       if (typeof window !== "undefined") {
-        if (window.history.state?.ecaSeriesId) {
+        // Only use history.back() if we explicitly pushed this series view from /test-series root
+        if (window.history.state?.ecaSeriesPushed) {
           window.history.back();
           return;
         }
         const url = new URL(window.location.href);
         url.searchParams.delete("series");
-        window.history.replaceState({}, "", url.toString());
+        url.searchParams.delete("test");
+        url.searchParams.delete("testId");
+        window.history.replaceState({ ecaSeriesRoot: true }, "", url.toString());
       }
     } catch {}
     setSelectedId(null);
+    setPendingReturnTest(null);
     setActiveSectionTab("sectional");
   };
 

@@ -1220,8 +1220,13 @@ export default function LiveCbtSimulatorPage() {
     const fallbackSeriesUrl = spSeries
       ? `/test-series?series=${encodeURIComponent(spSeries)}${spTestId ? `&testId=${encodeURIComponent(spTestId)}` : ""}`
       : "/test-series";
-    // Replace current live-cbt history entry directly so Select Language never gets stuck or loops,
-    // and pressing Back again on Test Series cleanly returns to Home.
+    const cameFromSameOriginSeries =
+      typeof document !== "undefined" &&
+      document.referrer.startsWith(window.location.origin + "/test-series");
+    if (cameFromSameOriginSeries && !window.history.state?.ecaCbtGuard && window.history.length > 1) {
+      window.history.back();
+      return;
+    }
     window.location.replace(fallbackSeriesUrl);
   };
 
@@ -1361,7 +1366,7 @@ export default function LiveCbtSimulatorPage() {
             window.setTimeout(() => {
               document
                 .getElementById(`sol-list-item-${targetIdx}`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                ?.scrollIntoView({ behavior: "auto", block: "center" });
             }, 120);
           }
           try {
@@ -1412,7 +1417,7 @@ export default function LiveCbtSimulatorPage() {
           window.setTimeout(() => {
             document
               .getElementById(`sol-list-item-${targetIdx}`)
-              ?.scrollIntoView({ behavior: "smooth", block: "center" });
+              ?.scrollIntoView({ behavior: "auto", block: "center" });
           }, 120);
         }
         return;
@@ -2001,7 +2006,7 @@ export default function LiveCbtSimulatorPage() {
                     window.setTimeout(() => {
                       document
                         .getElementById(`sol-list-item-${targetIdx}`)
-                        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        ?.scrollIntoView({ behavior: "auto", block: "center" });
                     }, 120);
                   }
                   try {

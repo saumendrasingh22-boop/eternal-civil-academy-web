@@ -232,6 +232,15 @@ export default function GlobalBackGuard() {
     const onPopState = (ev: PopStateEvent) => {
       if (window.__ecaTestActive) return;
 
+      const nowPath = window.location.pathname || "/";
+      const nowSearch = window.location.search || "";
+
+      // Same-route query transitions (e.g. /test-series?series=X <-> /test-series) are owned by that page
+      if (nowPath === renderedPathRef.current) {
+        wasOnTabMainRef.current = isTabMainPage(nowPath, nowSearch);
+        return;
+      }
+
       const target = ev.state?.ecaChainTarget;
       if (typeof target === "string" && target.startsWith("/")) {
         try {
@@ -246,16 +255,14 @@ export default function GlobalBackGuard() {
         }
       }
 
-      // Safety net: if user was on ANY Tab's Main Page (e.g. /test-series, /material, /current-affairs)
-      // and pressed Back, NEVER bounce into another non-Home tab — go directly to Home ("/")!
+      // Safety net: only redirect to Home if user was truly on a Tab's Main Page (no ?series= sub-view)
       const prevWasTabMain = wasOnTabMainRef.current;
-      const nowPath = window.location.pathname || "/";
       if (prevWasTabMain && nowPath !== "/" && nowPath !== renderedPathRef.current) {
         router.replace("/");
         return;
       }
 
-      wasOnTabMainRef.current = isTabMainPage(nowPath, window.location.search || "");
+      wasOnTabMainRef.current = isTabMainPage(nowPath, nowSearch);
     };
 
     window.addEventListener("popstate", onPopState);
