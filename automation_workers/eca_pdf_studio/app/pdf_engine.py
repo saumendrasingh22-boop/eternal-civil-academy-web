@@ -560,23 +560,29 @@ def _normalize_pipe_table_rows(t_lines: list[str]) -> list[tuple[str, str]]:
     return rows
 
 
-def _should_stack_match_rows(rows: list[tuple[str, str]], max_side_len: int = 30) -> bool:
+_MATCH_LBL_PREFIX_RE = re.compile(r"^(?:\(?[a-eA-E0-9ivxIVXक-ङ]{1,4}[.)]|\([a-eA-E0-9ivxIVXक-ङ]{1,4}\))\s*")
+
+
+def _should_stack_match_rows(rows: list[tuple[str, str]], max_side_len: int = 14, max_words: int = 2) -> bool:
     """
-    Decides whether a Match-the-Following table should render side-by-side (2 columns)
-    or stacked (List-I on top, List-II below, each item on its own clean line):
-      - Short items (<= max_side_len chars in every cell, e.g. river/city/year/short name) -> crisp 2-column side-by-side
-      - Long items (> max_side_len chars in any cell, e.g. multi-word clauses/descriptions) -> clean stacked List-I then List-II
+    Default-stacked Match-the-Following layout (List-I on top, List-II below, then Code):
+      - Side-by-side 2-column ONLY when EVERY item is ultra-short (<= 3 words AND <= 18 visual chars after label, e.g. River/City/Number)
+      - Everything else -> clean stacked List-I then List-II.
     """
     if len(rows) < 2:
         return False
     data_rows = rows[1:]
-    max_data = max(
-        (max(len(l.strip()), len(r.strip())) for l, r in data_rows),
-        default=0,
-    )
+    for l_raw, r_raw in data_rows:
+        for cell in (l_raw.strip(), r_raw.strip()):
+            if not cell:
+                continue
+            body = _MATCH_LBL_PREFIX_RE.sub("", cell).strip()
+            if len(body.split()) > max_words or _visual_char_len(body) > max_side_len:
+                return True
     hdr_l, hdr_r = rows[0]
-    max_hdr = max(len(hdr_l.strip()), len(hdr_r.strip()))
-    return (max_data > max_side_len) or (max_hdr > max_side_len + 10)
+    if max(_visual_char_len(hdr_l.strip()), _visual_char_len(hdr_r.strip())) > max_side_len + 8:
+        return True
+    return False
 
 
 def _render_stacked_match_blocks(rows: list[tuple[str, str]]) -> list[str]:
@@ -621,7 +627,7 @@ def _format_question_body(text: str) -> str:
         stacked = _try_consume_stacked_match_lists(lines, i)
         if stacked is not None:
             m_rows, next_i = stacked
-            if _should_stack_match_rows(m_rows, max_side_len=46):
+            if _should_stack_match_rows(m_rows, max_side_len=14):
                 out.append(f'<div class="match-stack-wrap">{"".join(_render_stacked_match_blocks(m_rows))}</div>')
             else:
                 rows_html = []
@@ -641,7 +647,7 @@ def _format_question_body(text: str) -> str:
                 t_lines.append(lines[i].strip())
                 i += 1
             parsed_rows = _normalize_pipe_table_rows(t_lines)
-            if len(parsed_rows) >= 2 and _should_stack_match_rows(parsed_rows, max_side_len=46):
+            if len(parsed_rows) >= 2 and _should_stack_match_rows(parsed_rows, max_side_len=14):
                 out.append(f'<div class="match-stack-wrap">{"".join(_render_stacked_match_blocks(parsed_rows))}</div>')
             elif parsed_rows:
                 rows_html = []
@@ -840,7 +846,7 @@ def _try_consume_stacked_match_lists(lines: list[str], start_idx: int) -> tuple[
     return rows, j
 
 
-def _format_question_body_blocks(text: str, max_side_len: int = 30) -> list[str]:
+def _format_question_body_blocks(text: str, max_side_len: int = 14) -> list[str]:
     """Splits a question body into clean full-width logical HTML blocks (stem, each match row, each statement, A/R, closing line) so WeasyPrint wraps naturally across the full column width while splitting questions smoothly across page boundaries."""
     if not text:
         return [""]
@@ -967,7 +973,7 @@ def _render_options_html(options: dict[str, str]) -> str:
 
     # 2. Short options -> compact 2x2 grid (pure flex divs, zero nested table!)
     if has_all_four and not has_paired_dash and all(
-        _visual_char_len(options[k]) <= 16 and "\n" not in options[k] for k in base_keys
+        _visual_char_len(options[k].strip()) <= 3 and "\n" not in options[k] for k in base_keys
     ):
         extra_row = ""
         if "e" in options:
@@ -1005,7 +1011,7 @@ def _render_options_html(options: dict[str, str]) -> str:
 def _is_short_grid_eligible(options: dict[str, str]) -> bool:
     base_keys = ["a", "b", "c", "d"]
     return all(k in options for k in base_keys) and all(
-        _visual_char_len(options[k]) <= 16 and "\n" not in options[k] for k in base_keys
+        _visual_char_len(options[k].strip()) <= 3 and "\n" not in options[k] for k in base_keys
     )
 
 

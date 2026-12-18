@@ -103,56 +103,35 @@ export default function GlobalBackGuard() {
     }
   }, [pathname]);
 
-  // If user exits/leaves the website from any non-CBT, non-Admin tab and re-enters, open Home ("/") first
+  // Record last non-CBT tab ONLY on pagehide (actual tab/app close), NEVER hijacking visibilitychange
+  // so returning after viewing a downloaded PDF keeps the user at the EXACT same page, tab, and scroll position.
+  // On a true cold re-open (browser/PWA killed & reopened), layout.tsx redirects non-CBT tabs to Home ("/").
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (pathname === "/" || pathname.startsWith("/test-series/live-cbt") || pathname.startsWith("/admin")) {
       return;
     }
 
-    let hiddenAt = 0;
-
     const recordTabExit = () => {
       try {
         if (window.__ecaTestActive) return;
-        // Never interrupt an active Razorpay checkout or open modal dialog (e.g., UPI/Login flow)
         if (document.querySelector(".razorpay-container, [role='dialog']")) return;
-        hiddenAt = Date.now();
         window.localStorage.setItem(
           "eca_last_exited_tab_v1",
           JSON.stringify({
             path: window.location.pathname || "/",
             full: (window.location.pathname || "/") + (window.location.search || ""),
-            at: hiddenAt,
+            at: Date.now(),
           })
         );
       } catch {}
     };
 
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        recordTabExit();
-      } else if (document.visibilityState === "visible" && hiddenAt > 0) {
-        const awayMs = Date.now() - hiddenAt;
-        hiddenAt = 0;
-        if (awayMs >= 1500) {
-          if (window.__ecaTestActive) return;
-          if (document.querySelector(".razorpay-container, [role='dialog']")) return;
-          try {
-            window.localStorage.removeItem("eca_last_exited_tab_v1");
-          } catch {}
-          router.replace("/");
-        }
-      }
-    };
-
     window.addEventListener("pagehide", recordTabExit);
-    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener("pagehide", recordTabExit);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [pathname, router]);
+  }, [pathname]);
 
   // 1. Keep manual scrollRestoration on Home ("/") and Test Series routes so browser never clamps scrollY onto Footer
   useEffect(() => {
@@ -321,13 +300,7 @@ export default function GlobalBackGuard() {
         }
       }
 
-      // Safety net: only redirect to Home if user was truly on a Tab's Main Page and NOT entering a child sub-page
-      const prevWasTabMain = wasOnTabMainRef.current;
-      const isEnteringChild = nowPath.startsWith(`${renderedPathRef.current}/`);
-      if (prevWasTabMain && !isEnteringChild && nowPath !== "/" && nowPath !== renderedPathRef.current) {
-        router.replace("/");
-        return;
-      }
+      // Keep normal browser history smooth without unexpectedly redirecting across tabs
 
       wasOnTabMainRef.current = isTabMainPage(nowPath, nowSearch);
     };

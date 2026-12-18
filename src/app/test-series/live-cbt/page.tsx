@@ -1423,7 +1423,7 @@ export default function LiveCbtSimulatorPage() {
     if (typeof window === "undefined") return;
     if (!submitted && preStartMode === "started" && questions.length > 0) {
       markActiveCbtSession();
-    } else if (submitted) {
+    } else if (submitted || preStartMode === "instructions") {
       clearActiveCbtSession();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

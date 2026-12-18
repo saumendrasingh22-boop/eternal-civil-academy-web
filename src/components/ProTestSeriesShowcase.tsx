@@ -86,26 +86,42 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
   const [attemptStats, setAttemptStats] = useState<Record<string, { attempts: number; firstScore: number; firstMax: number; lastScore?: number; lastMax?: number }>>({});
   const [pausedStats, setPausedStats] = useState<Record<string, { currentIdx: number; timeLeft: number; totalQuestions?: number }>>({});
 
+  const lastPausedRawRef = useRef<string | null>(null);
+  const lastAttemptsRawRef = useRef<string | null>(null);
+
   useEffect(() => {
     const syncLocalProgress = () => {
       try {
-        const rawPaused = window.localStorage.getItem("eca_cbt_paused_v1");
-        setPausedStats(rawPaused ? JSON.parse(rawPaused) : {});
-        const raw = window.localStorage.getItem("eca_cbt_attempts_v1");
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === "object") setAttemptStats(parsed);
+        const rawPaused = window.localStorage.getItem("eca_cbt_paused_v1") || "";
+        if (rawPaused !== lastPausedRawRef.current) {
+          lastPausedRawRef.current = rawPaused;
+          setPausedStats(rawPaused ? JSON.parse(rawPaused) : {});
         }
-        // Consume CBT return flag ONCE so focus/visibility events never yank scroll repeatedly,
-        // while keeping returningFromCbtRef=true for applyInitialUrl in the same mount cycle
+        const raw = window.localStorage.getItem("eca_cbt_attempts_v1") || "";
+        if (raw !== lastAttemptsRawRef.current) {
+          lastAttemptsRawRef.current = raw;
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object") setAttemptStats(parsed);
+          }
+        }
+        // Consume CBT return flag ONCE so focus/visibility events never yank scroll or switch series (e.g. to AEDO)
         if (window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
           returningFromCbtRef.current = true;
           window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
+        window.sessionStorage.removeItem("eca_return_test_v1");
           const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
+          window.sessionStorage.removeItem("eca_return_test_v1");
           if (rawRet) {
             const ret = JSON.parse(rawRet);
-            if (ret?.series && programsRef.current.length > 0) {
-              const sLow = String(ret.series).trim().toLowerCase();
+            // Only apply series from return payload if URL doesn't already lock a different series
+            const urlParts = (window.location.pathname || "").split("/").filter(Boolean);
+            const urlSlug =
+              urlParts.length === 2 && urlParts[0] === "test-series" && urlParts[1] !== "live-cbt" && urlParts[1] !== "mistakes"
+                ? decodeURIComponent(urlParts[1]).trim().toLowerCase()
+                : (new URLSearchParams(window.location.search).get("series") || "").trim().toLowerCase();
+            const sLow = String(ret?.series || "").trim().toLowerCase();
+            if (sLow && (!urlSlug || urlSlug === sLow) && programsRef.current.length > 0) {
               const matchedProg = programsRef.current.find(
                 (pr) => (pr.slug || "").toLowerCase() === sLow || (pr.id || "").toLowerCase() === sLow
               );
@@ -519,21 +535,25 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
       applyInitialUrl(cachedPrograms);
     }
 
-    // Silent background refresh for 100% fresh data
+    // Silent background refresh for 100% fresh data (skip React re-render if identical to cache to prevent scroll jank)
     fetch("/api/test-series-programs")
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.programs)) {
-          programsRef.current = d.programs;
-          setPrograms(d.programs);
-          writeInstantCache("eca_ts_programs_cache_v1", d.programs);
+          const prevJson = programsRef.current.length > 0 ? JSON.stringify(programsRef.current) : "";
+          const nextJson = JSON.stringify(d.programs);
+          if (nextJson !== prevJson) {
+            programsRef.current = d.programs;
+            setPrograms(d.programs);
+            writeInstantCache("eca_ts_programs_cache_v1", d.programs);
+          }
           applyInitialUrl(d.programs);
         }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
 
-    const iv = setInterval(() => setNowMs(Date.now()), 30000);
+    const iv = setInterval(() => setNowMs(Date.now()), 60000);
     const upiHandler = () => setRefreshTick((t) => t + 1);
     const onPopState = () => {
       try {
@@ -648,6 +668,8 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
     setActiveSectionTab("sectional");
     try {
       if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
+        window.sessionStorage.removeItem("eca_return_test_v1");
         if (window.location.pathname.startsWith("/test-series/")) {
           router.push("/test-series", { scroll: false });
           return;
