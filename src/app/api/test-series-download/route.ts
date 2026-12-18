@@ -174,6 +174,7 @@ export async function GET(req: NextRequest) {
     const variant = (sp.get("variant") || "qEn").trim();
     const utr = (sp.get("utr") || "").trim();
     const rawDirectUrl = (sp.get("url") || "").trim();
+    const responseMode = (sp.get("mode") || "").trim().toLowerCase();
 
     // Public Banner Image Resolver (handles Private GitHub Release banners via signed S3 redirect)
     if (variant === "banner" || variant === "media") {
@@ -361,6 +362,12 @@ export async function GET(req: NextRequest) {
       if (error || !signed?.signedUrl) {
         return NextResponse.json({ error: "Private PDF could not be fetched." }, { status: 404 });
       }
+      if (responseMode === "json") {
+        return NextResponse.json(
+          { ok: true, downloadUrl: signed.signedUrl, filename: downloadName },
+          { headers: { "Cache-Control": "private, no-store" } }
+        );
+      }
       const res = NextResponse.redirect(signed.signedUrl, 302);
       res.headers.set("Cache-Control", "private, no-store");
       return res;
@@ -375,6 +382,13 @@ export async function GET(req: NextRequest) {
             "PDF file was not found on GitHub Releases. Please click 'Rebuild PDFs' once for this test in Admin Panel (takes ~60s).",
         },
         { status: 404 }
+      );
+    }
+
+    if (responseMode === "json") {
+      return NextResponse.json(
+        { ok: true, downloadUrl: resolvedUrl, filename: downloadName },
+        { headers: { "Cache-Control": "private, no-store" } }
       );
     }
 

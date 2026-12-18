@@ -1258,11 +1258,24 @@ html:not(.eca-dark) .eca-paper-texture .eca-cbt-opt-badge-selected {
   border: 1.5px solid #1E3A6B !important;
   color: #F4EFE4 !important;
 }
-/* Soften any stray bright white/slate surfaces inside Light Paper Mode */
-html:not(.eca-dark) .eca-paper-texture .bg-white:not(.eca-simple-confirm-modal),
-html:not(.eca-dark) .eca-paper-texture .bg-slate-50:not(.eca-simple-confirm-modal),
-html:not(.eca-dark) .eca-paper-texture .bg-slate-100:not(.eca-simple-confirm-modal) {
+/* Soften any stray bright white/slate surfaces inside Light Paper Mode — NEVER modals, drawers, or Scorecard/Analysis */
+html:not(.eca-dark) .eca-paper-texture .bg-white:not(.eca-simple-confirm-modal):not(.eca-cbt-modal-card):not(.eca-cbt-drawer):not(.eca-scorecard-modal),
+html:not(.eca-dark) .eca-paper-texture .bg-slate-50:not(.eca-simple-confirm-modal):not(.eca-cbt-modal-card):not(.eca-cbt-drawer):not(.eca-scorecard-modal),
+html:not(.eca-dark) .eca-paper-texture .bg-slate-100:not(.eca-simple-confirm-modal):not(.eca-cbt-modal-card):not(.eca-cbt-drawer):not(.eca-scorecard-modal) {
   background-color: rgba(38, 35, 29, 0.045) !important;
+}
+/* Keep dialog cards & slide-over drawers 100% solid matte paper even when they also carry bg-white */
+html:not(.eca-dark) .eca-paper-texture [role="dialog"] .eca-cbt-card,
+html:not(.eca-dark) .eca-paper-texture [role="dialog"] .eca-cbt-card.bg-white,
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-modal-card,
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-modal-card.bg-white,
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-drawer,
+html:not(.eca-dark) .eca-paper-texture .eca-cbt-drawer.bg-white {
+  background-color: #ECE5D7 !important;
+  background-image: url("/textures/eca-paper-light-card.jpg?v=174") !important;
+  background-repeat: repeat !important;
+  background-size: 460px 460px !important;
+  border-color: rgba(38, 35, 29, 0.16) !important;
 }
 html:not(.eca-dark) .eca-paper-texture .eca-cbt-btn {
   background-color: rgba(38, 35, 29, 0.05) !important;
@@ -1403,6 +1416,65 @@ html.eca-dark .eca-paper-texture .eca-cbt-btn-primary {
 html.eca-dark .eca-paper-texture .eca-cbt-btn-primary:hover {
   background-color: #364359 !important;
   border-color: #64748B !important;
+}
+
+/* v193: Keep Analysis, Scorecard, Solutions List & Scoreboard window 100% opaque & crystal-clear in Paper Texture Mode (zero bleed-through) */
+html:not(.eca-dark) .eca-paper-texture .eca-scorecard-modal,
+html:not(.eca-dark) .eca-scorecard-modal {
+  background-color: #F2F4F7 !important;
+  background-image: none !important;
+  color: #162238 !important;
+  isolation: isolate;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-scorecard-modal .bg-white {
+  background-color: #FAFBFD !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-scorecard-modal .bg-slate-50 {
+  background-color: #F2F4F7 !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-scorecard-modal .bg-slate-100 {
+  background-color: #E9EEF5 !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-scorecard-modal .eca-cbt-card,
+html:not(.eca-dark) .eca-paper-texture .eca-scorecard-modal .eca-cbt-drawer,
+html:not(.eca-dark) .eca-paper-texture .eca-scorecard-modal [role="dialog"] .eca-cbt-card {
+  background-color: #FAFBFD !important;
+  background-image: none !important;
+  border-color: #E2E8F0 !important;
+  color: #162238 !important;
+}
+html:not(.eca-dark) .eca-paper-texture .eca-scorecard-modal .eca-cbt-header {
+  background-color: #122344 !important;
+  background-image: none !important;
+}
+
+html.eca-dark .eca-paper-texture .eca-scorecard-modal,
+html.eca-dark .eca-scorecard-modal {
+  background-color: #0E1420 !important;
+  background-image: none !important;
+  color: #DFE6F0 !important;
+  isolation: isolate;
+}
+html.eca-dark .eca-paper-texture .eca-scorecard-modal .bg-white {
+  background-color: #161F30 !important;
+}
+html.eca-dark .eca-paper-texture .eca-scorecard-modal .bg-slate-50 {
+  background-color: #121A28 !important;
+}
+html.eca-dark .eca-paper-texture .eca-scorecard-modal .bg-slate-100 {
+  background-color: #1C263B !important;
+}
+html.eca-dark .eca-paper-texture .eca-scorecard-modal .eca-cbt-card,
+html.eca-dark .eca-paper-texture .eca-scorecard-modal .eca-cbt-drawer,
+html.eca-dark .eca-paper-texture .eca-scorecard-modal [role="dialog"] .eca-cbt-card {
+  background-color: #161F30 !important;
+  background-image: none !important;
+  border-color: #25334D !important;
+  color: #DFE6F0 !important;
+}
+html.eca-dark .eca-paper-texture .eca-scorecard-modal .eca-cbt-header {
+  background-color: #0E1420 !important;
+  background-image: none !important;
 }
 
 /* ============================================================================

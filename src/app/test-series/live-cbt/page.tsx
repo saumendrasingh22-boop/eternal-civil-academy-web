@@ -2916,7 +2916,7 @@ export default function LiveCbtSimulatorPage() {
 
         {/* Scorecard & Full Analytics Modal (Leaderboard, Strong/Weak Areas, Subject Breakdown, PDFs) */}
         {showScorecardModal && (
-          <div className="eca-cbt-shell eca-cbt-screen-enter fixed inset-0 z-[10005] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+          <div className="eca-scorecard-modal eca-cbt-shell eca-cbt-screen-enter fixed inset-0 z-[10005] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
             {/* Full-Screen Scorecard Sticky Top Header */}
             <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-3 shrink-0 shadow-xs">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
