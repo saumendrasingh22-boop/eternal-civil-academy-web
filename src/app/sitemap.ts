@@ -36,6 +36,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const caSlugs = new Set<string>();
   const batchSlugs = new Set<string>();
+  const testSeriesSlugs = new Set<string>();
   const customPageSlugs = new Set<string>(["about-us"]);
 
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
@@ -44,12 +45,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         process.env.NEXT_PUBLIC_SUPABASE_URL,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
       );
-      const [{ data: caRows }, { data: batchRows }, { data: cmsRow }, { data: batchCmsRow }] =
+      const [{ data: caRows }, { data: batchRows }, { data: cmsRow }, { data: batchCmsRow }, { data: tsRow }] =
         await Promise.all([
           supabase.from("current_affairs").select("slug").order("created_at", { ascending: false }).limit(200),
           supabase.from("batches").select("slug").order("created_at", { ascending: false }).limit(50),
           supabase.from("site_cms_state").select("state_value").eq("state_key", "nocode_cms").single(),
           supabase.from("site_cms_state").select("state_value").eq("state_key", "batches").single(),
+          supabase.from("site_cms_state").select("state_value").eq("state_key", "test_series_programs_v1").maybeSingle(),
         ]);
       if (Array.isArray(cmsRow?.state_value?.customPages)) {
         cmsRow.state_value.customPages.forEach((p: { slug?: string; active?: boolean }) => {
@@ -65,6 +67,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (Array.isArray(batchCmsRow?.state_value)) {
         batchCmsRow.state_value.forEach((b: { slug?: string }) => {
           if (b?.slug) batchSlugs.add(b.slug);
+        });
+      }
+      if (Array.isArray(tsRow?.state_value)) {
+        tsRow.state_value.forEach((p: { slug?: string; id?: string; isPublished?: boolean }) => {
+          if (p && p.isPublished !== false) {
+            const s = String(p.slug || p.id || "").trim();
+            if (s) testSeriesSlugs.add(s);
+          }
         });
       }
     } catch {}
@@ -102,5 +112,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "daily",
     priority: 0.85,
   }));
-  return [...staticRoutes, ...stateEntries, ...toolEntries, ...customPageEntries, ...caEntries, ...batchEntries];
+  const testSeriesEntries: MetadataRoute.Sitemap = Array.from(testSeriesSlugs).map((slug) => ({
+    url: `${siteUrl}/test-series/${encodeURIComponent(slug)}`,
+    lastModified: now,
+    changeFrequency: "daily",
+    priority: 0.95,
+  }));
+  return [...staticRoutes, ...testSeriesEntries, ...stateEntries, ...toolEntries, ...customPageEntries, ...caEntries, ...batchEntries];
 }

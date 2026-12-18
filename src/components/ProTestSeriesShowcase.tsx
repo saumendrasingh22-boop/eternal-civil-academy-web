@@ -76,7 +76,7 @@ function renderHighlightIcon(text: string) {
   return <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />;
 }
 
-export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "hi" }) {
+export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }: { lang?: "en" | "hi"; initialSeriesSlug?: string }) {
   const router = useRouter();
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
   const programsRef = useRef<TestSeriesProgram[]>([]);
@@ -417,7 +417,14 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         if (!found) return;
         urlApplied = true;
         const cleanSeriesSlug = found.slug || found.id;
-        const cleanSeriesUrl = `/test-series?series=${encodeURIComponent(cleanSeriesSlug)}`;
+        const isDedicatedSlugPath =
+          typeof window !== "undefined" &&
+          window.location.pathname.startsWith("/test-series/") &&
+          !window.location.pathname.startsWith("/test-series/live-cbt") &&
+          !window.location.pathname.startsWith("/test-series/mistakes");
+        const cleanSeriesUrl = isDedicatedSlugPath
+          ? `/test-series/${encodeURIComponent(cleanSeriesSlug)}`
+          : `/test-series?series=${encodeURIComponent(cleanSeriesSlug)}`;
 
         try {
           // Never push duplicate /test-series entries; cleanly tag the current entry in-place
@@ -454,6 +461,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                   testId: ret.testId,
                   tab: ret.tab,
                   scrollY: typeof ret.scrollY === "number" ? ret.scrollY : undefined,
+                  viewportTop: typeof ret.viewportTop === "number" ? ret.viewportTop : undefined,
                 });
                 setSharedTargetTestId(ret.testId);
               }
@@ -520,7 +528,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     const onPopState = () => {
       try {
         const sp = new URLSearchParams(window.location.search);
-        const qSeries = (sp.get("series") || "").trim();
+        const qSeries = (sp.get("series") || initialSeriesSlug || "").trim();
         if (!qSeries) {
           setSelectedId(null);
           setPendingReturnTest(null);
@@ -610,7 +618,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
         window.sessionStorage.setItem("eca_series_front_scrollY_v1", String(Math.round(window.scrollY || 0)));
         window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
         const cleanSlug = prog.slug || prog.id;
-        router.push(`/test-series?series=${encodeURIComponent(cleanSlug)}`, { scroll: false });
+        router.push(`/test-series/${encodeURIComponent(cleanSlug)}`, { scroll: false });
         window.scrollTo({ top: 0, behavior: "auto" });
       }
     } catch {}
@@ -622,6 +630,10 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
     setActiveSectionTab("sectional");
     try {
       if (typeof window !== "undefined") {
+        if (window.location.pathname.startsWith("/test-series/")) {
+          router.push("/test-series", { scroll: false });
+          return;
+        }
         if (openedSeriesFromRootRef.current) {
           openedSeriesFromRootRef.current = false;
           router.back();

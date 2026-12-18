@@ -12,7 +12,7 @@ import ProTestSeriesShowcase from "@/components/ProTestSeriesShowcase";
 import UpiUnlockModal from "@/components/UpiUnlockModal";
 import { CheckCircle2, Clock, Send, AlertCircle, Languages } from "lucide-react";
 
-export default function TestSeriesPage() {
+export default function TestSeriesPage({ initialSeriesSlug }: { initialSeriesSlug?: string } = {}) {
   const [activeTab, setActiveTab] = useState<"paid" | "free">("paid");
   const [lang, setLang] = useState<"en" | "hi">("en");
   const [liveTests, setLiveTests] = useState<LiveMockTestItem[]>(DEFAULT_LIVE_TESTS);
@@ -209,7 +209,7 @@ export default function TestSeriesPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          <ProTestSeriesShowcase lang={lang} />
+          <ProTestSeriesShowcase lang={lang} initialSeriesSlug={initialSeriesSlug} />
           {false && paidSeriesList.map((series) => {
             const unlockState = getItemUnlockState(series.id);
             return (

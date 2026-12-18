@@ -48,6 +48,7 @@ export async function generateMetadata({
 
     return {
       title: "Test Series (UPSC & State PCS)",
+      alternates: { canonical: `${SITE_URL}/test-series` },
       description:
         "Attempt Bilingual Live CBT Test Series with Instant Scorecard, Rank, Solutions & Downloadable PDFs.",
       openGraph: {
@@ -174,10 +175,11 @@ export async function generateMetadata({
     cta: "Click Here to Visit →",
   }).toString()}`;
 
-  const canonicalUrl = `${SITE_URL}/test-series?series=${encodeURIComponent(prog.slug || prog.id)}`;
+  const canonicalUrl = `${SITE_URL}/test-series/${encodeURIComponent(prog.slug || prog.id)}`;
 
   return {
     title: seriesTitle,
+    alternates: { canonical: canonicalUrl },
     description: shortIntro.slice(0, 220),
     openGraph: {
       title: `${seriesTitle} (${priceTag})`,
@@ -194,6 +196,44 @@ export async function generateMetadata({
   };
 }
 
-export default function TestSeriesPage() {
-  return <TestSeriesPageClient />;
+async function loadPublishedSeriesForLinks() {
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key) return [];
+    const sb = createClient(url, key, { auth: { persistSession: false } });
+    const { data } = await sb
+      .from("site_cms_state")
+      .select("state_value")
+      .eq("state_key", "test_series_programs_v1")
+      .maybeSingle();
+    const list = Array.isArray(data?.state_value) ? data.state_value : [];
+    return list.filter((p: any) => p && p.isPublished !== false && (p.slug || p.id));
+  } catch {
+    return [];
+  }
+}
+
+export default async function TestSeriesPage() {
+  const seriesLinks = await loadPublishedSeriesForLinks();
+  return (
+    <>
+      {seriesLinks.length > 0 && (
+        <nav aria-label="All UPSC & State PCS Test Series" className="sr-only">
+          <ul>
+            {seriesLinks.map((p: any) => {
+              const s = String(p.slug || p.id).trim();
+              const title = String(p.titleEn || p.titleHi || s).trim();
+              return (
+                <li key={s}>
+                  <a href={`/test-series/${encodeURIComponent(s)}`}>{title}</a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
+      <TestSeriesPageClient />
+    </>
+  );
 }

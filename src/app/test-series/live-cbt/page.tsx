@@ -1437,7 +1437,7 @@ export default function LiveCbtSimulatorPage() {
     const spSeries = (sp.get("series") || "").trim();
     const spTestId = (sp.get("testId") || "").trim();
     const exactSeriesUrl = spSeries
-      ? `/test-series?series=${encodeURIComponent(spSeries)}${spTestId ? `&testId=${encodeURIComponent(spTestId)}` : ""}`
+      ? `/test-series/${encodeURIComponent(spSeries)}${spTestId ? `?testId=${encodeURIComponent(spTestId)}` : ""}`
       : "/test-series";
     let enteredFromSeries = false;
     try {
