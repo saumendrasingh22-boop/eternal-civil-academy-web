@@ -1411,3 +1411,86 @@ html.eca-dark .eca-return-card-glow {
   content-visibility: auto;
   contain-intrinsic-size: auto 230px;
 }
+
+/* v168: Simple Submit & Pause summary modal (Navy theme in Light, Crisp White accents in Dark) */
+.eca-simple-confirm-modal {
+  background-color: #FFFFFF;
+  border-color: rgba(18, 35, 68, 0.16);
+  color: #122344;
+}
+.eca-simple-confirm-title {
+  color: #122344;
+}
+.eca-simple-confirm-sub {
+  color: #475569;
+}
+.eca-simple-confirm-list {
+  border-color: rgba(18, 35, 68, 0.14);
+  background-color: #F8FAFC;
+}
+.eca-simple-confirm-row {
+  border-color: rgba(18, 35, 68, 0.10);
+}
+.eca-simple-confirm-label {
+  color: #334155;
+}
+.eca-simple-confirm-val {
+  color: #122344;
+}
+.eca-simple-confirm-cancel {
+  background-color: #FFFFFF;
+  border-color: rgba(18, 35, 68, 0.28);
+  color: #122344;
+}
+.eca-simple-confirm-cancel:hover {
+  background-color: #F1F5F9;
+}
+.eca-simple-confirm-primary {
+  background-color: #122344;
+  border-color: #122344;
+  color: #FFFFFF;
+}
+.eca-simple-confirm-primary:hover {
+  background-color: #0E1B36;
+}
+
+html.eca-dark .eca-simple-confirm-modal {
+  background-color: #161F30 !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #FFFFFF !important;
+}
+html.eca-dark .eca-simple-confirm-title {
+  color: #FFFFFF !important;
+}
+html.eca-dark .eca-simple-confirm-sub {
+  color: #CBD5E1 !important;
+}
+html.eca-dark .eca-simple-confirm-list {
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  background-color: rgba(255, 255, 255, 0.04) !important;
+}
+html.eca-dark .eca-simple-confirm-row {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+html.eca-dark .eca-simple-confirm-label {
+  color: #E2E8F0 !important;
+}
+html.eca-dark .eca-simple-confirm-val {
+  color: #FFFFFF !important;
+}
+html.eca-dark .eca-simple-confirm-cancel {
+  background-color: transparent !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  color: #FFFFFF !important;
+}
+html.eca-dark .eca-simple-confirm-cancel:hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+html.eca-dark .eca-simple-confirm-primary {
+  background-color: #FFFFFF !important;
+  border-color: #FFFFFF !important;
+  color: #0E1420 !important;
+}
+html.eca-dark .eca-simple-confirm-primary:hover {
+  background-color: #E2E8F0 !important;
+}

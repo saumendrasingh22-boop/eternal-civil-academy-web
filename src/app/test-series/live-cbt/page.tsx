@@ -4176,115 +4176,77 @@ export default function LiveCbtSimulatorPage() {
         </div>
       )}
 
-      {/* Simple 2-Button Yes/No Confirmation Modal (Strictly English UI) */}
-      {confirmModal && (
-        <div
-          className="eca-cbt-modal-backdrop fixed inset-0 z-[10001] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setConfirmModal(null)}
-        >
+      {/* Unified Simple Submit & Pause Summary Modal (Navy in Light Mode, Crisp White in Dark Mode) */}
+      {confirmModal && (() => {
+        const isSubmitModal = confirmModal === "submit";
+        let skippedCount = 0;
+        visitedIdsRef.current.forEach((qId) => {
+          if (!answers[qId]) skippedCount += 1;
+        });
+        const unattemptedCount = Math.max(0, displayTotalQ - answeredCount);
+        const rows: Array<{ label: string; value: string | number; mono?: boolean }> = [
+          { label: "Attempted", value: answeredCount },
+          { label: "Unattempted", value: unattemptedCount },
+          { label: "Marked for Review", value: markedCount },
+          { label: "Skipped", value: skippedCount },
+          { label: "Time Left", value: formatTime(timeLeft), mono: true },
+        ];
+        return (
           <div
-            className="eca-cbt-card eca-cbt-modal-card bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 space-y-4 text-center"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            className="eca-cbt-modal-backdrop fixed inset-0 z-[10001] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+            onClick={() => setConfirmModal(null)}
           >
-            {confirmModal === "submit" ? (
-              (() => {
-                let skippedCount = 0;
-                visitedIdsRef.current.forEach((qId) => {
-                  if (!answers[qId]) skippedCount += 1;
-                });
-                const unattemptedCount = Math.max(0, questions.length - answeredCount);
-                return (
-                  <>
-                    <div className="space-y-1">
-                      <h3 className="text-lg font-extrabold text-[#0B1B3D]">
-                        Submit Test Summary
-                      </h3>
-                      <p className="text-[11px] font-semibold text-slate-500">
-                        Please review your attempt status before final submission.
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-left">
-                      <div className="rounded-xl border border-sky-200 bg-sky-50/70 dark:bg-sky-950/35 dark:border-sky-800/60 px-3 py-2">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">Attempted</div>
-                        <div className="text-lg font-black text-sky-900 dark:text-sky-100 tabular-nums">{answeredCount}</div>
-                      </div>
-                      <div className="rounded-xl border border-slate-200 bg-slate-50 dark:bg-slate-800/50 dark:border-slate-700 px-3 py-2">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Unattempted</div>
-                        <div className="text-lg font-black text-slate-800 dark:text-slate-100 tabular-nums">{unattemptedCount}</div>
-                      </div>
-                      <div className="rounded-xl border border-purple-200 bg-purple-50/70 dark:bg-purple-950/35 dark:border-purple-800/60 px-3 py-2">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-300">Marked</div>
-                        <div className="text-lg font-black text-purple-900 dark:text-purple-100 tabular-nums">{markedCount}</div>
-                      </div>
-                      <div className="rounded-xl border border-amber-200 bg-amber-50/70 dark:bg-amber-950/35 dark:border-amber-800/60 px-3 py-2">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">Skipped</div>
-                        <div className="text-lg font-black text-amber-900 dark:text-amber-100 tabular-nums">{skippedCount}</div>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/80 dark:bg-slate-800/40 dark:border-slate-700 px-3.5 py-2 text-xs font-bold">
-                      <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                        <Clock className="w-3.5 h-3.5" />
-                        Time Left
-                      </span>
-                      <span className="font-mono font-black text-[#0B1B3D] dark:text-white tabular-nums">
-                        {formatTime(timeLeft)}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmModal(null)}
-                    className="eca-cbt-btn w-full border border-slate-300 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
-                  >
-                    No
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSubmitFinal}
-                    className="w-full bg-[#C81E1E] hover:bg-[#B01818] text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
-                  >
-                    Yes, Submit
-                  </button>
-                </div>
-                  </>
-                );
-              })()
-            ) : (
-              <>
-                <h3 className="text-lg font-extrabold text-[#0B1B3D]">
-                  Do you want to pause the test?
+            <div
+              className="eca-simple-confirm-modal eca-cbt-modal-card rounded-2xl border shadow-2xl max-w-sm w-full p-5 sm:p-6 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="text-center space-y-1">
+                <h3 className="eca-simple-confirm-title text-lg font-extrabold tracking-tight">
+                  {isSubmitModal ? "Submit Test?" : "Pause Test?"}
                 </h3>
-                <div className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-3 py-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 text-[11px] font-extrabold text-slate-700 dark:text-slate-200 tabular-nums">
-                  <span>Q.{currentIdx + 1}/{displayTotalQ}</span>
-                  <span className="opacity-40">•</span>
-                  <span>{answeredCount} Attempted</span>
-                  <span className="opacity-40">•</span>
-                  <span className="font-mono">{formatTime(timeLeft)} Left</span>
-                </div>
-                <p className="text-xs font-semibold text-slate-600">
-                  Your remaining time, current question, and answers will be saved so you can resume right here later.
+                <p className="eca-simple-confirm-sub text-xs font-medium">
+                  {isSubmitModal
+                    ? "Review your summary before final submission."
+                    : "Your answers and remaining time will be saved."}
                 </p>
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmModal(null)}
-                    className="eca-cbt-btn w-full border border-slate-300 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-sm font-extrabold py-2.5 rounded-xl transition"
+              </div>
+
+              <div className="eca-simple-confirm-list rounded-xl border overflow-hidden divide-y">
+                {rows.map((row) => (
+                  <div
+                    key={row.label}
+                    className="eca-simple-confirm-row flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm"
                   >
-                    No
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePauseAndExit}
-                    className="w-full bg-[#0B1B3D] hover:bg-slate-800 text-white text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
-                  >
-                    Yes, Pause
-                  </button>
-                </div>
-              </>
-            )}
+                    <span className="eca-simple-confirm-label font-semibold">{row.label}</span>
+                    <span className={`eca-simple-confirm-val font-extrabold tabular-nums ${row.mono ? "font-mono" : ""}`}>
+                      {row.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmModal(null)}
+                  className="eca-simple-confirm-cancel w-full border-[1.5px] text-sm font-extrabold py-2.5 rounded-xl transition duration-150 active:scale-[0.98]"
+                >
+                  No
+                </button>
+                <button
+                  type="button"
+                  onClick={isSubmitModal ? handleSubmitFinal : handlePauseAndExit}
+                  className="eca-simple-confirm-primary w-full border-[1.5px] text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition duration-150 active:scale-[0.98]"
+                >
+                  {isSubmitModal ? "Yes, Submit" : "Yes, Pause"}
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
       {/* Live Exam Question Report / Doubt Modal (v153 #7) */}
       {reportModalOpen && (
         <div
