@@ -59,10 +59,10 @@ export default function CloudStateHydrator() {
       if (!active) return;
       try {
         const lastSync = Number(window.sessionStorage.getItem("eca_cms_sync_ts_v1") || "0");
-        if (lastSync > 0 && Date.now() - lastSync < 30000) return;
+        if (lastSync > 0 && Date.now() - lastSync < 300000) return;
         window.sessionStorage.setItem("eca_cms_sync_ts_v1", String(Date.now()));
       } catch {}
-      fetch("/api/cms-state?key=all", { cache: "no-store" })
+      fetch("/api/cms-state?key=all")
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (!active || !data?.synced || !data?.values) return;
@@ -84,10 +84,10 @@ export default function CloudStateHydrator() {
       if (!active) return;
       try {
         const lastTs = Number(window.sessionStorage.getItem("eca_ts_prewarm_ts_v1") || "0");
-        if (lastTs > 0 && Date.now() - lastTs < 60000) return;
+        if (lastTs > 0 && Date.now() - lastTs < 300000) return;
         window.sessionStorage.setItem("eca_ts_prewarm_ts_v1", String(Date.now()));
       } catch {}
-      fetch("/api/test-series-programs", { cache: "no-store" })
+      fetch("/api/test-series-programs")
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
           if (active && Array.isArray(d?.programs) && d.programs.length > 0) {

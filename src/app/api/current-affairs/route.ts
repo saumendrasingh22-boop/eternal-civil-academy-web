@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { BilingualCurrentAffairItem } from "@/lib/bilingualCaMap";
 
-const CACHE_TTL_MS = 3 * 60 * 1000; // 3-minute warm server cache
+const CACHE_TTL_MS = 10 * 60 * 1000; // 3-minute warm server cache
 const CA_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // Rolling 12-month (365-day) retention
 const CA_PRUNE_INTERVAL_MS = 12 * 60 * 60 * 1000;  // Background prune at most once every 12 hours
 let _lastCaPruneAt = 0;
@@ -89,7 +89,9 @@ export async function GET(req: NextRequest) {
         },
         {
           headers: {
-            "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600",
+            "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=3600",
+            "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
+            "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
           },
         }
       );
@@ -99,7 +101,7 @@ export async function GET(req: NextRequest) {
   let liveArticles: BilingualCurrentAffairItem[] = [];
   let rawFetchedCount = 0;
   // Fetch enough buffer rows (at least 80, scaling smoothly with offset) so bilingual + dedupe never starves a page
-  const dbFetchLimit = Math.min(800, Math.max(80, neededCleanCount * 2));
+  const dbFetchLimit = Math.min(400, Math.max(30, neededCleanCount + 12));
 
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     try {
@@ -224,7 +226,7 @@ export async function GET(req: NextRequest) {
       headers:
         bypassCache || pageSlice.length === 0
           ? { "Cache-Control": "no-store" }
-          : { "Cache-Control": "public, s-maxage=180, stale-while-revalidate=600" },
+          : { "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=3600", "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600", "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600" },
     }
   );
 }

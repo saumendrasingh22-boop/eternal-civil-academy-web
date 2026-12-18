@@ -5,8 +5,18 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 const NO_CACHE = { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" } };
+const PUBLIC_CDN_CACHE = {
+  headers: {
+    "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+    "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
+    "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
+  },
+};
 
 const ALLOWED_KEYS = new Set(["nocode_cms", "batches", "cover_slides", "live_tests", "site_settings", "premium_books", "custom_content", "daily_pdfs", "daily_practice_tests", "daily_ca_quizzes"]);
+const HYDRATOR_SHELL_KEYS = ["nocode_cms", "batches", "cover_slides", "live_tests", "site_settings", "premium_books", "custom_content"];
+const CMS_RAM_TTL_MS = 5 * 60 * 1000;
+const _cmsRamCache = new Map<string, { expiresAt: number; payload: any }>();
 const MAX_PAYLOAD_BYTES = 512 * 1024; // 500 KB max payload limit
 
 function getSupabaseAdmin() {
@@ -26,21 +36,33 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ synced: false, value: null });
   }
 
+  const bypassCache = Boolean(searchParams.get("_t"));
+  const respHeaders = bypassCache ? NO_CACHE : PUBLIC_CDN_CACHE;
+
   try {
+    if (!bypassCache) {
+      const hit = _cmsRamCache.get(key);
+      if (hit && hit.expiresAt > Date.now()) {
+        return NextResponse.json(hit.payload, PUBLIC_CDN_CACHE);
+      }
+    }
+
     if (key === "all") {
       const { data, error } = await supabase
         .from("site_cms_state")
         .select("state_key, state_value")
-        .in("state_key", Array.from(ALLOWED_KEYS));
+        .in("state_key", HYDRATOR_SHELL_KEYS);
 
       if (error || !data || data.length === 0) {
-        return NextResponse.json({ synced: false, values: {} });
+        return NextResponse.json({ synced: false, values: {} }, NO_CACHE);
       }
       const values: Record<string, unknown> = {};
       for (const row of data) {
         values[row.state_key] = row.state_value;
       }
-      return NextResponse.json({ synced: true, values }, NO_CACHE);
+      const payload = { synced: true, values };
+      _cmsRamCache.set("all", { expiresAt: Date.now() + CMS_RAM_TTL_MS, payload });
+      return NextResponse.json(payload, respHeaders);
     }
 
     if (!ALLOWED_KEYS.has(key)) {
@@ -54,9 +76,11 @@ export async function GET(req: NextRequest) {
       .single();
 
     if (error || !data) {
-      return NextResponse.json({ synced: false, value: null });
+      return NextResponse.json({ synced: false, value: null }, NO_CACHE);
     }
-    return NextResponse.json({ synced: true, value: data.state_value }, NO_CACHE);
+    const payload = { synced: true, value: data.state_value };
+    _cmsRamCache.set(key, { expiresAt: Date.now() + CMS_RAM_TTL_MS, payload });
+    return NextResponse.json(payload, respHeaders);
   } catch {
     return NextResponse.json({ synced: false, value: null });
   }
@@ -71,6 +95,7 @@ export async function POST(req: NextRequest) {
 
   try {
     // 1. Payload size guard
+    _cmsRamCache.clear();
     const rawBody = await req.text();
     if (rawBody.length > MAX_PAYLOAD_BYTES) {
       return NextResponse.json({ error: "Payload too large (max 500KB)" }, { status: 413 });

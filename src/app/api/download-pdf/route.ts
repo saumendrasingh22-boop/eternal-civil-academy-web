@@ -42,7 +42,15 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Upstream fetch failed" }, { status: upstream.status });
     }
 
+    const contentLen = Number(upstream.headers.get("content-length") || 0);
+    if (contentLen > 4_000_000) {
+      return NextResponse.redirect(parsed.toString(), 302);
+    }
+
     const buf = await upstream.arrayBuffer();
+    if (buf.byteLength > 4_200_000) {
+      return NextResponse.redirect(parsed.toString(), 302);
+    }
     const rawName = decodeURIComponent(parsed.pathname.split("/").pop() || "ECA_Current_Affairs.pdf");
     const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, "_") || "ECA_Current_Affairs.pdf";
     const fileName = safeName.toLowerCase().endsWith(".pdf") ? safeName : safeName + ".pdf";

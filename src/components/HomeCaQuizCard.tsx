@@ -282,7 +282,7 @@ export default function HomeCaQuizCard() {
       });
       setSavedScores(cachedSc);
     }
-    fetch("/api/cms-state?key=daily_ca_quizzes&_t=" + Date.now(), { cache: "no-store" })
+    fetch("/api/cms-state?key=daily_ca_quizzes")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!active) return;
@@ -342,9 +342,7 @@ export default function HomeCaQuizCard() {
     setStarted(false);
     setIdx(0);
     setFilter("all");
-    fetch("/api/daily-test-data?url=" + encodeURIComponent(selectedMeta.jsonUrl) + "&_t=" + Date.now(), {
-      cache: "no-store",
-    })
+    fetch("/api/daily-test-data?url=" + encodeURIComponent(selectedMeta.jsonUrl))
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!active) return;

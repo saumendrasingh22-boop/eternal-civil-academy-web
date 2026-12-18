@@ -50,7 +50,7 @@ export default function MaterialPage() {
       } catch {}
     };
     loadBooks();
-    fetch("/api/cms-state?key=premium_books&_t=" + Date.now(), { cache: "no-store" })
+    fetch("/api/cms-state?key=premium_books")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.synced && Array.isArray(d.value)) {

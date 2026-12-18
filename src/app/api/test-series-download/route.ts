@@ -378,14 +378,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const streamedPdf = await streamUrlThroughVercel(
-      resolvedUrl,
-      "application/pdf",
-      `attachment; filename="${downloadName.replace(/[^a-zA-Z0-9._-]/g, "_")}"`,
-      "private, no-store"
-    );
-    if (streamedPdf) return streamedPdf;
-
+    // Direct 302 redirect to GitHub CDN / signed S3 URL: bypasses Vercel 4.5 MB body cap & saves 100% bandwidth
     const res = NextResponse.redirect(resolvedUrl, 302);
     res.headers.set("Cache-Control", "private, no-store");
     return res;
