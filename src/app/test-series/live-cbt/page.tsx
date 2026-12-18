@@ -3602,13 +3602,13 @@ export default function LiveCbtSimulatorPage() {
         </div>
       </header>
 
-      {/* 2. Question Meta Strip: [Q Circle (Green when attempted) | Per-Q Timer | Save Icon] -- [ECA Logo] -- [Language Icon | Dark/Light Toggle] */}
-      <div className={`eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 lg:px-6 py-2 flex items-center justify-between gap-2 shrink-0 transition-[padding] duration-200 ${showPaletteDrawer ? "lg:pr-[340px]" : ""}`}>
-        {/* Left: Question Number Circle + Per-Question Timer + Save Question Icon */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+      {/* 2. Question Meta Strip: [Q Circle | Timer | Save + Report] -- [ECA Logo] -- [Translate | Theme] */}
+      <div className={`eca-cbt-strip bg-white border-b border-slate-200 px-2.5 sm:px-5 lg:px-6 py-2 flex items-center justify-between gap-1 sm:gap-2 shrink-0 transition-[padding] duration-200 ${showPaletteDrawer ? "lg:pr-[340px]" : ""}`}>
+        {/* Left: Question Number Circle + Per-Question Timer + Compact Save & Report Pair */}
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <span
             title={isCurrentAttempted ? "Attempted" : "Not Attempted"}
-            className={`w-8 h-8 rounded-full flex items-center justify-center text-xs sm:text-sm font-extrabold border-2 transition ${
+            className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-[11px] sm:text-sm font-extrabold border-2 transition ${
               isCurrentAttempted
                 ? "bg-[#1D4ED8] border-[#1D4ED8] dark:bg-[#2563EB] dark:border-[#38BDF8] text-white shadow-xs"
                 : "bg-slate-100 border-slate-300 text-[#0B1B3D]"
@@ -3617,52 +3617,54 @@ export default function LiveCbtSimulatorPage() {
             {currentIdx + 1}
           </span>
 
-          <span className="h-4 w-px bg-slate-300/70" />
+          <span className="h-3.5 w-px bg-slate-300/70" />
 
           <div
             title="Time spent on this question"
-            className="inline-flex items-center gap-1 text-xs font-mono font-bold text-slate-600"
+            className="inline-flex items-center gap-0.5 sm:gap-1 text-[11px] sm:text-xs font-mono font-bold text-slate-600"
           >
-            <Clock className="w-3.5 h-3.5 opacity-80 shrink-0" />
+            <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-80 shrink-0" />
             <span>{formatMinSec(currentQSec)}</span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => toggleSaveQuestion(currentQ.id)}
-            aria-label={isCurrentSaved ? "Remove Saved Question" : "Save Question"}
-            title={isCurrentSaved ? "Saved Question" : "Save Question"}
-            className={`p-1.5 rounded-lg border transition ${
-              isCurrentSaved
-                ? "bg-amber-50 border-amber-400 text-amber-600"
-                : "border-transparent text-slate-500 hover:bg-slate-100 hover:text-[#0B1B3D]"
-            }`}
-          >
-            <Bookmark className={`w-4 h-4 ${isCurrentSaved ? "fill-amber-500 text-amber-500" : ""}`} />
-          </button>
+          <div className="inline-flex items-center gap-0.5 sm:gap-1 -ml-0.5 sm:ml-0">
+            <button
+              type="button"
+              onClick={() => toggleSaveQuestion(currentQ.id)}
+              aria-label={isCurrentSaved ? "Remove Saved Question" : "Save Question"}
+              title={isCurrentSaved ? "Saved Question" : "Save Question"}
+              className={`p-1 sm:p-1.5 rounded-lg border transition ${
+                isCurrentSaved
+                  ? "bg-amber-50 border-amber-400 text-amber-600"
+                  : "border-transparent text-slate-500 hover:bg-slate-100 hover:text-[#0B1B3D]"
+              }`}
+            >
+              <Bookmark className={`w-4 h-4 ${isCurrentSaved ? "fill-amber-500 text-amber-500" : ""}`} />
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setReportReason("Wrong Answer Key");
-              setReportNote("");
-              setReportModalOpen(true);
-            }}
-            aria-label="Report Question or Doubt"
-            title="Report Question / Doubt"
-            className="p-1.5 rounded-lg border border-transparent text-slate-500 hover:bg-red-50 hover:text-[#DC2626] transition"
-          >
-            <AlertTriangle className="w-4 h-4" />
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReportReason("Wrong Answer Key");
+                setReportNote("");
+                setReportModalOpen(true);
+              }}
+              aria-label="Report Question or Doubt"
+              title="Report Question / Doubt"
+              className="p-1 sm:p-1.5 rounded-lg border border-transparent text-slate-500 hover:bg-red-50 hover:text-[#DC2626] transition"
+            >
+              <AlertTriangle className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        {/* Center: Premium Eternal Civil Academy Brand Emblem (nudged slightly right so Save icon is clear & unobstructed) */}
-        <div className="flex items-center justify-center min-w-0 pl-2 sm:pl-4 pr-1">
+        {/* Center: Cleanly Centered Eternal Civil Academy Brand Emblem (zero overlap with Report or Translate icon) */}
+        <div className="flex items-center justify-center min-w-0 px-1 sm:px-2 shrink overflow-hidden">
           <EcaCbtBrandLogo />
         </div>
 
         {/* Right: Language Icon Dropdown + Homepage Dark/Light Mode Toggle */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           {languageMode === "bilingual" && (
             <div className="relative" ref={langMenuRef}>
               <button
@@ -3670,7 +3672,7 @@ export default function LiveCbtSimulatorPage() {
                 onClick={() => setShowLangMenu((v) => !v)}
                 aria-label="Change Question Language"
                 title="Change Question Language"
-                className="inline-flex items-center gap-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2 py-1.5 rounded-lg text-xs font-extrabold transition"
+                className="inline-flex items-center gap-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-lg text-xs font-extrabold transition"
               >
                 <EcaTranslateIcon className="w-[18px] h-[18px]" />
                 <ChevronDown className="w-3 h-3 opacity-75" />
