@@ -601,16 +601,17 @@ export default function LiveCbtSimulatorPage() {
           } else {
             setAnswers(cleanAnswers);
             setMarkedReview(cleanMarked);
-            if (saved.questionTimes && typeof saved.questionTimes === "object") setQuestionTimes(saved.questionTimes);
+            if (saved.questionTimes && typeof saved.questionTimes === "object") {
+              setQuestionTimes(saved.questionTimes);
+              questionTimesRef.current = { ...saved.questionTimes };
+            }
             if (typeof saved.currentIdx === "number" && saved.currentIdx >= 0) {
               setCurrentIdx(Math.min(qList.length - 1, saved.currentIdx));
             }
             const resumedLeft = Math.min(safeFullDur, saved.timeLeft);
-            const resumedQNum = (typeof saved.currentIdx === "number" ? Math.min(saved.currentIdx, Math.max(0, qList.length - 1)) : 0) + 1;
             setTimeLeft(resumedLeft);
             timeLeftRef.current = resumedLeft;
-            setPreStartMode("started");
-            setResumeToastMsg(`Resumed from Q.${resumedQNum} • ${formatTime(resumedLeft)} left`);
+            setPreStartMode("resume");
           }
         } else {
           setAnswers({});
@@ -1019,11 +1020,9 @@ export default function LiveCbtSimulatorPage() {
           if (typeof saved.currentIdx === "number" && saved.currentIdx >= 0) {
             setCurrentIdx(Math.min(matched.questions.length - 1, saved.currentIdx));
           }
-          const resumedQNum = (typeof saved.currentIdx === "number" ? saved.currentIdx : 0) + 1;
           setTimeLeft(saved.timeLeft);
           timeLeftRef.current = saved.timeLeft;
-          setPreStartMode("started");
-          setResumeToastMsg(`Resumed from Q.${resumedQNum} • ${formatTime(saved.timeLeft)} left`);
+          setPreStartMode("resume");
         } else {
           setTimeLeft(durSec);
           setPreStartMode("instructions");
@@ -3571,88 +3570,78 @@ export default function LiveCbtSimulatorPage() {
     );
   }
 
-  // PRE-START SCREEN 2: Resume Paused Test Confirmation Card
+  // PRE-START SCREEN 2: Unified Simple Resume Test Summary Modal (matches Pause & Submit modal)
   if (preStartMode === "resume") {
     const resumeAttempted = Object.keys(answers).length;
     const resumeMarked = Object.values(markedReview).filter(Boolean).length;
-    const resumeUnattempted = Math.max(0, questions.length - resumeAttempted);
+    const resumeUnattempted = Math.max(0, displayTotalQ - resumeAttempted);
+    let resumeSkipped = 0;
+    questions.forEach((q, idx) => {
+      if (answers[q.id]) return;
+      if (visitedIdsRef.current.has(q.id) || (questionTimes[q.id] || 0) > 0 || idx < currentIdx) {
+        resumeSkipped += 1;
+      }
+    });
+
+    const resumeRows: Array<{ label: string; value: string | number; mono?: boolean }> = [
+      { label: "Attempted", value: resumeAttempted },
+      { label: "Unattempted", value: resumeUnattempted },
+      { label: "Marked for Review", value: resumeMarked },
+      { label: "Skipped", value: resumeSkipped },
+      { label: "Time Left", value: formatTime(timeLeft), mono: true },
+    ];
 
     return (
-      <div className="eca-cbt-resume-backdrop fixed inset-0 z-[9999] bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4 h-[100dvh] w-full">
-        <div className="eca-cbt-resume-card max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
-          <div className="px-5 py-4 divide-y divide-slate-200/80">
-            <div className="flex items-center justify-between py-3">
-              <span className="inline-flex items-center gap-3 text-sm sm:text-[15px] font-semibold text-slate-600">
-                <Clock className="w-4 h-4 text-slate-400" />
-                Time Left
-              </span>
-              <span className="text-sm sm:text-[15px] font-extrabold text-[#4A89F3] tabular-nums">
-                {formatTime(timeLeft)}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-3">
-              <span className="inline-flex items-center gap-3 text-sm sm:text-[15px] font-semibold text-slate-600">
-                <CheckCircle className="w-4 h-4 text-slate-400" />
-                Attempted
-              </span>
-              <span className="text-sm sm:text-[15px] font-extrabold text-slate-900 tabular-nums">
-                {resumeAttempted}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-3">
-              <span className="inline-flex items-center gap-3 text-sm sm:text-[15px] font-semibold text-slate-600">
-                <MinusCircle className="w-4 h-4 text-slate-400" />
-                Unattempted
-              </span>
-              <span className="text-sm sm:text-[15px] font-extrabold text-slate-900 tabular-nums">
-                {resumeUnattempted}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-3">
-              <span className="inline-flex items-center gap-3 text-sm sm:text-[15px] font-semibold text-slate-600">
-                <Star className="w-4 h-4 text-slate-400" />
-                Marked
-              </span>
-              <span className="text-sm sm:text-[15px] font-extrabold text-slate-900 tabular-nums">
-                {resumeMarked}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between py-3">
-              <span className="inline-flex items-center gap-3 text-sm sm:text-[15px] font-semibold text-slate-600">
-                <span className="w-3.5 h-3.5 rounded-full bg-orange-500 inline-block shrink-0" />
-                No option selected
-              </span>
-              <span className="text-sm sm:text-[15px] font-extrabold text-slate-900 tabular-nums">
-                {resumeUnattempted}
-              </span>
-            </div>
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="eca-cbt-resume-backdrop fixed inset-0 z-[9999] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4 h-[100dvh] w-full"
+      >
+        <div className="eca-simple-confirm-modal eca-cbt-modal-card rounded-2xl border shadow-2xl max-w-sm w-full p-5 sm:p-6 space-y-4">
+          <div className="text-center space-y-1">
+            <h2 className="eca-simple-confirm-title text-lg font-extrabold tracking-tight">
+              Resume Test?
+            </h2>
+            <p className="eca-simple-confirm-sub text-xs font-medium">
+              Continue from where you paused.
+            </p>
           </div>
 
-          <div className="px-5 pt-2 pb-5 space-y-4">
-            <h2 className="text-center text-base sm:text-lg font-extrabold text-slate-900">
-              Do you want to Resume the test?
-            </h2>
+          <div className="eca-simple-confirm-list rounded-xl border overflow-hidden divide-y">
+            {resumeRows.map((row) => (
+              <div
+                key={row.label}
+                className="eca-simple-confirm-row flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm"
+              >
+                <span className="eca-simple-confirm-label font-semibold">{row.label}</span>
+                <span className={`eca-simple-confirm-val font-extrabold tabular-nums ${row.mono ? "font-mono" : ""}`}>
+                  {row.value}
+                </span>
+              </div>
+            ))}
+          </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setPreStartMode("started")}
-                className="w-full py-3 rounded-xl bg-[#4A89F3] hover:bg-[#3B78E7] text-white text-sm font-extrabold shadow transition"
-              >
-                Resume Test
-              </button>
-              <button
-                type="button"
-                onClick={handleReturnToSeriesWithoutSaving}
-                className="w-full py-3 rounded-xl bg-slate-400/80 hover:bg-slate-500 text-white text-sm font-extrabold transition"
-              >
-                Back
-              </button>
-            </div>
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <button
+              type="button"
+              onClick={handleReturnToSeriesWithoutSaving}
+              className="eca-simple-confirm-cancel w-full border-[1.5px] text-sm font-extrabold py-2.5 rounded-xl transition duration-150 active:scale-[0.98]"
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                ecaHaptic(8);
+                setPreStartMode("started");
+              }}
+              className="eca-simple-confirm-primary w-full border-[1.5px] text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition duration-150 active:scale-[0.98]"
+            >
+              Resume Test
+            </button>
+          </div>
+
+          <div className="pt-0.5 text-center">
             <button
               type="button"
               onClick={() => {
@@ -3660,15 +3649,19 @@ export default function LiveCbtSimulatorPage() {
                 setAnswers({});
                 setMarkedReview({});
                 setQuestionTimes({});
+                questionTimesRef.current = {};
+                visitedIdsRef.current.clear();
                 setCurrentIdx(0);
                 prevLiveIdxRef.current = 0;
                 bpscSkippedIdsRef.current.clear();
                 bpscWarnShownRef.current = false;
                 setShowBpscSkipWarning(false);
-                setTimeLeft(quizDurationSec > 0 ? quizDurationSec : Math.max(600, questions.length * 60));
+                const freshDur = quizDurationSec > 0 ? quizDurationSec : Math.max(600, questions.length * 60);
+                setTimeLeft(freshDur);
+                timeLeftRef.current = freshDur;
                 setPreStartMode("instructions");
               }}
-              className="w-full py-2 text-xs font-bold text-slate-500 hover:text-[#E60000] transition text-center"
+              className="eca-simple-confirm-sub inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-semibold underline-offset-2 hover:underline opacity-75 hover:opacity-100 transition"
             >
               Start Fresh (Reset Progress)
             </button>
