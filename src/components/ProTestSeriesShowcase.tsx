@@ -1607,7 +1607,11 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 <button
                   type="button"
                   onClick={() => openProgram(prog)}
-                  className="group flex-1 min-w-[178px] h-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap bg-[#122344] hover:bg-[#19305C] dark:bg-[#1C2E4E] dark:hover:bg-[#253D66] text-white text-[12.5px] font-bold tracking-[0.015em] px-5 rounded-xl border border-white/15 shadow-[0_2px_8px_rgba(18,35,68,0.18)] active:scale-[0.985] transition-all duration-150"
+                  className={`group flex-1 min-w-[178px] h-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap text-white text-[12.5px] font-bold tracking-[0.015em] px-5 rounded-xl border border-white/15 active:scale-[0.985] transition-all duration-150 ${
+                    isUnlocked
+                      ? "bg-[#122344] hover:bg-[#19305C] dark:bg-[#1C2E4E] dark:hover:bg-[#253D66] shadow-[0_2px_8px_rgba(18,35,68,0.18)]"
+                      : "bg-[#C23B3B] hover:bg-[#AD3232] dark:bg-[#A83A3A] dark:hover:bg-[#B84444] shadow-[0_2px_8px_rgba(194,59,59,0.22)]"
+                  }`}
                 >
                   <span>
                     {isUnlocked
