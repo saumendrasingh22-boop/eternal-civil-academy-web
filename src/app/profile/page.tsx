@@ -828,17 +828,19 @@ export default function StudentProfilePage() {
                     )}
                     <div className="flex items-center gap-2.5">
                       <div className="eca-score-track flex-1 max-w-xs h-2 bg-slate-200 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${(() => {
-                            const c = computeExamCutoff({ score: sc, maxMarks: mx, examHint: `${info.title} ${info.seriesTitle} ${slug}` });
-                            return c.bottleStatus === "green"
-                              ? "bg-emerald-500"
-                              : c.bottleStatus === "yellow"
-                              ? "bg-amber-400"
-                              : "bg-[#E60000]";
-                          })()}`}
-                          style={{ width: `${pct}%` }}
-                        />
+                        {pct > 0 && (
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${(() => {
+                              const c = computeExamCutoff({ score: sc, maxMarks: mx, examHint: `${info.title} ${info.seriesTitle} ${slug}` });
+                              return c.bottleStatus === "green"
+                                ? "bg-emerald-500"
+                                : c.bottleStatus === "yellow"
+                                ? "bg-amber-400"
+                                : "bg-[#E60000]";
+                            })()}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        )}
                       </div>
                       <span className="text-xs font-extrabold text-[#0B1B3D] tabular-nums inline-flex items-center gap-1.5">
                         <span>{scStr} / {mx}</span>

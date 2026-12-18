@@ -312,8 +312,20 @@ export default function CbtLeaderboardCard({
     [score, maxMarks, examTag, testTitle, slug, avgScore, totalParticipants, category]
   );
 
-  // Fill percentage for the Cut-off Bottle Meter (clamped 4%..100% so color is clearly visible even at 0)
-  const scoreFillPct = Math.max(4, Math.min(100, (Math.max(0, score) / Math.max(1, maxMarks)) * 100));
+  // Exact proportional fill percentage: strictly 0% if no questions attempted or score <= 0
+  const hasAttemptedAny = (Number(correct || 0) + Number(wrong || 0)) > 0;
+  const scoreFillPct = hasAttemptedAny
+    ? Math.max(0, Math.min(100, (Math.max(0, score) / Math.max(1, maxMarks)) * 100))
+    : 0;
+  const [animatedFillPct, setAnimatedFillPct] = useState<number>(0);
+  useEffect(() => {
+    setAnimatedFillPct(0);
+    if (scoreFillPct <= 0) return;
+    const t = window.setTimeout(() => {
+      setAnimatedFillPct(scoreFillPct);
+    }, 90);
+    return () => window.clearTimeout(t);
+  }, [scoreFillPct, slug]);
   const bottleFillClass =
     cutoff.bottleStatus === "green"
       ? "bg-gradient-to-r from-emerald-500 to-green-500"
@@ -596,10 +608,12 @@ export default function CbtLeaderboardCard({
               {/* Liquid Bottle Capsule Bar with Cut-off Pin */}
               <div className="relative pt-1 pb-1">
                 <div className="eca-score-track relative h-[6px] w-full rounded-full bg-slate-200 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${bottleFillClass}`}
-                    style={{ width: `${scoreFillPct}%` }}
-                  />
+                  {scoreFillPct > 0 && (
+                    <div
+                      className={`h-full rounded-full transition-all duration-700 ease-out ${bottleFillClass}`}
+                      style={{ width: `${animatedFillPct}%` }}
+                    />
+                  )}
                   {/* Exact Cut-off Marker Line */}
                   <div
                     className="absolute top-0 bottom-0 w-0.5 bg-[#0B1B3D] z-10"
@@ -927,7 +941,7 @@ export default function CbtLeaderboardCard({
                           </span>
                         </div>
                         <div className="eca-score-track h-2 w-full rounded-full bg-slate-200 overflow-hidden">
-                          <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.max(4, sub.pct)}%` }} />
+                          <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.max(0, Math.min(100, sub.pct))}%` }} />
                         </div>
                       </div>
                     );
