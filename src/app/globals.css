@@ -1396,3 +1396,18 @@ html.eca-dark .eca-return-card-glow {
     animation: none !important;
   }
 }
+
+/* v167: 120fps CBT touch-action & long-list scroll virtualization */
+.eca-cbt-shell button,
+.eca-cbt-prestart-bg button,
+.eca-card-outline-btn {
+  touch-action: manipulation;
+}
+.eca-cbt-sol-list-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
+}
+.eca-card-perf {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 230px;
+}
