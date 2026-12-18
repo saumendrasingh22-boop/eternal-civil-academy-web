@@ -122,7 +122,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{if(localStorage.getItem("eca_theme_mode_v1")==="dark"){var r=document.documentElement;r.classList.add("eca-dark");r.style.backgroundColor="#0E1420";r.style.colorScheme="dark";}}catch(e){}})();`,
+            __html: `(function(){try{if(localStorage.getItem("eca_theme_mode_v1")==="dark"){var r=document.documentElement;r.classList.add("eca-dark");r.style.backgroundColor="#0E1420";r.style.colorScheme="dark";}if(window.location.pathname==="/"){var raw=localStorage.getItem("eca_active_cbt_session_v1");if(raw){var s=JSON.parse(raw);if(s&&typeof s.url==="string"&&s.url.indexOf("/test-series/live-cbt")===0){document.documentElement.style.visibility="hidden";window.location.replace(s.url);}}}}catch(e){}})();`,
           }}
         />
         <link rel="preload" as="image" href="/hero/aspirant-circle.webp" />

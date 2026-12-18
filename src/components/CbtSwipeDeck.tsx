@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
@@ -12,6 +13,7 @@ interface CbtSwipeDeckProps {
   pageClassName?: string;
   prevPage?: React.ReactNode;
   nextPage?: React.ReactNode;
+  onPullRefresh?: () => void | Promise<void>;
   children: React.ReactNode;
 }
 
@@ -31,8 +33,14 @@ export default function CbtSwipeDeck({
   pageClassName = "",
   prevPage,
   nextPage,
+  onPullRefresh,
   children,
 }: CbtSwipeDeckProps) {
+  const [pullY, setPullY] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const pullYRef = useRef(0);
+  const refreshingRef = useRef(false);
+  const pullTimerRef = useRef<number | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const currentPanelRef = useRef<HTMLDivElement | null>(null);
@@ -65,6 +73,7 @@ export default function CbtSwipeDeck({
     return () => {
       if (exitTimerRef.current) window.clearTimeout(exitTimerRef.current);
       if (animRafRef.current) window.cancelAnimationFrame(animRafRef.current);
+      if (pullTimerRef.current) window.clearTimeout(pullTimerRef.current);
     };
   }, []);
 
@@ -158,8 +167,22 @@ export default function CbtSwipeDeck({
         g.axis = "x";
       } else {
         g.axis = "y";
-        return;
       }
+    }
+
+    if (g.axis === "y") {
+      if (!onPullRefresh || refreshingRef.current) return;
+      const scrollEl = currentPanelRef.current || mainRef.current;
+      const scrollTop = scrollEl ? scrollEl.scrollTop : 0;
+      if (scrollTop <= 2 && dy > 10) {
+        const damped = Math.min(78, Math.round((dy - 10) * 0.45));
+        pullYRef.current = damped;
+        setPullY(damped);
+      } else if (pullYRef.current > 0) {
+        pullYRef.current = 0;
+        setPullY(0);
+      }
+      return;
     }
 
     if (g.axis !== "x") return;
@@ -189,7 +212,26 @@ export default function CbtSwipeDeck({
     g.dragging = false;
 
     if (g.axis !== "x") {
+      const wasPulling = g.axis === "y" && pullYRef.current >= 50 && Boolean(onPullRefresh) && !refreshingRef.current;
       g.axis = "none";
+      if (wasPulling && onPullRefresh) {
+        refreshingRef.current = true;
+        setRefreshing(true);
+        setPullY(48);
+        Promise.resolve(onPullRefresh()).catch(() => {}).finally(() => {
+          if (pullTimerRef.current) window.clearTimeout(pullTimerRef.current);
+          pullTimerRef.current = window.setTimeout(() => {
+            refreshingRef.current = false;
+            setRefreshing(false);
+            pullYRef.current = 0;
+            setPullY(0);
+            if (currentPanelRef.current) currentPanelRef.current.scrollTop = 0;
+          }, 420);
+        });
+      } else if (pullYRef.current > 0) {
+        pullYRef.current = 0;
+        setPullY(0);
+      }
       return;
     }
     g.axis = "none";
@@ -258,6 +300,21 @@ export default function CbtSwipeDeck({
         onTouchEnd={finishGesture}
         onTouchCancel={finishGesture}
       >
+                {(pullY > 0 || refreshing) && (
+          <div
+            aria-hidden="true"
+            style={{
+              transform: `translate3d(-50%, ${Math.max(8, pullY)}px, 0) scale(${0.75 + Math.min(1, pullY / 52) * 0.25})`,
+              opacity: refreshing ? 1 : Math.min(1, (pullY / 52) * 1.15),
+            }}
+            className="pointer-events-none absolute top-1 left-1/2 z-40 w-8 h-8 rounded-full bg-white dark:bg-[#1C273B] border border-slate-200 dark:border-slate-700 shadow-md flex items-center justify-center"
+          >
+            <RefreshCw
+              style={{ transform: refreshing ? undefined : `rotate(${Math.round(Math.min(1, pullY / 52) * 260)}deg)` }}
+              className={`w-4 h-4 text-[#122344] dark:text-slate-200 ${refreshing ? "animate-spin text-[#C23B3B]" : ""}`}
+            />
+          </div>
+        )}
         <div ref={trackRef} className="relative w-full h-full will-change-transform">
           {currentIndex > 0 && prevPage && (
             <div

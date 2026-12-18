@@ -1371,9 +1371,60 @@ export default function LiveCbtSimulatorPage() {
     } catch {}
   };
 
+  const markActiveCbtSession = () => {
+    try {
+      if (typeof window === "undefined") return;
+      const url = window.location.pathname + window.location.search;
+      if (!url.startsWith("/test-series/live-cbt")) return;
+      window.localStorage.setItem(
+        "eca_active_cbt_session_v1",
+        JSON.stringify({ url, slug: getCbtSlugKey(), savedAt: Date.now() })
+      );
+    } catch {}
+  };
+
+  const clearActiveCbtSession = () => {
+    try {
+      if (typeof window === "undefined") return;
+      window.localStorage.removeItem("eca_active_cbt_session_v1");
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!submitted && preStartMode === "started" && questions.length > 0) {
+      markActiveCbtSession();
+    } else if (submitted) {
+      clearActiveCbtSession();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitted, preStartMode, questions.length]);
+
+  const handleRefreshCurrentQuestion = async () => {
+    try {
+      if (!submitted && preStartMode === "started" && questions.length > 0) {
+        savePausedState();
+      }
+      const slugKey = getCbtSlugKey();
+      if (!slugKey) return;
+      const res = await fetch(`/api/smart-quizzes?slug=${encodeURIComponent(slugKey)}&_t=${Date.now()}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const freshQs = Array.isArray(data?.quiz?.questions) ? data.quiz.questions : null;
+      if (freshQs && freshQs.length > 0) {
+        setExpectedTotalQuestions(freshQs.length);
+        setQuestions(freshQs);
+        setCurrentIdx((prev) => Math.max(0, Math.min(prev, freshQs.length - 1)));
+      }
+    } catch {}
+  };
+
   const exitCbtSmoothly = () => {
     allowLeaveRef.current = true;
     (window as any).__ecaTestActive = false;
+    clearActiveCbtSession();
     try {
       document.body.style.overflow = "";
       document.documentElement.style.overscrollBehavior = "";
@@ -1475,8 +1526,11 @@ export default function LiveCbtSimulatorPage() {
       persistReturnCard();
       try {
         if (!submitted && preStartMode === "started" && questions.length > 0) {
-          // Direct exit during live attempt -> auto-pause immediately at exact question & time
+          // Direct exit/cut during live attempt -> auto-pause at exact question & time, mark session, and show Resume modal
           savePausedState();
+          markActiveCbtSession();
+          setConfirmModal(null);
+          setPreStartMode("resume");
         } else if (submitted) {
           // Direct exit while reading Solutions -> remember exact question position (zero timeout)
           const slugKey = getCbtSlugKey();
@@ -1789,6 +1843,7 @@ export default function LiveCbtSimulatorPage() {
     isSolutionsEntryRef.current = false;
     recordedSubmitRef.current = false;
     clearPausedState();
+    clearActiveCbtSession();
     setConfirmModal(null);
     setSolutionIdx(0);
     setOpenExplanationMap({});
@@ -3341,56 +3396,28 @@ export default function LiveCbtSimulatorPage() {
     );
   }
 
-  // ECA_LOADING_SPINNER: Sleek dark-header app skeleton (NO blank white screen, strictly English UI)
+  // Minimal zero-logo loading spinner (smooth resume without flashing website logo/header)
   if (questions.length === 0) {
     return (
-      <div className={`eca-cbt-shell eca-cbt-screen-enter ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
-        <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/60 px-3 sm:px-5 py-3 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+      <div className={`eca-cbt-shell ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 dark:bg-[#0E1420] flex items-center justify-center h-[100dvh] w-full overflow-hidden px-4`}>
+        {loadError ? (
+          <div className="eca-cbt-card max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center space-y-4">
+            <AlertTriangle className="w-10 h-10 mx-auto text-[#C23B3B]" />
+            <div className="text-sm sm:text-base font-extrabold text-[#122344]">{loadError}</div>
             <button
               type="button"
               onClick={handleReturnToSeriesWithoutSaving}
-              aria-label="Back to Test Series"
-              className="eca-back-rect-btn inline-flex items-center justify-center w-9 h-8 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white shrink-0"
+              className="inline-flex items-center gap-1.5 bg-[#122344] text-white text-xs font-extrabold px-5 py-2.5 rounded-xl"
             >
-              <ChevronLeft className="w-5 h-5" strokeWidth={2.5} />
+              ← Back to Test Series
             </button>
-            <div className="text-xs sm:text-sm font-extrabold truncate">
-              {testTitle || "Loading Test..."}
-            </div>
           </div>
-          <div className="text-xs font-mono font-bold text-yellow-300 shrink-0">--:--</div>
-        </header>
-        <div className="flex-1 flex items-center justify-center px-4">
-          {loadError ? (
-            <div className="eca-cbt-card max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center space-y-4">
-              <AlertTriangle className="w-10 h-10 mx-auto text-[#E60000]" />
-              <div className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">{loadError}</div>
-              <button
-                type="button"
-                onClick={handleReturnToSeriesWithoutSaving}
-                className="inline-flex items-center gap-1.5 bg-[#0B1B3D] text-white text-xs font-extrabold px-5 py-2.5 rounded-xl"
-              >
-                ← Back to Test Series
-              </button>
-            </div>
-          ) : (
-            <div className="eca-cbt-card max-w-3xl w-full bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4 animate-pulse">
-              <div className="flex items-center gap-3">
-                <div className="w-5 h-5 rounded-full border-2 border-[#0B1B3D]/20 border-t-[#E60000] animate-spin" />
-                <span className="text-sm font-extrabold text-[#0B1B3D]">Loading Test Questions...</span>
-              </div>
-              <div className="h-4 bg-slate-200 rounded w-5/6" />
-              <div className="h-4 bg-slate-200 rounded w-2/3" />
-              <div className="space-y-3 pt-3">
-                <div className="h-12 bg-slate-100 rounded-xl border border-slate-200" />
-                <div className="h-12 bg-slate-100 rounded-xl border border-slate-200" />
-                <div className="h-12 bg-slate-100 rounded-xl border border-slate-200" />
-                <div className="h-12 bg-slate-100 rounded-xl border border-slate-200" />
-              </div>
-            </div>
-          )}
-        </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center gap-3">
+            <div className="w-9 h-9 rounded-full border-[3px] border-[#122344]/20 dark:border-slate-600/40 border-t-[#122344] dark:border-t-slate-200 animate-spin" />
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Loading...</span>
+          </div>
+        )}
       </div>
     );
   }
@@ -3933,6 +3960,7 @@ export default function LiveCbtSimulatorPage() {
             currentIndex={currentIdx}
             totalCount={questions.length}
             onIndexChange={(idx) => setCurrentIdx(idx)}
+            onPullRefresh={handleRefreshCurrentQuestion}
             className={`flex-1 min-h-0 transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[340px]" : ""}`}
             pageClassName="px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
             prevPage={currentIdx > 0 ? renderLivePage(currentIdx - 1, false) : null}

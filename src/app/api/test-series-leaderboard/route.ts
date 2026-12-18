@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
 const STATE_KEY = "test_leaderboard_v1";
+const MAX_STORED_ENTRIES = 30;
 
 export interface LeaderboardEntry {
   studentKey: string;
@@ -17,6 +18,25 @@ export interface LeaderboardEntry {
   accuracy: number;
   timeTakenSec: number;
   submittedAt: string;
+}
+
+/**
+ * Compact per-test leaderboard storage (v2):
+ * Stores ONLY the Top 30 students (~4-5 KB max forever) plus lightweight running
+ * totals for accurate participant count and average stats.
+ * Students outside Top 30 are never stored in Supabase; their own `myEntry` is
+ * returned directly in the response when they submit/view their scorecard.
+ */
+interface CompactLeaderboardStore {
+  v: 2;
+  top30: LeaderboardEntry[];
+  totalParticipants: number;
+  sumScore: number;
+  sumAccuracy: number;
+  sumCorrect: number;
+  sumWrong: number;
+  sumAttempted: number;
+  sumTimeSec: number;
 }
 
 type LeaderboardMap = Record<string, LeaderboardEntry[]>;
@@ -35,6 +55,96 @@ const TEST_ROW_PREFIX = "test_leaderboard_t:";
 
 function testRowKey(slug: string): string {
   return `${TEST_ROW_PREFIX}${slug}`;
+}
+
+function compareEntries(a: LeaderboardEntry, b: LeaderboardEntry): number {
+  if (b.score !== a.score) return b.score - a.score;
+  if (a.timeTakenSec !== b.timeTakenSec) return a.timeTakenSec - b.timeTakenSec;
+  return String(a.submittedAt || "").localeCompare(String(b.submittedAt || ""));
+}
+
+function sortEntries(list: LeaderboardEntry[]): LeaderboardEntry[] {
+  return list.slice().sort(compareEntries);
+}
+
+function emptyStore(): CompactLeaderboardStore {
+  return {
+    v: 2,
+    top30: [],
+    totalParticipants: 0,
+    sumScore: 0,
+    sumAccuracy: 0,
+    sumCorrect: 0,
+    sumWrong: 0,
+    sumAttempted: 0,
+    sumTimeSec: 0,
+  };
+}
+
+function normalizeStore(raw: unknown): { store: CompactLeaderboardStore; wasLegacy: boolean } {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const obj = raw as Partial<CompactLeaderboardStore>;
+    if (obj.v === 2 && Array.isArray(obj.top30)) {
+      const top30 = sortEntries(obj.top30).slice(0, MAX_STORED_ENTRIES);
+      const totalParticipants = Math.max(top30.length, Math.round(Number(obj.totalParticipants) || 0));
+      return {
+        store: {
+          v: 2,
+          top30,
+          totalParticipants,
+          sumScore: Number(obj.sumScore) || 0,
+          sumAccuracy: Number(obj.sumAccuracy) || 0,
+          sumCorrect: Number(obj.sumCorrect) || 0,
+          sumWrong: Number(obj.sumWrong) || 0,
+          sumAttempted: Number(obj.sumAttempted) || 0,
+          sumTimeSec: Number(obj.sumTimeSec) || 0,
+        },
+        wasLegacy: false,
+      };
+    }
+  }
+
+  if (Array.isArray(raw)) {
+    const entries = raw as LeaderboardEntry[];
+    const sorted = sortEntries(entries);
+    const totalParticipants = sorted.length;
+    let sumScore = 0;
+    let sumAccuracy = 0;
+    let sumCorrect = 0;
+    let sumWrong = 0;
+    let sumAttempted = 0;
+    let sumTimeSec = 0;
+    for (const e of sorted) {
+      sumScore += Number(e.score || 0);
+      sumAccuracy += Number(e.accuracy || 0);
+      const c = Number(e.correct || 0);
+      const w = Number(e.wrong || 0);
+      sumCorrect += c;
+      sumWrong += w;
+      sumAttempted += c + w;
+      sumTimeSec += Number(e.timeTakenSec || 0);
+    }
+    return {
+      store: {
+        v: 2,
+        top30: sorted.slice(0, MAX_STORED_ENTRIES),
+        totalParticipants,
+        sumScore,
+        sumAccuracy,
+        sumCorrect,
+        sumWrong,
+        sumAttempted,
+        sumTimeSec,
+      },
+      wasLegacy: true,
+    };
+  }
+
+  return { store: emptyStore(), wasLegacy: false };
+}
+
+function extractTopEntries(raw: unknown): LeaderboardEntry[] {
+  return normalizeStore(raw).store.top30;
 }
 
 let _legacyCache: { data: LeaderboardMap; expiresAt: number } | null = null;
@@ -68,19 +178,22 @@ async function loadLegacyMap(): Promise<LeaderboardMap> {
   }
 }
 
-async function loadTestEntries(slug: string): Promise<LeaderboardEntry[]> {
+async function loadTestStore(slug: string): Promise<{ store: CompactLeaderboardStore; wasLegacy: boolean }> {
   const sb = getSupabaseAdmin();
-  if (!sb) return [];
+  if (!sb) return { store: emptyStore(), wasLegacy: false };
   const { data } = await sb
     .from("site_cms_state")
     .select("state_value")
     .eq("state_key", testRowKey(slug))
     .maybeSingle();
-  if (Array.isArray(data?.state_value)) {
-    return data.state_value as LeaderboardEntry[];
+  if (data?.state_value !== undefined && data?.state_value !== null) {
+    return normalizeStore(data.state_value);
   }
   const legacy = await loadLegacyMap();
-  return Array.isArray(legacy[slug]) ? legacy[slug] : [];
+  if (Array.isArray(legacy[slug])) {
+    return normalizeStore(legacy[slug]);
+  }
+  return { store: emptyStore(), wasLegacy: false };
 }
 
 async function loadEntriesForSlugs(slugs: string[]): Promise<LeaderboardMap> {
@@ -96,8 +209,8 @@ async function loadEntriesForSlugs(slugs: string[]): Promise<LeaderboardMap> {
   const rowMap = new Map<string, LeaderboardEntry[]>();
   if (Array.isArray(data)) {
     for (const row of data) {
-      if (typeof row?.state_key === "string" && Array.isArray(row?.state_value)) {
-        rowMap.set(row.state_key, row.state_value as LeaderboardEntry[]);
+      if (typeof row?.state_key === "string" && row?.state_value !== undefined && row?.state_value !== null) {
+        rowMap.set(row.state_key, extractTopEntries(row.state_value));
       }
     }
   }
@@ -109,19 +222,24 @@ async function loadEntriesForSlugs(slugs: string[]): Promise<LeaderboardMap> {
   if (missing.length > 0) {
     const legacy = await loadLegacyMap();
     for (const s of missing) {
-      out[s] = Array.isArray(legacy[s]) ? legacy[s] : [];
+      out[s] = Array.isArray(legacy[s]) ? sortEntries(legacy[s]).slice(0, MAX_STORED_ENTRIES) : [];
     }
   }
   return out;
 }
 
-async function saveTestEntries(slug: string, list: LeaderboardEntry[]): Promise<string | null> {
+async function saveTestStore(slug: string, store: CompactLeaderboardStore): Promise<string | null> {
   const sb = getSupabaseAdmin();
   if (!sb) return "Supabase not configured";
+  const compact: CompactLeaderboardStore = {
+    ...store,
+    v: 2,
+    top30: sortEntries(store.top30).slice(0, MAX_STORED_ENTRIES),
+  };
   const { error } = await sb.from("site_cms_state").upsert(
     {
       state_key: testRowKey(slug),
-      state_value: list,
+      state_value: compact,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "state_key" }
@@ -129,19 +247,39 @@ async function saveTestEntries(slug: string, list: LeaderboardEntry[]): Promise<
   return error ? error.message : null;
 }
 
-function sortEntries(list: LeaderboardEntry[]): LeaderboardEntry[] {
-  return list.slice().sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    if (a.timeTakenSec !== b.timeTakenSec) return a.timeTakenSec - b.timeTakenSec;
-    return a.submittedAt.localeCompare(b.submittedAt);
-  });
-}
-
-function buildResponse(list: LeaderboardEntry[], studentKey: string) {
-  const sorted = sortEntries(list);
-  const totalParticipants = sorted.length;
+function buildResponse(
+  store: CompactLeaderboardStore,
+  studentKey: string,
+  submittedEntry?: LeaderboardEntry | null
+) {
+  const sorted = sortEntries(store.top30).slice(0, MAX_STORED_ENTRIES);
+  const totalParticipants = Math.max(sorted.length, store.totalParticipants);
   const myIndex = studentKey ? sorted.findIndex((e) => e.studentKey === studentKey) : -1;
-  const rank = myIndex >= 0 ? myIndex + 1 : null;
+
+  let rank: number | null = null;
+  let myEntry: (LeaderboardEntry & { rank: number }) | null = null;
+
+  if (myIndex >= 0) {
+    rank = myIndex + 1;
+    myEntry = { ...sorted[myIndex], rank };
+  } else if (submittedEntry) {
+    const minRank = Math.min(totalParticipants, MAX_STORED_ENTRIES + 1);
+    const remainingPool = Math.max(0, totalParticipants - MAX_STORED_ENTRIES);
+    if (remainingPool <= 1 || sorted.length < MAX_STORED_ENTRIES) {
+      rank = Math.max(minRank, totalParticipants);
+    } else {
+      const cutoffScore = Number(sorted[sorted.length - 1]?.score || 0);
+      const floorScore = Math.min(0, Number(submittedEntry.score || 0));
+      const span = Math.max(1, cutoffScore - floorScore);
+      const ratio = Math.max(0, Math.min(1, (cutoffScore - Number(submittedEntry.score || 0)) / span));
+      rank = Math.min(
+        totalParticipants,
+        Math.max(MAX_STORED_ENTRIES + 1, MAX_STORED_ENTRIES + 1 + Math.round(ratio * (remainingPool - 1)))
+      );
+    }
+    myEntry = { ...submittedEntry, rank };
+  }
+
   const percentile =
     rank && totalParticipants > 0
       ? Number((((totalParticipants - rank + 1) / totalParticipants) * 100).toFixed(2))
@@ -149,12 +287,10 @@ function buildResponse(list: LeaderboardEntry[], studentKey: string) {
 
   const round2 = (n: number) => Math.round(n * 100) / 100;
   const avgScore =
-    totalParticipants > 0
-      ? round2(sorted.reduce((a, e) => a + Number(e.score || 0), 0) / totalParticipants)
-      : 0;
-  const bestScore = totalParticipants > 0 ? round2(Number(sorted[0].score || 0)) : 0;
+    totalParticipants > 0 ? round2(store.sumScore / totalParticipants) : 0;
+  const bestScore = sorted.length > 0 ? round2(Number(sorted[0].score || 0)) : 0;
 
-  const topper = totalParticipants > 0 ? sorted[0] : null;
+  const topper = sorted.length > 0 ? sorted[0] : null;
   const topperStats = topper
     ? {
         score: round2(Number(topper.score || 0)),
@@ -170,20 +306,19 @@ function buildResponse(list: LeaderboardEntry[], studentKey: string) {
     totalParticipants > 0
       ? {
           score: avgScore,
-          accuracy: round2(sorted.reduce((a, e) => a + Number(e.accuracy || 0), 0) / totalParticipants),
-          correct: round2(sorted.reduce((a, e) => a + Number(e.correct || 0), 0) / totalParticipants),
-          wrong: round2(sorted.reduce((a, e) => a + Number(e.wrong || 0), 0) / totalParticipants),
-          attempted: round2(
-            sorted.reduce((a, e) => a + Number(e.correct || 0) + Number(e.wrong || 0), 0) / totalParticipants
-          ),
-          timeTakenSec: Math.round(
-            sorted.reduce((a, e) => a + Number(e.timeTakenSec || 0), 0) / totalParticipants
-          ),
+          accuracy: round2(store.sumAccuracy / totalParticipants),
+          correct: round2(store.sumCorrect / totalParticipants),
+          wrong: round2(store.sumWrong / totalParticipants),
+          attempted: round2(store.sumAttempted / totalParticipants),
+          timeTakenSec: Math.round(store.sumTimeSec / totalParticipants),
         }
       : null;
 
-  // Compact sorted score list for live Marks-vs-Rank simulator
-  const allScores = sorted.slice(0, 500).map((e) => round2(Number(e.score || 0)));
+  // Compact Top 30 score list for Marks-vs-Rank simulator (plus current student if outside Top 30)
+  const allScores = sorted.map((e) => round2(Number(e.score || 0)));
+  if (myEntry && myIndex < 0) {
+    allScores.push(round2(Number(myEntry.score || 0)));
+  }
 
   return {
     ok: true,
@@ -195,8 +330,8 @@ function buildResponse(list: LeaderboardEntry[], studentKey: string) {
     topperStats,
     avgStats,
     allScores,
-    top20: sorted.slice(0, 30).map((e, idx) => ({ ...e, rank: idx + 1 })),
-    myEntry: myIndex >= 0 ? { ...sorted[myIndex], rank: myIndex + 1 } : null,
+    top20: sorted.map((e, idx) => ({ ...e, rank: idx + 1 })),
+    myEntry,
   };
 }
 
@@ -204,6 +339,10 @@ export async function GET(req: NextRequest) {
   try {
     const mode = (req.nextUrl.searchParams.get("mode") || "test").trim();
     const studentKey = (req.nextUrl.searchParams.get("studentKey") || "").trim();
+    const cdnHeaders = {
+      "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=60",
+    };
+
     // Overall Test Series Rank mode (only students who completed ALL required tests qualify!)
     if (mode === "series") {
       const slugsRaw = (req.nextUrl.searchParams.get("slugs") || "").trim();
@@ -217,17 +356,20 @@ export async function GET(req: NextRequest) {
       );
 
       if (slugs.length === 0 || totalRequired === 0) {
-        return NextResponse.json({
-          ok: true,
-          totalRequired: 0,
-          myTestsCompleted: 0,
-          isSeriesCompletedByMe: false,
-          rank: null,
-          totalQualified: 0,
-          percentile: null,
-          top20: [],
-          myEntry: null,
-        });
+        return NextResponse.json(
+          {
+            ok: true,
+            totalRequired: 0,
+            myTestsCompleted: 0,
+            isSeriesCompletedByMe: false,
+            rank: null,
+            totalQualified: 0,
+            percentile: null,
+            top20: [],
+            myEntry: null,
+          },
+          { headers: cdnHeaders }
+        );
       }
 
       const agg: Record<
@@ -304,25 +446,28 @@ export async function GET(req: NextRequest) {
           ? Number((((totalQualified - rank + 1) / totalQualified) * 100).toFixed(1))
           : null;
 
-      return NextResponse.json({
-        ok: true,
-        totalRequired,
-        myTestsCompleted,
-        isSeriesCompletedByMe,
-        rank,
-        totalQualified,
-        percentile,
-        top20: qualified.slice(0, 30).map((q, idx) => ({ ...q, rank: idx + 1 })),
-        myEntry: myIdx >= 0 ? { ...qualified[myIdx], rank: myIdx + 1 } : null,
-      });
+      return NextResponse.json(
+        {
+          ok: true,
+          totalRequired,
+          myTestsCompleted,
+          isSeriesCompletedByMe,
+          rank,
+          totalQualified,
+          percentile,
+          top20: qualified.slice(0, MAX_STORED_ENTRIES).map((q, idx) => ({ ...q, rank: idx + 1 })),
+          myEntry: myIdx >= 0 ? { ...qualified[myIdx], rank: myIdx + 1 } : null,
+        },
+        { headers: cdnHeaders }
+      );
     }
 
     const slug = (req.nextUrl.searchParams.get("slug") || "").trim();
     if (!slug) {
       return NextResponse.json({ ok: false, error: "slug required" }, { status: 400 });
     }
-    const list = await loadTestEntries(slug);
-    return NextResponse.json(buildResponse(list, studentKey));
+    const { store } = await loadTestStore(slug);
+    return NextResponse.json(buildResponse(store, studentKey), { headers: cdnHeaders });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e?.message || "Server error" }, { status: 500 });
   }
@@ -334,6 +479,7 @@ export async function POST(req: NextRequest) {
     const slug = String(body?.slug || "").trim();
     const studentKey = String(body?.studentKey || "").trim();
     const studentName = String(body?.studentName || "").trim().slice(0, 60);
+    const alreadySubmitted = Boolean(body?.alreadySubmitted);
 
     if (!slug || !studentKey || !studentName) {
       return NextResponse.json(
@@ -354,36 +500,62 @@ export async function POST(req: NextRequest) {
     const accuracy = Math.min(100, Math.max(0, Math.round(Number(body?.accuracy || 0))));
     const timeTakenSec = Math.min(36000, Math.max(1, Math.round(Number(body?.timeTakenSec || 1))));
 
-    const list = await loadTestEntries(slug);
-    const existingIdx = list.findIndex((e) => e.studentKey === studentKey);
+    const candidateEntry: LeaderboardEntry = {
+      studentKey,
+      studentName,
+      score,
+      maxMarks,
+      correct,
+      wrong,
+      skipped,
+      accuracy,
+      timeTakenSec,
+      submittedAt: new Date().toISOString(),
+    };
+
+    const { store, wasLegacy } = await loadTestStore(slug);
+    let needsSave = wasLegacy;
+
+    const existingIdx = store.top30.findIndex((e) => e.studentKey === studentKey);
 
     if (existingIdx >= 0) {
       // Preserve 1st-attempt official score/time, only allow updating display name if needed
-      list[existingIdx] = {
-        ...list[existingIdx],
-        studentName,
-      };
-    } else {
-      list.push({
-        studentKey,
-        studentName,
-        score,
-        maxMarks,
-        correct,
-        wrong,
-        skipped,
-        accuracy,
-        timeTakenSec,
-        submittedAt: new Date().toISOString(),
-      });
+      if (store.top30[existingIdx].studentName !== studentName) {
+        store.top30[existingIdx] = {
+          ...store.top30[existingIdx],
+          studentName,
+        };
+        needsSave = true;
+      }
+    } else if (!alreadySubmitted) {
+      // New participant: update lightweight running counters
+      store.totalParticipants += 1;
+      store.sumScore += score;
+      store.sumAccuracy += accuracy;
+      store.sumCorrect += correct;
+      store.sumWrong += wrong;
+      store.sumAttempted += correct + wrong;
+      store.sumTimeSec += timeTakenSec;
+      needsSave = true;
+
+      // Only store full student record in Supabase if they make the Top 30
+      const qualifiesForTop30 =
+        store.top30.length < MAX_STORED_ENTRIES ||
+        compareEntries(candidateEntry, store.top30[store.top30.length - 1]) < 0;
+
+      if (qualifiesForTop30) {
+        store.top30 = sortEntries([...store.top30, candidateEntry]).slice(0, MAX_STORED_ENTRIES);
+      }
     }
 
-    const trimmed = sortEntries(list).slice(0, 500);
-    const err = await saveTestEntries(slug, trimmed);
-    if (err) {
-      return NextResponse.json({ ok: false, error: err }, { status: 500 });
+    if (needsSave) {
+      const err = await saveTestStore(slug, store);
+      if (err) {
+        return NextResponse.json({ ok: false, error: err }, { status: 500 });
+      }
     }
-    return NextResponse.json(buildResponse(trimmed, studentKey));
+
+    return NextResponse.json(buildResponse(store, studentKey, candidateEntry));
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: e?.message || "Server error" }, { status: 500 });
   }

@@ -87,6 +87,11 @@ export default function GlobalBackGuard() {
     renderedPathRef.current = pathname;
     if (typeof window !== "undefined") {
       wasOnTabMainRef.current = isTabMainPage(pathname, window.location.search || "");
+      if (!pathname.startsWith("/test-series/live-cbt") && pathname !== "/") {
+        try {
+          window.localStorage.removeItem("eca_active_cbt_session_v1");
+        } catch {}
+      }
     }
   }, [pathname]);
 

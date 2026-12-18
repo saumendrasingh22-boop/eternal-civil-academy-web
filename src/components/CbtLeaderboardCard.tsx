@@ -195,6 +195,15 @@ export default function CbtLeaderboardCard({
     setLoading(true);
     setErrorMsg("");
     try {
+      let alreadySubmitted = false;
+      try {
+        const rawSub = window.localStorage.getItem("eca_lb_submitted_v1");
+        if (rawSub) {
+          const parsedSub = JSON.parse(rawSub);
+          alreadySubmitted = Boolean(parsedSub && parsedSub[slug]);
+        }
+      } catch {}
+
       const postOnce = () =>
         fetch("/api/test-series-leaderboard", {
           method: "POST",
@@ -210,6 +219,7 @@ export default function CbtLeaderboardCard({
             skipped,
             accuracy,
             timeTakenSec,
+            alreadySubmitted,
           }),
         });
       let res: Response;
@@ -232,6 +242,14 @@ export default function CbtLeaderboardCard({
         setTop20(Array.isArray(d.top20) ? d.top20 : []);
         setMyEntry(d.myEntry || null);
         setHasUnlockedRank(true);
+        try {
+          const rawSub = window.localStorage.getItem("eca_lb_submitted_v1");
+          const parsedSub = rawSub ? JSON.parse(rawSub) : {};
+          if (parsedSub && typeof parsedSub === "object") {
+            parsedSub[slug] = true;
+            window.localStorage.setItem("eca_lb_submitted_v1", JSON.stringify(parsedSub));
+          }
+        } catch {}
       } else {
         setErrorMsg(d?.error || "Could not submit rank. Please try again.");
       }

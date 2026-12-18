@@ -1,5 +1,5 @@
-const STATIC_CACHE = "eca-static-v34";
-const PAGE_CACHE = "eca-pages-v34";
+const STATIC_CACHE = "eca-static-v35";
+const PAGE_CACHE = "eca-pages-v35";
 const PRECACHE_URLS = [
   "/logo.jpg",
   "/logo-cbt.png",
@@ -54,12 +54,13 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept payment, auth, or admin mutation endpoints
+  // Never intercept payment, auth, admin, or live CBT HTML pages so latest version ALWAYS loads
   if (
     url.pathname.startsWith("/api/razorpay") ||
     url.pathname.startsWith("/api/payment") ||
     url.pathname.startsWith("/api/trigger-sync") ||
-    url.pathname.startsWith("/admin")
+    url.pathname.startsWith("/admin") ||
+    url.pathname.startsWith("/test-series/live-cbt")
   ) {
     return;
   }
@@ -91,7 +92,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 2. HTML navigations & read-only content APIs: Network-First with 2.8s 2G timeout -> instant Cache fallback
+  // 2. HTML navigations & read-only content APIs: Network-First with 5.5s timeout -> Cache fallback
   const isCacheableApi =
     url.pathname.startsWith("/api/current-affairs") ||
     url.pathname.startsWith("/api/test-series-programs") ||
