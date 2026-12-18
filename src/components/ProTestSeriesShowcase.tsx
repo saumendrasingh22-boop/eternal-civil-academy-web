@@ -1605,20 +1605,25 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                 <button
                   type="button"
                   onClick={() => openProgram(prog)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
+                  className="group flex-1 min-w-[178px] h-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap bg-[#122344] hover:bg-[#19305C] dark:bg-[#1C2E4E] dark:hover:bg-[#253D66] text-white text-[12.5px] font-bold tracking-[0.015em] px-5 rounded-xl border border-white/15 shadow-[0_2px_8px_rgba(18,35,68,0.18)] active:scale-[0.985] transition-all duration-150"
                 >
-                  {isUnlocked
-                    ? isHi
-                      ? "टेस्ट सीरीज़ खोलें →"
-                      : "Open All Tests →"
-                    : isHi
-                    ? "टेस्ट और डेमो देखें →"
-                    : "View Tests & Free Demo →"}
+                  <span>
+                    {isUnlocked
+                      ? isHi
+                        ? "टेस्ट सीरीज़ खोलें"
+                        : "Open All Tests"
+                      : isHi
+                      ? "टेस्ट और डेमो देखें"
+                      : "View Tests & Demo"}
+                  </span>
+                  <span aria-hidden="true" className="inline-block transition-transform duration-150 group-hover:translate-x-0.5">
+                    →
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowScheduleModalId(prog.id)}
-                  className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-extrabold px-3.5 py-2.5 rounded-xl transition"
+                  className="h-10 inline-flex items-center gap-1.5 whitespace-nowrap bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-xs font-extrabold px-3.5 rounded-xl transition"
                 >
                   <Calendar className="w-3.5 h-3.5" />
                   {isHi ? "शेड्यूल देखें" : "Schedule"}
@@ -1633,7 +1638,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
                     Number(prog.priceInr) > 0 ? `Fee: ₹${prog.priceInr}` : "100% Free",
                   ]}
                   ctaLabel="Click here to visit"
-                  className="h-9 px-2.5 rounded-xl"
+                  className="h-10 px-2.5 rounded-xl"
                 />
               </div>
               </div>
