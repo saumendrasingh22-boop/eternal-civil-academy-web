@@ -398,9 +398,10 @@ export default function GlobalBackGuard() {
         return;
       }
 
-      // Otherwise inside a sub-view/nested page -> step 1 level back in exact sequence
-      if (window.history.length > 1) {
-        window.history.back();
+      // Otherwise inside a sub-view/nested page -> step strictly 1 ancestor level back (never fly out of website)
+      const chain = getBreadcrumbChain(window.location.pathname || "/", window.location.search || "");
+      if (chain.length > 0) {
+        router.replace(chain[chain.length - 1], { scroll: false });
       } else {
         router.replace("/");
       }

@@ -1477,20 +1477,7 @@ export default function LiveCbtSimulatorPage() {
         enteredFromSeries = true;
       }
     } catch {}
-    const internalDepth = Math.max(
-      pushedHistoryDepthRef.current,
-      window.history.state?.ecaCbtGuard ||
-        window.history.state?.ecaSolQuestionView ||
-        window.history.state?.ecaSolOverlay
-        ? 1
-        : 0
-    );
-    const totalPop = internalDepth + 1;
-    if (enteredFromSeries && window.history.length > totalPop) {
-      pushedHistoryDepthRef.current = 0;
-      window.history.go(-totalPop);
-      return;
-    }
+    // Always return deterministically to the exact Test Series page (never overshoot outside the website via history.go)
     pushedHistoryDepthRef.current = 0;
     router.replace(exactSeriesUrl, { scroll: false });
   };
