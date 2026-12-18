@@ -321,9 +321,10 @@ export default function GlobalBackGuard() {
         }
       }
 
-      // Safety net: only redirect to Home if user was truly on a Tab's Main Page (no ?series= sub-view)
+      // Safety net: only redirect to Home if user was truly on a Tab's Main Page and NOT entering a child sub-page
       const prevWasTabMain = wasOnTabMainRef.current;
-      if (prevWasTabMain && nowPath !== "/" && nowPath !== renderedPathRef.current) {
+      const isEnteringChild = nowPath.startsWith(`${renderedPathRef.current}/`);
+      if (prevWasTabMain && !isEnteringChild && nowPath !== "/" && nowPath !== renderedPathRef.current) {
         router.replace("/");
         return;
       }

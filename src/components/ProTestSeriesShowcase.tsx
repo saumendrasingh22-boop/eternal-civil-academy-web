@@ -392,7 +392,15 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
       if (urlApplied || !Array.isArray(list) || list.length === 0) return;
       try {
         const sp = new URLSearchParams(window.location.search);
-        let qSeries = (sp.get("series") || "").trim();
+        const pathParts = (window.location.pathname || "").split("/").filter(Boolean);
+        const pathSlug =
+          pathParts.length === 2 &&
+          pathParts[0] === "test-series" &&
+          pathParts[1] !== "live-cbt" &&
+          pathParts[1] !== "mistakes"
+            ? decodeURIComponent(pathParts[1]).trim()
+            : "";
+        let qSeries = (sp.get("series") || initialSeriesSlug || pathSlug || "").trim();
         const qTest = (sp.get("test") || sp.get("testId") || "").trim();
         const isReturningFromCbt =
           returningFromCbtRef.current || window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1";
@@ -426,14 +434,16 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
           ? `/test-series/${encodeURIComponent(cleanSeriesSlug)}`
           : `/test-series?series=${encodeURIComponent(cleanSeriesSlug)}`;
 
-        try {
-          // Never push duplicate /test-series entries; cleanly tag the current entry in-place
-          window.history.replaceState(
-            { ...(window.history.state || {}), ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
-            "",
-            cleanSeriesUrl
-          );
-        } catch {}
+        if (!isDedicatedSlugPath) {
+          try {
+            // Never push duplicate /test-series entries; cleanly tag the current entry in-place
+            window.history.replaceState(
+              { ...(window.history.state || {}), ecaSeriesId: found.id, ecaSeriesSlug: cleanSeriesSlug },
+              "",
+              cleanSeriesUrl
+            );
+          } catch {}
+        }
 
         lastOpenedSeriesIdRef.current = found.id;
         try { window.sessionStorage.setItem("eca_last_series_card_v1", found.id); } catch {}
@@ -528,7 +538,15 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
     const onPopState = () => {
       try {
         const sp = new URLSearchParams(window.location.search);
-        const qSeries = (sp.get("series") || initialSeriesSlug || "").trim();
+        const popParts = (window.location.pathname || "").split("/").filter(Boolean);
+        const popSlug =
+          popParts.length === 2 &&
+          popParts[0] === "test-series" &&
+          popParts[1] !== "live-cbt" &&
+          popParts[1] !== "mistakes"
+            ? decodeURIComponent(popParts[1]).trim()
+            : "";
+        const qSeries = (sp.get("series") || popSlug || "").trim();
         if (!qSeries) {
           setSelectedId(null);
           setPendingReturnTest(null);
