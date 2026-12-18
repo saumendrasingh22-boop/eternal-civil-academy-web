@@ -81,6 +81,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
   const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
   const programsRef = useRef<TestSeriesProgram[]>([]);
   const returningFromCbtRef = useRef<boolean>(false);
+  const openedSeriesFromRootRef = useRef<boolean>(false);
   const [loading, setLoading] = useState(true);
   const [attemptStats, setAttemptStats] = useState<Record<string, { attempts: number; firstScore: number; firstMax: number; lastScore?: number; lastMax?: number }>>({});
   const [pausedStats, setPausedStats] = useState<Record<string, { currentIdx: number; timeLeft: number; totalQuestions?: number }>>({});
@@ -549,6 +550,7 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
 
   const openProgram = (prog: TestSeriesProgram) => {
     lastOpenedSeriesIdRef.current = prog.id;
+    openedSeriesFromRootRef.current = true;
     setPendingReturnTest(null);
     setSelectedId(prog.id);
     setTestStatusFilter("all");
@@ -557,32 +559,27 @@ export default function ProTestSeriesShowcase({ lang = "en" }: { lang?: "en" | "
       if (typeof window !== "undefined") {
         window.sessionStorage.setItem("eca_last_series_card_v1", prog.id);
         window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
-        const url = new URL(window.location.href);
-        url.searchParams.set("series", prog.slug || prog.id);
-        window.history.pushState({ ecaSeriesId: prog.id, ecaSeriesPushed: true }, "", url.toString());
+        const cleanSlug = prog.slug || prog.id;
+        router.push(`/test-series?series=${encodeURIComponent(cleanSlug)}`, { scroll: false });
         window.scrollTo({ top: 0, behavior: "auto" });
       }
     } catch {}
   };
 
   const closeProgram = () => {
-    try {
-      if (typeof window !== "undefined") {
-        // Only use history.back() if we explicitly pushed this series view from /test-series root
-        if (window.history.state?.ecaSeriesPushed) {
-          window.history.back();
-          return;
-        }
-        const url = new URL(window.location.href);
-        url.searchParams.delete("series");
-        url.searchParams.delete("test");
-        url.searchParams.delete("testId");
-        window.history.replaceState({ ecaSeriesRoot: true }, "", url.toString());
-      }
-    } catch {}
     setSelectedId(null);
     setPendingReturnTest(null);
     setActiveSectionTab("sectional");
+    try {
+      if (typeof window !== "undefined") {
+        if (openedSeriesFromRootRef.current) {
+          openedSeriesFromRootRef.current = false;
+          router.back();
+          return;
+        }
+        router.replace("/test-series", { scroll: false });
+      }
+    } catch {}
   };
 
   const [downloadingPdfKey, setDownloadingPdfKey] = useState<string>("");
