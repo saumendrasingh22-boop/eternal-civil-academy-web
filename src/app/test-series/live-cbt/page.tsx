@@ -3583,107 +3583,6 @@ export default function LiveCbtSimulatorPage() {
     );
   }
 
-  // PRE-START SCREEN 2: Unified Simple Resume Test Summary Modal (matches Pause & Submit modal)
-  if (preStartMode === "resume") {
-    const resumeAttempted = Object.keys(answers).length;
-    const resumeMarked = Object.values(markedReview).filter(Boolean).length;
-    const resumeUnattempted = Math.max(0, displayTotalQ - resumeAttempted);
-    let resumeSkipped = 0;
-    questions.forEach((q, idx) => {
-      if (answers[q.id]) return;
-      if (visitedIdsRef.current.has(q.id) || (questionTimes[q.id] || 0) > 0 || idx < currentIdx) {
-        resumeSkipped += 1;
-      }
-    });
-
-    const resumeRows: Array<{ label: string; value: string | number; mono?: boolean }> = [
-      { label: "Attempted", value: resumeAttempted },
-      { label: "Unattempted", value: resumeUnattempted },
-      { label: "Marked for Review", value: resumeMarked },
-      { label: "Skipped", value: resumeSkipped },
-      { label: "Time Left", value: formatTime(timeLeft), mono: true },
-    ];
-
-    return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="eca-cbt-resume-backdrop fixed inset-0 z-[9999] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4 h-[100dvh] w-full"
-      >
-        <div className="eca-simple-confirm-modal eca-cbt-modal-card rounded-2xl border shadow-2xl max-w-sm w-full p-5 sm:p-6 space-y-4">
-          <div className="text-center space-y-1">
-            <h2 className="eca-simple-confirm-title text-lg font-extrabold tracking-tight">
-              Resume Test?
-            </h2>
-            <p className="eca-simple-confirm-sub text-xs font-medium">
-              Continue from where you paused.
-            </p>
-          </div>
-
-          <div className="eca-simple-confirm-list rounded-xl border overflow-hidden divide-y">
-            {resumeRows.map((row) => (
-              <div
-                key={row.label}
-                className="eca-simple-confirm-row flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm"
-              >
-                <span className="eca-simple-confirm-label font-semibold">{row.label}</span>
-                <span className={`eca-simple-confirm-val font-extrabold tabular-nums ${row.mono ? "font-mono" : ""}`}>
-                  {row.value}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <button
-              type="button"
-              onClick={handleReturnToSeriesWithoutSaving}
-              className="eca-simple-confirm-cancel w-full border-[1.5px] text-sm font-extrabold py-2.5 rounded-xl transition duration-150 active:scale-[0.98]"
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                ecaHaptic(8);
-                setPreStartMode("started");
-              }}
-              className="eca-simple-confirm-primary w-full border-[1.5px] text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition duration-150 active:scale-[0.98]"
-            >
-              Resume Test
-            </button>
-          </div>
-
-          <div className="pt-0.5 text-center">
-            <button
-              type="button"
-              onClick={() => {
-                clearPausedState();
-                setAnswers({});
-                setMarkedReview({});
-                setQuestionTimes({});
-                questionTimesRef.current = {};
-                visitedIdsRef.current.clear();
-                setCurrentIdx(0);
-                prevLiveIdxRef.current = 0;
-                bpscSkippedIdsRef.current.clear();
-                bpscWarnShownRef.current = false;
-                setShowBpscSkipWarning(false);
-                const freshDur = quizDurationSec > 0 ? quizDurationSec : Math.max(600, questions.length * 60);
-                setTimeLeft(freshDur);
-                timeLeftRef.current = freshDur;
-                setPreStartMode("instructions");
-              }}
-              className="eca-simple-confirm-sub inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-semibold underline-offset-2 hover:underline opacity-75 hover:opacity-100 transition"
-            >
-              Start Fresh (Reset Progress)
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className={`eca-cbt-shell ${fontScaleClass} ${paperTexture ? "eca-paper-texture" : ""} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
       {/* 1. Compact App Top Bar: Test Title + HH:MM:SS Timer | Pause, Submit, 3-Dots Palette (Far-Right Corner) */}
@@ -4257,6 +4156,106 @@ export default function LiveCbtSimulatorPage() {
                   className="eca-simple-confirm-primary w-full border-[1.5px] text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition duration-150 active:scale-[0.98]"
                 >
                   {isSubmitModal ? "Yes, Submit" : "Yes, Pause"}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {/* Unified Simple Resume Test Summary Modal overlaid directly on the exact paused question (NO website footer behind) */}
+      {preStartMode === "resume" && (() => {
+        const resumeAttempted = Object.keys(answers).length;
+        const resumeMarked = Object.values(markedReview).filter(Boolean).length;
+        const resumeUnattempted = Math.max(0, displayTotalQ - resumeAttempted);
+        let resumeSkipped = 0;
+        questions.forEach((q, idx) => {
+          if (answers[q.id]) return;
+          if (visitedIdsRef.current.has(q.id) || (questionTimes[q.id] || 0) > 0 || idx < currentIdx) {
+            resumeSkipped += 1;
+          }
+        });
+
+        const resumeRows: Array<{ label: string; value: string | number; mono?: boolean }> = [
+          { label: "Attempted", value: resumeAttempted },
+          { label: "Unattempted", value: resumeUnattempted },
+          { label: "Marked for Review", value: resumeMarked },
+          { label: "Skipped", value: resumeSkipped },
+          { label: "Time Left", value: formatTime(timeLeft), mono: true },
+        ];
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="eca-cbt-resume-backdrop fixed inset-0 z-[10020] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4 h-[100dvh] w-full"
+          >
+            <div className="eca-simple-confirm-modal eca-cbt-modal-card rounded-2xl border shadow-2xl max-w-sm w-full p-5 sm:p-6 space-y-4">
+              <div className="text-center space-y-1">
+                <h2 className="eca-simple-confirm-title text-lg font-extrabold tracking-tight">
+                  Resume Test?
+                </h2>
+                <p className="eca-simple-confirm-sub text-xs font-medium">
+                  Continue from where you paused.
+                </p>
+              </div>
+
+              <div className="eca-simple-confirm-list rounded-xl border overflow-hidden divide-y">
+                {resumeRows.map((row) => (
+                  <div
+                    key={row.label}
+                    className="eca-simple-confirm-row flex items-center justify-between px-4 py-2.5 text-xs sm:text-sm"
+                  >
+                    <span className="eca-simple-confirm-label font-semibold">{row.label}</span>
+                    <span className={`eca-simple-confirm-val font-extrabold tabular-nums ${row.mono ? "font-mono" : ""}`}>
+                      {row.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleReturnToSeriesWithoutSaving}
+                  className="eca-simple-confirm-cancel w-full border-[1.5px] text-sm font-extrabold py-2.5 rounded-xl transition duration-150 active:scale-[0.98]"
+                >
+                  Back
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    ecaHaptic(8);
+                    setPreStartMode("started");
+                  }}
+                  className="eca-simple-confirm-primary w-full border-[1.5px] text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition duration-150 active:scale-[0.98]"
+                >
+                  Resume Test
+                </button>
+              </div>
+
+              <div className="pt-0.5 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearPausedState();
+                    setAnswers({});
+                    setMarkedReview({});
+                    setQuestionTimes({});
+                    questionTimesRef.current = {};
+                    visitedIdsRef.current.clear();
+                    setCurrentIdx(0);
+                    prevLiveIdxRef.current = 0;
+                    bpscSkippedIdsRef.current.clear();
+                    bpscWarnShownRef.current = false;
+                    setShowBpscSkipWarning(false);
+                    const freshDur = quizDurationSec > 0 ? quizDurationSec : Math.max(600, questions.length * 60);
+                    setTimeLeft(freshDur);
+                    timeLeftRef.current = freshDur;
+                    setPreStartMode("instructions");
+                  }}
+                  className="eca-simple-confirm-sub inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-semibold underline-offset-2 hover:underline opacity-75 hover:opacity-100 transition"
+                >
+                  Start Fresh (Reset Progress)
                 </button>
               </div>
             </div>
