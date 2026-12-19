@@ -100,16 +100,19 @@ function hasRealBrokenMarkup(text: string): boolean {
 }
 
 function isMatchListPrompt(text: string): boolean {
-  return /(match\s+list[\s-]*i\s+with\s+list[\s-]*ii|match\s+list[\s-]*1\s+with\s+list[\s-]*2|सुमेलित\s+कीजिए)/i.test(
-    toAsciiDigits(text)
+  const norm = toAsciiDigits(text);
+  return /(match\s+list[\s\-–—]*(?:i|1)\b|सूची[\s\-–—]*(?:i|1|प्रथम|क)[\s\S]{0,120}(?:सुमेलित|मिलान|मिलाइए)|सुमेलित\s+कीजिए)/i.test(
+    norm
   );
 }
 
 function hasBothListsInCbtStem(text: string): boolean {
   const norm = toAsciiDigits(text);
-  const hasL1 = /(list[\s-]*i\b|list[\s-]*1\b|सूची[\s-]*i|सूची[\s-]*1|सूची[\s-]*प्रथम)/i.test(norm);
-  const hasL2 = /(list[\s-]*ii\b|list[\s-]*2\b|सूची[\s-]*ii|सूची[\s-]*2|सूची[\s-]*द्वितीय)/i.test(norm);
-  return hasL1 && hasL2;
+  const hasEnL1 = /list[\s\-–—]*(?:i|1)\b/i.test(norm);
+  const hasEnL2 = /list[\s\-–—]*(?:ii|2)\b/i.test(norm);
+  const hasHiL1 = /सूची[\s\-–—]*(?:i|1|प्रथम|क)/i.test(norm);
+  const hasHiL2 = /सूची[\s\-–—]*(?:ii|2|द्वितीय|ख)/i.test(norm);
+  return (hasEnL1 && hasEnL2) || (hasHiL1 && hasHiL2);
 }
 
 function countDevanagari(text: string): number {
@@ -125,7 +128,10 @@ function isAssertionReasonStem(text: string): boolean {
 }
 
 function countNumberedStatements(text: string): number {
-  const norm = toAsciiDigits(text);
+  const norm = toAsciiDigits(text)
+    .split("\n")
+    .filter((ln) => !ln.trim().startsWith("|"))
+    .join("\n");
   const matches = norm.match(/(?:^|\n)\s*([1-6])\.\s+\S/g) || [];
   const uniq = new Set(matches.map((m) => m.replace(/[^1-6]/g, "")));
   return uniq.size >= 2 ? uniq.size : 0;
@@ -158,7 +164,7 @@ function detectEnHiQuestionMismatch(
   if (enDev > 15 && enDev > enLat) return "EN बॉक्स में हिंदी टेक्स्ट";
   if (hiDev < 4 && hiLat > 20) return "HI बॉक्स में अंग्रेज़ी टेक्स्ट";
 
-  if (isMatchListPrompt(qEn) !== isMatchListPrompt(qHi)) return "Match-List संरचना अलग";
+  if (hasBothListsInCbtStem(qEn) !== hasBothListsInCbtStem(qHi)) return "Match-List संरचना अलग";
   if (isAssertionReasonStem(qEn) !== isAssertionReasonStem(qHi)) return "Assertion-Reason संरचना अलग";
 
   const scEn = countNumberedStatements(qEn);
