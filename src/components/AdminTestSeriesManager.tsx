@@ -13,6 +13,7 @@ import {
   Edit3,
   ArrowLeft,
   FolderOpen,
+  FileSearch,
   X,
   RefreshCw,
   Tag,
@@ -29,6 +30,7 @@ import {
 import { getFreshAdminAccessToken } from "@/lib/adminTokenHelper";
 import CloudStorageUploadModal from "./CloudStorageUploadModal";
 import AdminCouponManager from "./AdminCouponManager";
+import AdminPdfAuditModal from "@/components/AdminPdfAuditModal";
 import AdminListToggleBar from "@/components/AdminListToggleBar";
 
 type ViewMode = "list" | "series_form" | "tests" | "coupons";
@@ -218,6 +220,7 @@ export default function AdminTestSeriesManager() {
   const [openTestTypeId, setOpenTestTypeId] = useState<string>("");
   const [showAllSeries, setShowAllSeries] = useState(false);
   const [showAllTests, setShowAllTests] = useState(false);
+  const [pdfAuditTarget, setPdfAuditTarget] = useState<{ program: TestSeriesProgram; tests: ScheduledSeriesTest[] } | null>(null);
   const [pendingUpload, setPendingUpload] = useState<{
     file: File;
     label: string;
@@ -941,6 +944,16 @@ export default function AdminTestSeriesManager() {
                       <FolderOpen className="w-3.5 h-3.5" /> Open / Manage Tests ({p.tests.length})
                     </button>
                     <div className="flex items-center gap-1.5">
+                      {p.tests.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setPdfAuditTarget({ program: p, tests: p.tests })}
+                          className="inline-flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold px-3 py-2 rounded-xl transition"
+                          title="Deep Audit all PDFs + Live CBT Questions in this Test Series"
+                        >
+                          <FileSearch className="w-3.5 h-3.5" /> PDF Audit
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => openEditSeriesForm(p)}
@@ -1277,6 +1290,16 @@ export default function AdminTestSeriesManager() {
               {editing.tests.length > 0 && (
                 <button
                   type="button"
+                  onClick={() => setPdfAuditTarget({ program: editing, tests: editing.tests })}
+                  className="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold px-3.5 py-2.5 rounded-xl transition"
+                  title="Deep Audit all PDFs + Live CBT Questions in this Test Series"
+                >
+                  <FileSearch className="w-3.5 h-3.5" /> PDF Audit
+                </button>
+              )}
+              {editing.tests.length > 0 && (
+                <button
+                  type="button"
                   onClick={() => setShowBulkBox((v) => !v)}
                   className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-3.5 py-2.5 rounded-xl border transition ${
                     showBulkBox
@@ -1547,6 +1570,14 @@ export default function AdminTestSeriesManager() {
                           className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg transition"
                         >
                           <Save className="w-3 h-3" /> Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPdfAuditTarget({ program: editing, tests: [t] })}
+                          title="Deep Audit this Test's 3 PDFs + Live CBT Questions"
+                          className="inline-flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg transition"
+                        >
+                          <FileSearch className="w-3 h-3" /> PDF Audit
                         </button>
                         {t.linkedSmartQuizSlug && (
                           <button
@@ -2189,6 +2220,14 @@ export default function AdminTestSeriesManager() {
           );
         }}
       />
+      {pdfAuditTarget && (
+        <AdminPdfAuditModal
+          program={pdfAuditTarget.program}
+          tests={pdfAuditTarget.tests}
+          getAdminToken={getFreshAdminAccessToken}
+          onClose={() => setPdfAuditTarget(null)}
+        />
+      )}
     </div>
   );
 }
