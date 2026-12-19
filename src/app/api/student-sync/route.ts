@@ -80,17 +80,110 @@ export async function GET(req: NextRequest) {
     const shouldRegister = url.searchParams.get("register") === "1";
 
     const rowKey = `student_sync:${verified.user.id}`;
-    const { data, error } = await verified.sb
+    const { data: rowsData, error } = await verified.sb
       .from("site_cms_state")
-      .select("state_value, updated_at")
-      .eq("state_key", rowKey)
-      .maybeSingle();
+      .select("state_key, state_value, updated_at")
+      .in("state_key", [rowKey, "direct_free_grants_v1"]);
 
     if (error) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     }
 
-    const existingVal = data?.state_value && typeof data.state_value === "object" ? data.state_value : null;
+    const rowsArr = Array.isArray(rowsData) ? rowsData : [];
+    const data = rowsArr.find((r: any) => r.state_key === rowKey) || null;
+    const grantsRow = rowsArr.find((r: any) => r.state_key === "direct_free_grants_v1") || null;
+    const allDirectGrants: any[] = Array.isArray(grantsRow?.state_value) ? grantsRow.state_value : [];
+
+    let existingVal = data?.state_value && typeof data.state_value === "object" ? { ...data.state_value } : null;
+
+    // Auto-merge any admin-granted direct free access matching this student's email or 10-digit mobile
+    try {
+      const normEmail = (v: any) => String(v || "").trim().toLowerCase();
+      const normPhone = (v: any) => {
+        const d = String(v || "").replace(/\D+/g, "");
+        return d.length >= 10 ? d.slice(-10) : "";
+      };
+      const userEmails = new Set(
+        [normEmail(verified.user.email), normEmail(existingVal?.profile?.email)].filter(Boolean)
+      );
+      const userPhones = new Set(
+        [
+          normPhone(verified.user.phone),
+          normPhone(verified.user.user_metadata?.phone),
+          normPhone(verified.user.user_metadata?.mobile),
+          normPhone(existingVal?.profile?.phone),
+        ].filter(Boolean)
+      );
+
+      const matchedGrants = allDirectGrants.filter((g: any) => {
+        if (!g || g.isActive === false || !g.itemId) return false;
+        const gEmail = normEmail(g.email);
+        const gPhone = normPhone(g.phone || g.rawPhone);
+        return (gEmail && userEmails.has(gEmail)) || (gPhone && userPhones.has(gPhone));
+      });
+
+      const activeGrantRefs = new Set(matchedGrants.map((g: any) => String(g.paymentRef || "")));
+      const prevOrders: any[] = Array.isArray(existingVal?.orders) ? existingVal.orders : [];
+      let ordersChanged = false;
+
+      // Drop any previously granted FREE_GRANT_ orders that were revoked by admin
+      let nextOrders = prevOrders.filter((o: any) => {
+        const ref = String(o?.utrNumber || "");
+        if (ref.startsWith("FREE_GRANT_") && !activeGrantRefs.has(ref)) {
+          ordersChanged = true;
+          return false;
+        }
+        return true;
+      });
+
+      for (const g of matchedGrants) {
+        const alreadyHas = nextOrders.some(
+          (o: any) =>
+            o?.utrNumber === g.paymentRef ||
+            (o?.itemId === g.itemId &&
+              (o?.isApproved === true || String(o?.status || "").toLowerCase() === "approved"))
+        );
+        if (!alreadyHas) {
+          nextOrders = [
+            {
+              id: `ord-grant-${g.id}`,
+              itemId: g.itemId,
+              itemType: g.itemType || "test_series",
+              itemTitle: g.itemTitle || g.itemId,
+              priceInr: 0,
+              studentName: g.studentName || "Direct Free Access",
+              studentContact: g.email || g.rawPhone || g.phone || "",
+              utrNumber: g.paymentRef,
+              status: "Approved",
+              isApproved: true,
+              submittedAt: g.grantedAt || new Date().toISOString(),
+            },
+            ...nextOrders,
+          ];
+          ordersChanged = true;
+        }
+      }
+
+      if (ordersChanged) {
+        existingVal = {
+          profile: {},
+          attempts: {},
+          paused: {},
+          savedQuestions: {},
+          bookmarks: [],
+          ...(existingVal || {}),
+          orders: nextOrders,
+        };
+        await verified.sb.from("site_cms_state").upsert(
+          {
+            state_key: rowKey,
+            state_value: existingVal,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "state_key" }
+        );
+      }
+    } catch {}
     let activeDevices = normalizeDevices(existingVal?.activeDevices);
 
     if (deviceId) {

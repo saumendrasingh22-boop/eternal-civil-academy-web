@@ -5,6 +5,7 @@ import {
   normalizeCouponCode,
   type CouponCode,
 } from "@/lib/couponsHelper";
+import { getOrCreateBatchTelegramInvite } from "@/lib/telegramBatchInvite";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -120,18 +121,96 @@ export async function POST(req: NextRequest) {
       );
       await saveCoupons(nextCoupons);
 
-      // Record approved order in Supabase payment_orders so PDF downloads unlock seamlessly
+      // Record approved order in Supabase upi_orders & bind to student's cloud sync record
       const sb = getSupabaseAdmin();
+      let authedUser: any = null;
+      const authHeader = req.headers.get("authorization") || "";
+      const bearerToken = authHeader.replace(/^Bearer\s+/i, "").trim();
+      if (sb && bearerToken) {
+        try {
+          const { data: uData } = await sb.auth.getUser(bearerToken);
+          if (uData?.user?.id) authedUser = uData.user;
+        } catch {}
+      }
+
+      const studentName = String(
+        body?.studentName ||
+          authedUser?.user_metadata?.full_name ||
+          authedUser?.user_metadata?.name ||
+          `Coupon (${result.coupon.code})`
+      ).trim();
+      const studentContact = String(
+        body?.studentContact ||
+          authedUser?.user_metadata?.phone ||
+          authedUser?.email ||
+          result.coupon.code
+      ).trim();
+
+      let telegramInviteLink = "";
       if (sb) {
         await sb.from("upi_orders").insert({
-          student_name: `Coupon (${result.coupon.code})`,
-          student_contact: result.coupon.code,
+          student_name: studentName,
+          student_contact: studentContact,
           item_type: itemType,
           item_id: itemId,
           amount_inr: 0,
           utr_number: couponRef,
           is_approved: true,
         });
+
+        if (authedUser?.id && itemId) {
+          const rowKey = `student_sync:${authedUser.id}`;
+          const { data: syncRow } = await sb
+            .from("site_cms_state")
+            .select("state_value")
+            .eq("state_key", rowKey)
+            .maybeSingle();
+          const existingVal =
+            syncRow?.state_value && typeof syncRow.state_value === "object" ? syncRow.state_value : {};
+          const prevOrders = Array.isArray(existingVal.orders) ? existingVal.orders : [];
+          const cloudOrder = {
+            id: `ord-cpn-${Date.now()}`,
+            itemId,
+            itemType,
+            itemTitle,
+            priceInr: 0,
+            studentName,
+            studentContact,
+            utrNumber: couponRef,
+            status: "Approved",
+            isApproved: true,
+            submittedAt: new Date().toISOString(),
+          };
+          const nextOrders = [cloudOrder, ...prevOrders.filter((o: any) => o?.itemId !== itemId)];
+          await sb.from("site_cms_state").upsert(
+            {
+              state_key: rowKey,
+              state_value: {
+                attempts: {},
+                paused: {},
+                savedQuestions: {},
+                bookmarks: [],
+                profile: {},
+                ...existingVal,
+                orders: nextOrders,
+              },
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "state_key" }
+          );
+        }
+
+        if (itemType === "batch" && itemId) {
+          try {
+            const tgRes = await getOrCreateBatchTelegramInvite(sb, {
+              batchId: itemId,
+              paymentId: couponRef,
+              studentName,
+              studentContact,
+            });
+            if (tgRes.ok && tgRes.inviteLink) telegramInviteLink = tgRes.inviteLink;
+          } catch {}
+        }
       }
 
       return NextResponse.json({
@@ -139,6 +218,7 @@ export async function POST(req: NextRequest) {
         unlocked: true,
         paymentId: couponRef,
         code: result.coupon.code,
+        ...(telegramInviteLink ? { telegramInviteLink } : {}),
       });
     }
 
@@ -165,7 +245,7 @@ export async function POST(req: NextRequest) {
         : [];
       if (scopeType === "specific" && applicableItemIds.length === 0) {
         return NextResponse.json(
-          { error: "Select at least one Test Series when using 'Selected Test Series Only'." },
+          { error: "Select at least one Test Series or Batch when using 'Selected Test Series & Batches Only'." },
           { status: 400 }
         );
       }

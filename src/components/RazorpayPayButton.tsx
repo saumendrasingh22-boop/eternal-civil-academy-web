@@ -148,9 +148,14 @@ export default function RazorpayPayButton({
     setErrMsg("");
     setLoading(true);
     try {
+      const session = await getAuthSession();
+      const hdrs: Record<string, string> = { "Content-Type": "application/json" };
+      if (session?.access_token) {
+        hdrs.Authorization = `Bearer ${session.access_token}`;
+      }
       const res = await fetch("/api/coupons", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: hdrs,
         body: JSON.stringify({
           action: "redeem_free",
           code: appliedCoupon.code,
@@ -158,6 +163,8 @@ export default function RazorpayPayButton({
           itemType,
           itemTitle,
           priceInr,
+          studentName: session?.user?.user_metadata?.full_name || session?.user?.user_metadata?.name || "",
+          studentContact: session?.user?.user_metadata?.phone || session?.user?.email || "",
         }),
       });
       const d = await res.json();
