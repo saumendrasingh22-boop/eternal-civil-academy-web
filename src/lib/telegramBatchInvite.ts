@@ -13,8 +13,8 @@ const BATCHES_LEGACY_KEY = "batches";
 
 function getTelegramBotToken(): string {
   return (
+    process.env.TELEGRAM_BOT_GROUP_ACCESS ||
     process.env.TELEGRAM_BATCH_BOT_TOKEN ||
-    process.env.TELEGRAM_BOT_TOKEN ||
     ""
   ).trim();
 }
@@ -85,7 +85,7 @@ export async function getOrCreateBatchTelegramInvite(
   // 3. Read Bot Token from Vercel env
   const botToken = getTelegramBotToken();
   if (!botToken) {
-    return { ok: false, reason: "Telegram bot token not configured on server (add TELEGRAM_BATCH_BOT_TOKEN on Vercel)" };
+    return { ok: false, reason: "Telegram bot token not configured on server (add TELEGRAM_BOT_GROUP_ACCESS on Vercel)" };
   }
 
   // 4. Mint strictly 1-person invite link via official Telegram Bot API

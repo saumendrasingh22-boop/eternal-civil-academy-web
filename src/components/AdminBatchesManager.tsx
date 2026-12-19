@@ -728,7 +728,7 @@ export default function AdminBatchesManager({
               className="w-full border border-sky-300 bg-white rounded-xl px-3 py-2 text-xs font-mono"
             />
             <p className="text-[11px] text-slate-600">
-              Add your ECA Bot as Admin (with <b>Invite Users via Link</b> permission) in this private Telegram channel and set <code className="bg-white px-1 rounded">TELEGRAM_BATCH_BOT_TOKEN</code> on Vercel. After Razorpay payment, each student automatically gets a unique 1-person (<code>member_limit=1</code>) link.
+              Add your ECA Bot as Admin (with <b>Invite Users via Link</b> permission) in this private Telegram channel and set <code className="bg-white px-1 rounded">TELEGRAM_BOT_GROUP_ACCESS</code> on Vercel. After Razorpay payment, each student automatically gets a unique 1-person (<code>member_limit=1</code>) link.
             </p>
           </div>
           <div className="hidden">
