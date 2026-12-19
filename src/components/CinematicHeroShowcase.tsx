@@ -349,7 +349,7 @@ export default function CinematicHeroShowcase({
               </Link>
 
               <Link
-                href="/material?tab=daily-pdf"
+                href="/daily-current-affairs-pdf"
                 className="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-white hover:bg-[#FFF7ED] text-[#0B1B3D] border-2 border-[#0B1B3D]/25 hover:border-[#FF9933] text-[11px] sm:text-[13px] font-extrabold px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl transition whitespace-nowrap"
               >
                 <span>Free Daily CA PDF</span>
@@ -399,7 +399,7 @@ export default function CinematicHeroShowcase({
           </div>
 
           {/* RIGHT COLUMN (7 cols on lg): Zero-Clipping Auto-Scaled 640x430 Studio Artboard (Zero CLS / Zero Mobile Jump) */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7" data-nosnippet>
             <div
               ref={hostRef}
               className="w-full max-w-[640px] mx-auto relative overflow-hidden"

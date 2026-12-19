@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { STATES_LIST } from "@/lib/siteData";
 import { STUDENT_HUB_TOOLS } from "@/lib/studentHubCatalog";
 
+export const revalidate = 300;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
   const now = new Date();
@@ -12,6 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/batches",
     "/student-hub",
     "/current-affairs",
+    "/daily-current-affairs-pdf",
     "/test-series",
     "/material",
     "/pyq",
@@ -31,7 +34,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url: `${siteUrl}${route}`,
     lastModified: now,
     changeFrequency: route === "" || route === "/current-affairs" || route === "/test-series" ? "hourly" : "daily",
-    priority: ["", "/current-affairs", "/test-series", "/state-special", "/material", "/syllabus"].includes(route) ? 1.0 : 0.7,
+    priority: ["", "/current-affairs", "/daily-current-affairs-pdf", "/test-series", "/state-special", "/material", "/syllabus"].includes(route) ? 1.0 : 0.7,
   }));
 
   const caSlugs = new Set<string>();

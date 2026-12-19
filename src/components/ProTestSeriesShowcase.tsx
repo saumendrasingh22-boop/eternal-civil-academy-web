@@ -864,8 +864,8 @@ export default function ProTestSeriesShowcase({
         </div>
         <p className="text-xs text-slate-600">
           {isHi
-            ? "एडमिन पैनल (/admin) से नई टेस्ट सीरीज़ और उसका डेट-वाइज़ शेड्यूल जोड़ें।"
-            : "Create your first scheduled Test Series from the Admin Panel (/admin) to display it here."}
+            ? "नई शेड्यूल्ड टेस्ट सीरीज़ जल्द ही लाइव होंगी। कृपया थोड़ी देर बाद पुनः देखें।"
+            : "New scheduled UPSC & State PCS Test Series are being published shortly."}
         </p>
       </div>
     );
