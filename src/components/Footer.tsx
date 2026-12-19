@@ -1,12 +1,32 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Send, Mail, Phone, MessageCircle } from "lucide-react";
 import { loadSiteSettings, DEFAULT_SITE_SETTINGS } from "@/lib/siteSettingsStore";
 
 export default function Footer() {
+  const pathname = usePathname() || "";
+  const isCbtRoute = pathname.startsWith("/test-series/live-cbt");
+  const prevPathRef = useRef<string>(pathname);
+  const [deferFooter, setDeferFooter] = useState<boolean>(false);
   const [settings, setSettings] = useState(DEFAULT_SITE_SETTINGS);
+
+  const justExitedCbt = !isCbtRoute && prevPathRef.current.startsWith("/test-series/live-cbt");
+
+  useEffect(() => {
+    const prev = prevPathRef.current;
+    prevPathRef.current = pathname;
+    if (!isCbtRoute && prev.startsWith("/test-series/live-cbt")) {
+      setDeferFooter(true);
+      const t = window.setTimeout(() => setDeferFooter(false), 280);
+      return () => window.clearTimeout(t);
+    }
+    if (isCbtRoute) {
+      setDeferFooter(false);
+    }
+  }, [pathname, isCbtRoute]);
 
   useEffect(() => {
     setSettings(loadSiteSettings());
@@ -14,6 +34,10 @@ export default function Footer() {
     window.addEventListener("eca-settings-updated", handler);
     return () => window.removeEventListener("eca-settings-updated", handler);
   }, []);
+
+  if (isCbtRoute || justExitedCbt || deferFooter) {
+    return null;
+  }
 
   const activeSocials = settings.socials.filter((s) => s.active && s.url);
 
