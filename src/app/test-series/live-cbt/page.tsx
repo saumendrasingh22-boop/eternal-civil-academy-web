@@ -1515,7 +1515,32 @@ export default function LiveCbtSimulatorPage() {
       window.sessionStorage.setItem("eca_cbt_exited_v1", JSON.stringify(prevList.slice(-12)));
       window.sessionStorage.removeItem("eca_cbt_explicit_entry_v1");
     } catch {}
+
+    // If an ecaCbtGuard entry is still on top of history (on-screen button exit), pop it FIRST
+    // so router.replace overwrites the real live-cbt entry and leaves ZERO live-cbt URL in browser history!
+    const hasGuardOnTop = pushedHistoryDepthRef.current > 0 || Boolean(window.history.state?.ecaCbtGuard);
     pushedHistoryDepthRef.current = 0;
+    if (hasGuardOnTop) {
+      suppressNextPopRef.current = true;
+      let done = false;
+      const finishReplace = () => {
+        if (done) return;
+        done = true;
+        window.removeEventListener("popstate", onGuardPopped);
+        router.replace(exactSeriesUrl, { scroll: false });
+      };
+      const onGuardPopped = () => {
+        finishReplace();
+      };
+      window.addEventListener("popstate", onGuardPopped, { once: true });
+      window.setTimeout(finishReplace, 50);
+      try {
+        window.history.back();
+      } catch {
+        finishReplace();
+      }
+      return;
+    }
     router.replace(exactSeriesUrl, { scroll: false });
   };
 

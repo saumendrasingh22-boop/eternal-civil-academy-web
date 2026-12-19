@@ -280,6 +280,19 @@ export default function GlobalBackGuard() {
       const nowPath = window.location.pathname || "/";
       const nowSearch = window.location.search || "";
 
+      // Failsafe: Phone Back from /test-series or /test-series/<slug> must NEVER re-enter an exited /test-series/live-cbt test
+      if (nowPath === "/test-series/live-cbt") {
+        const fromPath = renderedPathRef.current || "";
+        if (fromPath === "/test-series") {
+          router.replace("/");
+          return;
+        }
+        if (fromPath.startsWith("/test-series/")) {
+          router.replace("/test-series", { scroll: false });
+          return;
+        }
+      }
+
       // Same-route query transitions (e.g. /test-series?series=X <-> /test-series) are owned by that page
       if (nowPath === renderedPathRef.current) {
         wasOnTabMainRef.current = isTabMainPage(nowPath, nowSearch);
