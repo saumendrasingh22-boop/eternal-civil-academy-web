@@ -96,7 +96,7 @@ export default function TestSeriesPage({ initialSeriesSlug, initialPrograms }: {
   const freeLiveTests: LiveMockTestItem[] = [];
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-1 pb-8 sm:pt-2" data-tick={refreshTick}>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-1 pb-8 sm:pt-2 min-h-[85vh]" data-tick={refreshTick}>
       {/* Sticky Paid / Free Toggle Bar: stays pinned right below Navbar with tight gap; Test Series cards scroll & hide cleanly beneath it */}
       <div
         style={{ top: "var(--eca-nav-h, 106px)" }}

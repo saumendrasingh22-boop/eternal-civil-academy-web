@@ -285,6 +285,13 @@ export default function ProTestSeriesShowcase({
     let glowTimer: number | null = null;
     const settleTimers: number[] = [];
 
+    // If the returned test card is hidden by a status filter (e.g. was "unattempted", now "paused"/"attempted"),
+    // reset filter to "all" so the exact card is visible and anchored cleanly.
+    if (testStatusFilter !== "all" && !document.getElementById(`shared-test-${targetId}`)) {
+      setTestStatusFilter("all");
+      return;
+    }
+
     const cancelOnUserInput = () => {
       userScrolled = true;
       settleTimers.forEach((id) => window.clearTimeout(id));
@@ -292,12 +299,13 @@ export default function ProTestSeriesShowcase({
     };
     window.addEventListener("wheel", cancelOnUserInput, { passive: true, once: true });
     window.addEventListener("touchstart", cancelOnUserInput, { passive: true, once: true });
+    window.addEventListener("pointerdown", cancelOnUserInput, { passive: true, once: true });
 
     const doScroll = () => {
       if (cancelled || userScrolled) return false;
       const el = document.getElementById(`shared-test-${targetId}`);
-      // 1. Exact pixel viewport anchor: keeps the exact test card at the exact same pixel on screen
-      if (el && typeof pendingReturnTest.viewportTop === "number" && pendingReturnTest.viewportTop >= 0) {
+      // 1. Exact pixel viewport anchor (accepts any finite viewportTop, including slightly negative tops on mobile)
+      if (el && typeof pendingReturnTest.viewportTop === "number" && Number.isFinite(pendingReturnTest.viewportTop)) {
         const currentRectTop = el.getBoundingClientRect().top;
         const exactY = Math.max(0, Math.round(window.scrollY + (currentRectTop - pendingReturnTest.viewportTop)));
         window.scrollTo({ top: exactY, behavior: "auto" });
@@ -322,7 +330,8 @@ export default function ProTestSeriesShowcase({
     const raf = requestAnimationFrame(() => {
       doScroll();
     });
-    // Lock exact pixel while masked (~75ms) so Next.js popstate scroll-reset settles invisibly with ZERO visible jump/shake, then fade in smoothly
+    // Re-lock across Next.js mobile popstate/replace settle window (50ms, 110ms, 220ms) — cancelled immediately if user touches screen
+    settleTimers.push(window.setTimeout(() => { doScroll(); }, 50));
     settleTimers.push(
       window.setTimeout(() => {
         doScroll();
@@ -331,12 +340,17 @@ export default function ProTestSeriesShowcase({
           window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
         } catch {}
         setReturnMaskActive(false);
-        setPendingReturnTest(null);
         setHighlightedReturnTestId(targetId);
         glowTimer = window.setTimeout(() => {
           setHighlightedReturnTestId((cur) => (cur === targetId ? null : cur));
         }, 1350);
-      }, 75)
+      }, 110)
+    );
+    settleTimers.push(
+      window.setTimeout(() => {
+        doScroll();
+        if (!cancelled) setPendingReturnTest(null);
+      }, 220)
     );
 
     return () => {
@@ -346,8 +360,9 @@ export default function ProTestSeriesShowcase({
       if (glowTimer) window.clearTimeout(glowTimer);
       window.removeEventListener("wheel", cancelOnUserInput);
       window.removeEventListener("touchstart", cancelOnUserInput);
+      window.removeEventListener("pointerdown", cancelOnUserInput);
     };
-  }, [loading, selectedId, activeSectionTab, pendingReturnTest]);
+  }, [loading, selectedId, activeSectionTab, testStatusFilter, pendingReturnTest]);
 
   // Exact pixel scroll restoration on /test-series front page BEFORE paint when returning from inside a Test Series
   useIsomorphicLayoutEffect(() => {
@@ -392,17 +407,21 @@ export default function ProTestSeriesShowcase({
     const raf = requestAnimationFrame(() => {
       restoreExact();
     });
+    const t1 = window.setTimeout(() => {
+      restoreExact();
+    }, 60);
     const timer = window.setTimeout(() => {
       restoreExact();
       try {
         window.sessionStorage.removeItem("eca_series_front_scrollY_v1");
         window.sessionStorage.removeItem("eca_series_front_card_top_v1");
       } catch {}
-    }, 90);
+    }, 160);
 
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
+      window.clearTimeout(t1);
       window.clearTimeout(timer);
       window.removeEventListener("wheel", cancelOnInput);
       window.removeEventListener("touchstart", cancelOnInput);
@@ -1503,6 +1522,10 @@ export default function ProTestSeriesShowcase({
                             tab: activeSectionTab,
                             filter: testStatusFilter,
                             scrollY: Math.round(window.scrollY || 0),
+                            viewportTop: (() => {
+                              const cardEl = document.getElementById(`shared-test-${firstPausedTest.id}`);
+                              return cardEl ? Math.round(cardEl.getBoundingClientRect().top) : undefined;
+                            })(),
                             slug: firstPausedTest.linkedSmartQuizSlug || "",
                           })
                         );

@@ -293,6 +293,18 @@ export default function GlobalBackGuard() {
         }
       }
 
+      // Pre-align scroll position when stepping back from /test-series/<slug> -> /test-series so the dark-blue Footer never flashes
+      if (nowPath === "/test-series" && renderedPathRef.current.startsWith("/test-series/")) {
+        try {
+          const savedFrontY = Number(window.sessionStorage.getItem("eca_series_front_scrollY_v1"));
+          if (Number.isFinite(savedFrontY) && savedFrontY >= 0 && window.sessionStorage.getItem("eca_series_front_scrollY_v1") !== null) {
+            window.scrollTo({ top: savedFrontY, behavior: "auto" });
+          } else {
+            window.scrollTo({ top: 0, behavior: "auto" });
+          }
+        } catch {}
+      }
+
       // Same-route query transitions (e.g. /test-series?series=X <-> /test-series) are owned by that page
       if (nowPath === renderedPathRef.current) {
         wasOnTabMainRef.current = isTabMainPage(nowPath, nowSearch);

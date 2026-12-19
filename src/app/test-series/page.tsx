@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { createClient } from "@supabase/supabase-js";
 import TestSeriesPageClient from "@/components/TestSeriesPageClient";
 
+export const revalidate = 300;
+
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
 
 async function findSeriesForMeta(seriesSlug: string) {
