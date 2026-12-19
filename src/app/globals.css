@@ -1711,3 +1711,13 @@ html.eca-dark .eca-nav-sliding-bar {
   -webkit-transform: translateZ(0);
   backface-visibility: hidden;
 }
+
+/* v235-soft-gray-tap: Replace blue tap/press highlight with soft gray matching active tab pill */
+button, a, [role=button] { -webkit-tap-highlight-color: rgba(18, 35, 68, 0.10); }
+button:not(:disabled):active, nav a:active, header a:active, a[class*=rounded-]:active, [role=button]:active { transform: scale(0.965); box-shadow: 0 0 0 1.5px rgba(18, 35, 68, 0.14); }
+button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline: 2px solid rgba(18, 35, 68, 0.22); outline-offset: 2px; }
+.eca-cbt-opt, .eca-cbt-opt-selected { -webkit-tap-highlight-color: transparent !important; }
+.eca-main-tab:active, .eca-main-tab.eca-tab-pressed, .eca-desktop-tab:active, header nav a:active, header nav button:active { background-color: rgba(18, 35, 68, 0.09) !important; box-shadow: 0 0 0 1px rgba(18, 35, 68, 0.14) !important; }
+html.eca-dark button, html.eca-dark a, html.eca-dark [role=button] { -webkit-tap-highlight-color: rgba(255, 255, 255, 0.10); }
+html.eca-dark button:not(:disabled):active, html.eca-dark nav a:active, html.eca-dark header a:active, html.eca-dark a[class*=rounded-]:active, html.eca-dark [role=button]:active { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.16); }
+html.eca-dark .eca-main-tab:active, html.eca-dark .eca-main-tab.eca-tab-pressed, html.eca-dark .eca-desktop-tab:active, html.eca-dark header nav a:active, html.eca-dark header nav button:active { background-color: rgba(255, 255, 255, 0.11) !important; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) !important; }
