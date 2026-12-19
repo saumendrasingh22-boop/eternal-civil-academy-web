@@ -988,20 +988,10 @@ export default function LiveCbtSimulatorPage() {
 
   const fontScaleClass =
     cbtFontScale === 0 ? "eca-cbt-fs-sm" : cbtFontScale === 2 ? "eca-cbt-fs-xl" : "eca-cbt-fs-md";
+  // Paper Mode: always defaults to OFF for every test (never carries ON state to another test; CSS-only toggle)
   const [paperTexture, setPaperTexture] = useState<boolean>(false);
-  useEffect(() => {
-    try {
-      setPaperTexture(window.localStorage.getItem("eca_cbt_paper_texture_v1") === "1");
-    } catch {}
-  }, []);
   const togglePaperTexture = () => {
-    setPaperTexture((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem("eca_cbt_paper_texture_v1", next ? "1" : "0");
-      } catch {}
-      return next;
-    });
+    setPaperTexture((prev) => !prev);
   };
 
   // Post-submit Question Report / Doubt Modal (ONLY available in Solutions Mode)
@@ -3675,7 +3665,7 @@ export default function LiveCbtSimulatorPage() {
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span>Paper Texture: {paperTexture ? "ON" : "OFF"}</span>
+                <span>Paper Mode: {paperTexture ? "ON" : "OFF"}</span>
               </button>
             </div>
 
@@ -4262,6 +4252,25 @@ export default function LiveCbtSimulatorPage() {
                 ))}
               </div>
 
+              {!isSubmitModal && (
+                <div className="eca-simple-confirm-list rounded-xl border px-3.5 py-2 flex items-center justify-between gap-2">
+                  <span className="eca-simple-confirm-label text-xs font-bold inline-flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5 opacity-80" />
+                    <span>Paper Mode</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={togglePaperTexture}
+                    aria-pressed={paperTexture}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-extrabold border-[1.5px] transition active:scale-[0.98] ${
+                      paperTexture ? "eca-simple-confirm-primary" : "eca-simple-confirm-cancel"
+                    }`}
+                  >
+                    {paperTexture ? "ON" : "OFF"}
+                  </button>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <button
                   type="button"
@@ -4331,6 +4340,23 @@ export default function LiveCbtSimulatorPage() {
                     </span>
                   </div>
                 ))}
+              </div>
+
+              <div className="eca-simple-confirm-list rounded-xl border px-3.5 py-2 flex items-center justify-between gap-2">
+                <span className="eca-simple-confirm-label text-xs font-bold inline-flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5 opacity-80" />
+                  <span>Paper Mode</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={togglePaperTexture}
+                  aria-pressed={paperTexture}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-extrabold border-[1.5px] transition active:scale-[0.98] ${
+                    paperTexture ? "eca-simple-confirm-primary" : "eca-simple-confirm-cancel"
+                  }`}
+                >
+                  {paperTexture ? "ON" : "OFF"}
+                </button>
               </div>
 
               <div className="grid grid-cols-2 gap-3 pt-1">
