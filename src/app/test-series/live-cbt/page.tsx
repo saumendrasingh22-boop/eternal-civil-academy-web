@@ -1285,21 +1285,34 @@ export default function LiveCbtSimulatorPage() {
     }
   }, [submitted, preStartMode, questions.length]);
 
-  // Guard: never re-enter an already-exited test via browser Back button — require an explicit click
+  // Guard: never re-enter ANY already-exited test via browser Back button — require an explicit click
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      const exitedUrl = window.sessionStorage.getItem("eca_cbt_exited_v1") || "";
-      const explicitTs = Number(window.sessionStorage.getItem("eca_cbt_explicit_entry_v1") || "0");
       const currentUrl = window.location.pathname + window.location.search;
+      const explicitTs = Number(window.sessionStorage.getItem("eca_cbt_explicit_entry_v1") || "0");
       const isFreshExplicitClick = Number.isFinite(explicitTs) && Date.now() - explicitTs < 15000;
+      const rawExited = window.sessionStorage.getItem("eca_cbt_exited_v1") || "";
+      let exitedList: string[] = [];
+      if (rawExited) {
+        try {
+          const parsed = JSON.parse(rawExited);
+          exitedList = Array.isArray(parsed) ? parsed : [rawExited];
+        } catch {
+          exitedList = [rawExited];
+        }
+      }
       if (isFreshExplicitClick) {
-        window.sessionStorage.removeItem("eca_cbt_exited_v1");
+        const filtered = exitedList.filter((u) => u !== currentUrl);
+        if (filtered.length > 0) {
+          window.sessionStorage.setItem("eca_cbt_exited_v1", JSON.stringify(filtered));
+        } else {
+          window.sessionStorage.removeItem("eca_cbt_exited_v1");
+        }
         window.sessionStorage.removeItem("eca_cbt_explicit_entry_v1");
         return;
       }
-      if (exitedUrl && exitedUrl === currentUrl) {
-        window.sessionStorage.removeItem("eca_cbt_exited_v1");
+      if (exitedList.includes(currentUrl)) {
         router.replace("/test-series", { scroll: false });
       }
     } catch {}
@@ -1481,25 +1494,25 @@ export default function LiveCbtSimulatorPage() {
     } catch {}
     const sp = new URLSearchParams(window.location.search);
     const spSeries = (sp.get("series") || "").trim();
-    const spTestId = (sp.get("testId") || "").trim();
+    // Clean series URL (return position & testId are restored accurately from eca_return_test_v1 without triggering shared-link center scroll)
     const exactSeriesUrl = spSeries
-      ? `/test-series/${encodeURIComponent(spSeries)}${spTestId ? `?testId=${encodeURIComponent(spTestId)}` : ""}`
+      ? `/test-series/${encodeURIComponent(spSeries)}`
       : "/test-series";
-    let enteredFromSeries = false;
     try {
-      if (window.sessionStorage.getItem("eca_cbt_entry_from_series_v1") === "1") {
-        enteredFromSeries = true;
-        window.sessionStorage.removeItem("eca_cbt_entry_from_series_v1");
-      } else if (
-        typeof document !== "undefined" &&
-        document.referrer.startsWith(window.location.origin + "/test-series")
-      ) {
-        enteredFromSeries = true;
+      window.sessionStorage.removeItem("eca_cbt_entry_from_series_v1");
+      const exitedKey = window.location.pathname + window.location.search;
+      const prevRaw = window.sessionStorage.getItem("eca_cbt_exited_v1") || "";
+      let prevList: string[] = [];
+      if (prevRaw) {
+        try {
+          const parsed = JSON.parse(prevRaw);
+          prevList = Array.isArray(parsed) ? parsed : [prevRaw];
+        } catch {
+          prevList = [prevRaw];
+        }
       }
-    } catch {}
-    // Always return deterministically to the exact Test Series page (never overshoot outside the website via history.go)
-    try {
-      window.sessionStorage.setItem("eca_cbt_exited_v1", window.location.pathname + window.location.search);
+      if (!prevList.includes(exitedKey)) prevList.push(exitedKey);
+      window.sessionStorage.setItem("eca_cbt_exited_v1", JSON.stringify(prevList.slice(-12)));
       window.sessionStorage.removeItem("eca_cbt_explicit_entry_v1");
     } catch {}
     pushedHistoryDepthRef.current = 0;

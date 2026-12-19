@@ -76,20 +76,37 @@ function renderHighlightIcon(text: string) {
   return <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />;
 }
 
-export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }: { lang?: "en" | "hi"; initialSeriesSlug?: string }) {
+export default function ProTestSeriesShowcase({
+  lang = "en",
+  initialSeriesSlug,
+  initialPrograms,
+}: {
+  lang?: "en" | "hi";
+  initialSeriesSlug?: string;
+  initialPrograms?: TestSeriesProgram[];
+}) {
   const router = useRouter();
-  const [programs, setPrograms] = useState<TestSeriesProgram[]>([]);
-  const programsRef = useRef<TestSeriesProgram[]>([]);
+  const ssrPrograms = Array.isArray(initialPrograms) && initialPrograms.length > 0 ? initialPrograms : [];
+  const ssrMatchedId = (() => {
+    if (!initialSeriesSlug || ssrPrograms.length === 0) return null;
+    const q = initialSeriesSlug.trim().toLowerCase();
+    const hit = ssrPrograms.find(
+      (pr) => (pr.slug || "").toLowerCase() === q || (pr.id || "").toLowerCase() === q
+    );
+    return hit ? hit.id : null;
+  })();
+  const [programs, setPrograms] = useState<TestSeriesProgram[]>(ssrPrograms);
+  const programsRef = useRef<TestSeriesProgram[]>(ssrPrograms);
   const returningFromCbtRef = useRef<boolean>(false);
   const openedSeriesFromRootRef = useRef<boolean>(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(ssrPrograms.length === 0);
   const [attemptStats, setAttemptStats] = useState<Record<string, { attempts: number; firstScore: number; firstMax: number; lastScore?: number; lastMax?: number }>>({});
   const [pausedStats, setPausedStats] = useState<Record<string, { currentIdx: number; timeLeft: number; totalQuestions?: number }>>({});
 
   const lastPausedRawRef = useRef<string | null>(null);
   const lastAttemptsRawRef = useRef<string | null>(null);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const syncLocalProgress = () => {
       try {
         const rawPaused = window.localStorage.getItem("eca_cbt_paused_v1") || "";
@@ -105,12 +122,11 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
             if (parsed && typeof parsed === "object") setAttemptStats(parsed);
           }
         }
-        // Consume CBT return flag ONCE so focus/visibility events never yank scroll or switch series (e.g. to AEDO)
+        // Consume CBT return flag ONCE (pre-paint) so exact scroll position restores with zero jump
         if (window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
           returningFromCbtRef.current = true;
-          window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
-        window.sessionStorage.removeItem("eca_return_test_v1");
           const rawRet = window.sessionStorage.getItem("eca_return_test_v1");
+          window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
           window.sessionStorage.removeItem("eca_return_test_v1");
           if (rawRet) {
             const ret = JSON.parse(rawRet);
@@ -167,7 +183,7 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
       document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(ssrMatchedId);
   const [selectedExamFilter, setSelectedExamFilter] = useState<string>("ALL");
   const [activeSectionTab, setActiveSectionTab] = useState<"sectional" | "full">(() => {
     try {
@@ -333,8 +349,8 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
     };
   }, [loading, selectedId, activeSectionTab, pendingReturnTest]);
 
-  // Exact pixel scroll restoration on /test-series front page when returning from inside a Test Series
-  useEffect(() => {
+  // Exact pixel scroll restoration on /test-series front page BEFORE paint when returning from inside a Test Series
+  useIsomorphicLayoutEffect(() => {
     if (typeof window === "undefined" || loading || selectedId || programs.length === 0) return;
     let savedYStr: string | null = null;
     let savedCardId = "";
@@ -344,7 +360,7 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
       savedCardId = window.sessionStorage.getItem("eca_last_series_card_v1") || "";
       savedCardTopStr = window.sessionStorage.getItem("eca_series_front_card_top_v1");
     } catch {}
-    if (savedYStr === null && !savedCardId) return;
+    if (savedYStr === null && savedCardTopStr === null) return;
 
     const savedY = savedYStr !== null ? Number(savedYStr) : NaN;
     const savedCardTop = savedCardTopStr !== null ? Number(savedCardTopStr) : NaN;
@@ -382,7 +398,7 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
         window.sessionStorage.removeItem("eca_series_front_scrollY_v1");
         window.sessionStorage.removeItem("eca_series_front_card_top_v1");
       } catch {}
-    }, 60);
+    }, 90);
 
     return () => {
       cancelled = true;
@@ -556,7 +572,7 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
           }
         } catch {}
 
-        if (qTest) {
+        if (qTest && !isReturningFromCbt) {
           const qtLower = qTest.toLowerCase();
           const target = (found.tests || []).find(
             (t: ScheduledSeriesTest) =>
@@ -587,13 +603,18 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
       } catch {}
     };
 
-    // 0ms Instant Paint from Stale-While-Revalidate cache
-    const cachedPrograms = readInstantCache<TestSeriesProgram[]>("eca_ts_programs_cache_v1");
-    if (Array.isArray(cachedPrograms) && cachedPrograms.length > 0) {
-      programsRef.current = cachedPrograms;
-      setPrograms(cachedPrograms);
-      setLoading(false);
-      applyInitialUrl(cachedPrograms);
+    // 0ms Instant Paint from SSR initialPrograms or Stale-While-Revalidate cache
+    if (programsRef.current.length > 0) {
+      writeInstantCache("eca_ts_programs_cache_v1", programsRef.current);
+      applyInitialUrl(programsRef.current);
+    } else {
+      const cachedPrograms = readInstantCache<TestSeriesProgram[]>("eca_ts_programs_cache_v1");
+      if (Array.isArray(cachedPrograms) && cachedPrograms.length > 0) {
+        programsRef.current = cachedPrograms;
+        setPrograms(cachedPrograms);
+        setLoading(false);
+        applyInitialUrl(cachedPrograms);
+      }
     }
 
     // Silent background refresh for 100% fresh data (skip React re-render if identical to cache to prevent scroll jank)
@@ -799,7 +820,15 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
     );
   }
 
-  const activeProgram = programs.find((p) => p.id === selectedId) || null;
+  const activeProgram =
+    programs.find((p) => p.id === selectedId) ||
+    (initialSeriesSlug
+      ? programs.find(
+          (p) =>
+            (p.slug || "").toLowerCase() === initialSeriesSlug.trim().toLowerCase() ||
+            (p.id || "").toLowerCase() === initialSeriesSlug.trim().toLowerCase()
+        ) || null
+      : null);
   const schedulePreviewProg = programs.find((p) => p.id === showScheduleModalId) || null;
 
   // INSIDE TEST SERIES DETAIL VIEW (Date-Wise Schedule + Auto-Unlock + Demo/Paid Lock)

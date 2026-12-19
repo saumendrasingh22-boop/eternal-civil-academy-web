@@ -289,7 +289,7 @@ export default function CinematicHeroShowcase({
           <div className="lg:col-span-5 space-y-3.5">
             <h1
               ref={h1BoxRef}
-              className="w-full font-black tracking-tight leading-[1.18] flex flex-col items-center lg:items-start"
+              className="w-full font-black tracking-tight leading-[1.18] flex flex-col items-center lg:items-start justify-center min-h-[56px] sm:min-h-[72px]"
             >
               <span
                 ref={line1Ref}
@@ -407,23 +407,29 @@ export default function CinematicHeroShowcase({
                 aspectRatio: "640 / 430",
               }}
             >
-              {/* Pre-hydration exact-size responsive frame so the aspirant photo NEVER flashes giant in bottom-right on mobile */}
-              {!artMeasured && (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <img
-                    src="/hero/aspirant-circle.webp"
-                    alt="UPSC & UPPCS Aspirant"
-                    width={330}
-                    height={400}
-                    loading="eager"
-                    fetchPriority="high"
-                    className="block select-none object-contain h-[91.16%] w-auto"
-                    style={{
-                      filter: "drop-shadow(0 18px 28px rgba(11, 27, 61, 0.22))",
-                    }}
-                  />
-                </div>
-              )}
+              {/* SCENE 1: Single Rock-Steady Responsive Aspirant Photo (NEVER swaps <img> on hydration -> ZERO jhatka on refresh) */}
+              <div
+                className="absolute inset-0 flex items-center justify-center transition-[opacity,transform] duration-700 will-change-[opacity,transform]"
+                style={{
+                  opacity: isLaptop ? 0 : 1,
+                  transform: isLaptop ? "scale(0.92) translateY(14px)" : "scale(1) translateY(0)",
+                  pointerEvents: isLaptop ? "none" : "auto",
+                }}
+              >
+                <img
+                  src="/hero/aspirant-circle.webp"
+                  alt="UPSC & UPPCS Aspirant"
+                  width={330}
+                  height={400}
+                  loading="eager"
+                  decoding="sync"
+                  fetchPriority="high"
+                  className="block select-none object-contain h-[91.16%] w-auto"
+                  style={{
+                    filter: "drop-shadow(0 18px 28px rgba(11, 27, 61, 0.22))",
+                  }}
+                />
+              </div>
               <div
                 style={{
                   width: 640,
@@ -434,31 +440,9 @@ export default function CinematicHeroShowcase({
                   transformOrigin: "top left",
                   transform: `scale(${artScale})`,
                   visibility: artMeasured ? "visible" : "hidden",
+                  pointerEvents: isLaptop ? "auto" : "none",
                 }}
               >
-                {/* SCENE 1: Clean, Original Single Female Aspirant Photo (NO Double Circle, NO Extra Background) */}
-                <div
-                  className="absolute inset-0 flex items-center justify-center transition-all duration-700"
-                  style={{
-                    opacity: isLaptop ? 0 : 1,
-                    transform: isLaptop ? "scale(0.92) translateY(14px)" : "scale(1) translateY(0)",
-                    pointerEvents: isLaptop ? "none" : "auto",
-                  }}
-                >
-                  <img
-                    src="/hero/aspirant-circle.webp"
-                    alt="UPSC & UPPCS Aspirant"
-                    width={330}
-                    height={400}
-                    decoding="async"
-                    className="eca-float-soft block select-none object-contain"
-                    style={{
-                      height: 392,
-                      width: "auto",
-                      filter: "drop-shadow(0 18px 28px rgba(11, 27, 61, 0.22))",
-                    }}
-                  />
-                </div>
 
                 {/* SCENES 2, 3, 4: Photorealistic MacBook Pro Studio Rig */}
                 <div

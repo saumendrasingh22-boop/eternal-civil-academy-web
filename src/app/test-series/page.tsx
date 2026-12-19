@@ -233,7 +233,7 @@ export default async function TestSeriesPage() {
           </ul>
         </nav>
       )}
-      <TestSeriesPageClient />
+      <TestSeriesPageClient initialPrograms={seriesLinks} />
     </>
   );
 }

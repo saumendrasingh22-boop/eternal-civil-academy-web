@@ -6,11 +6,11 @@ export const revalidate = 300;
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
 
-async function loadSeriesBySlug(slug: string) {
+async function loadPublishedPrograms(): Promise<any[]> {
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !key || !slug) return null;
+    if (!url || !key) return [];
     const sb = createClient(url, key, { auth: { persistSession: false } });
     const { data } = await sb
       .from("site_cms_state")
@@ -18,6 +18,16 @@ async function loadSeriesBySlug(slug: string) {
       .eq("state_key", "test_series_programs_v1")
       .maybeSingle();
     const list = Array.isArray(data?.state_value) ? data.state_value : [];
+    return list.filter((p: any) => p && p.isPublished !== false);
+  } catch {
+    return [];
+  }
+}
+
+async function loadSeriesBySlug(slug: string, preloaded?: any[]) {
+  try {
+    if (!slug) return null;
+    const list = Array.isArray(preloaded) ? preloaded : await loadPublishedPrograms();
     const q = decodeURIComponent(slug).trim().toLowerCase();
     return (
       list.find(
@@ -109,7 +119,8 @@ export default async function SingleTestSeriesPage({
   params: { slug: string };
 }) {
   const rawSlug = decodeURIComponent((params?.slug || "").trim());
-  const prog = await loadSeriesBySlug(rawSlug);
+  const allPrograms = await loadPublishedPrograms();
+  const prog = await loadSeriesBySlug(rawSlug, allPrograms);
 
   const seriesTitle = prog ? String(prog.titleEn || prog.titleHi || "Test Series").trim() : "Test Series";
   const seriesDesc = prog
@@ -161,7 +172,7 @@ export default async function SingleTestSeriesPage({
           )}
         </section>
       )}
-      <TestSeriesPageClient initialSeriesSlug={cleanSlug} />
+      <TestSeriesPageClient initialSeriesSlug={cleanSlug} initialPrograms={allPrograms} />
     </>
   );
 }
