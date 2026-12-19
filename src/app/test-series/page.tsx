@@ -49,14 +49,14 @@ export async function generateMetadata({
     }).toString()}`;
 
     return {
-      title: "UPSC, UPPSC, BPSC & RO/ARO Test Series (Bilingual CBT + Free Demo)",
+      title: "Test Series (UPSC & State PCS)",
       alternates: { canonical: `${SITE_URL}/test-series` },
       description:
-        "Attempt UPSC CSE, UPPSC PCS, UPPSC RO/ARO, 72nd BPSC & State PCS Bilingual (Hindi & English) Live CBT Test Series with Free Demo, All-India Rank, Detailed Solutions & PDFs.",
+        "Attempt Bilingual Live CBT Test Series with Instant Scorecard, Rank, Solutions & Downloadable PDFs.",
       openGraph: {
         title: "Live Bilingual CBT Test Series",
         description:
-          "Attempt UPSC CSE, UPPSC PCS, UPPSC RO/ARO, 72nd BPSC & State PCS Bilingual (Hindi & English) Live CBT Test Series with Free Demo, All-India Rank, Detailed Solutions & PDFs.",
+          "Attempt Bilingual Live CBT Test Series with Instant Scorecard, Rank, Solutions & Downloadable PDFs.",
         url: `${SITE_URL}/test-series`,
         images: [{ url: ogDefault, width: 1200, height: 630, alt: "Test Series" }],
       },
@@ -64,7 +64,7 @@ export async function generateMetadata({
         card: "summary_large_image",
         title: "Live Bilingual CBT Test Series",
         description:
-          "Attempt UPSC CSE, UPPSC PCS, UPPSC RO/ARO, 72nd BPSC & State PCS Bilingual (Hindi & English) Live CBT Test Series with Free Demo, All-India Rank, Detailed Solutions & PDFs.",
+          "Attempt Bilingual Live CBT Test Series with Instant Scorecard, Rank, Solutions & Downloadable PDFs.",
         images: [ogDefault],
       },
     };
@@ -236,43 +236,6 @@ export default async function TestSeriesPage() {
         </nav>
       )}
       <TestSeriesPageClient initialPrograms={seriesLinks} />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "FAQPage",
-            mainEntity: [
-              {
-                "@type": "Question",
-                name: "क्या Eternal Civil Academy की Test Series हिन्दी और English दोनों भाषाओं में है?",
-                acceptedAnswer: {
-                  "@type": "Answer",
-                  text: "हाँ, UPSC, UPPSC PCS, UPPSC RO/ARO, 72nd BPSC, MPPSC और RAS की सभी प्रमुख टेस्ट सीरीज़ Bilingual (Hindi & English) लाइव CBT मोड और अलग-अलग Solution PDFs के साथ उपलब्ध हैं।",
-                },
-              },
-              {
-                "@type": "Question",
-                name: "क्या Test Series खरीदने से पहले Free Demo Test दे सकते हैं?",
-                acceptedAnswer: {
-                  "@type": "Answer",
-                  text: "हाँ, हर प्रमुख टेस्ट सीरीज़ में Free Demo Test शामिल है, जिसे आप बिना भुगतान किए लाइव CBT इंटरफ़ेस में देकर रैंक, स्कोरकार्ड और सॉल्यूशन देख सकते हैं।",
-                },
-              },
-            ],
-          }),
-        }}
-      />
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-10">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-3">
-          <h2 className="text-base sm:text-lg font-black text-[#0B1B3D]">
-            UPSC, UPPSC PCS, RO/ARO &amp; BPSC Bilingual CBT Test Series — मुख्य विशेषताएँ
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            Eternal Civil Academy की Live CBT Test Series नवीनतम आयोग पैटर्न पर आधारित है — जिसमें Sectional Tests, Full-Length Mock Tests, Instant All-India Rank, Detailed Bilingual Explanations (Hindi &amp; English), और Downloadable Question &amp; Solution PDFs शामिल हैं।
-          </p>
-        </div>
-      </section>
     </>
   );
 }

@@ -51,9 +51,9 @@ function formatMonthLabel(ym: string): string {
   return found ? `${found.label} ${y}` : ym;
 }
 
-export default function DailyPdfArchiveSection({ initialItems }: { initialItems?: DailyPdfItem[] } = {}) {
-  const [items, setItems] = useState<DailyPdfItem[]>(Array.isArray(initialItems) ? initialItems : []);
-  const [loading, setLoading] = useState(!(Array.isArray(initialItems) && initialItems.length > 0));
+export default function DailyPdfArchiveSection() {
+  const [items, setItems] = useState<DailyPdfItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState("");
   useEffect(() => {
     try {
@@ -86,9 +86,7 @@ export default function DailyPdfArchiveSection({ initialItems }: { initialItems?
 
   useEffect(() => {
     const loadAll = async () => {
-      if (!Array.isArray(initialItems) || initialItems.length === 0) {
-        setLoading(true);
-      }
+      setLoading(true);
       const merged: DailyPdfItem[] = [];
       const seen = new Set<string>();
 
@@ -134,9 +132,7 @@ export default function DailyPdfArchiveSection({ initialItems }: { initialItems?
       } catch {}
 
       merged.sort((a, b) => b.date.localeCompare(a.date));
-      if (merged.length > 0 || !Array.isArray(initialItems) || initialItems.length === 0) {
-        setItems(merged);
-      }
+      setItems(merged);
       if (merged.length > 0 && merged[0].date?.length >= 4) {
         setSelectedYear(merged[0].date.slice(0, 4));
       }

@@ -20,7 +20,7 @@ const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilac
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "ETERNAL CIVIL ACADEMY — UPSC, UPPSC, BPSC Test Series & Daily Current Affairs PDF",
+    default: "ETERNAL CIVIL ACADEMY | Your Success, Our Commitment",
     template: "%s | ETERNAL CIVIL ACADEMY",
   },
   description:
@@ -44,7 +44,7 @@ export const metadata: Metadata = {
   other: {
     "mobile-web-app-capable": "yes",
   },
-  alternates: {
+  alternates: { canonical: siteUrl,
     types: { "application/rss+xml": `${siteUrl}/rss.xml` },
   },
   icons: {
@@ -61,7 +61,7 @@ export const metadata: Metadata = {
     locale: "en_IN",
     url: siteUrl,
     siteName: "ETERNAL CIVIL ACADEMY",
-    title: "ETERNAL CIVIL ACADEMY — UPSC, UPPSC, BPSC Test Series & Daily Current Affairs PDF",
+    title: "ETERNAL CIVIL ACADEMY | Your Success, Our Commitment",
     description:
       "Daily Structured Current Affairs, New UPSC & State PCS Batches, Free Live Test Series, NCERT Crux & Bilingual PDFs.",
     images: [
@@ -75,7 +75,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "ETERNAL CIVIL ACADEMY — UPSC, UPPSC, BPSC Test Series & Daily Current Affairs PDF",
+    title: "ETERNAL CIVIL ACADEMY | Your Success, Our Commitment",
     description:
       "Daily Structured Current Affairs, New UPSC & State PCS Batches, Free Live Test Series & Bilingual PDFs.",
     images: ["/logo.jpg"],
