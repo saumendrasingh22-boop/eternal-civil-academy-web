@@ -227,7 +227,7 @@ export default function BatchesPageClient() {
                       <CheckCircle2 className="w-4 h-4" /> Enrolled &amp; Active
                     </span>
                     {activeBatch.hasPrivateTelegram && (
-                      <BatchTelegramJoinButton batchId={activeBatch.id} utr={unlockState.utr} />
+                      <BatchTelegramJoinButton batchId={activeBatch.id} utr={unlockState.utr} channelCount={activeBatch.privateTelegramCount || 1} />
                     )}
                   </div>
                 ) : activeBatch.customPaymentUrl ? (

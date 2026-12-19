@@ -71,11 +71,17 @@ async function saveBatchesToDb(items: BatchItem[]): Promise<string | null> {
 
 function sanitizeBatchForPublic(batch: BatchItem): BatchItem {
   const isFreeBatch = !batch.isPaid || Number(batch.priceInr || 0) <= 0;
-  const hasPrivateTg = Boolean(batch.privateTelegramChatId && String(batch.privateTelegramChatId).trim());
+  const tgCount = Array.isArray(batch.privateTelegramChannels)
+    ? batch.privateTelegramChannels.filter((c) => c && String(c.chatId || "").trim()).length
+    : batch.privateTelegramChatId && String(batch.privateTelegramChatId).trim()
+    ? 1
+    : 0;
   return {
     ...batch,
     privateTelegramChatId: undefined,
-    hasPrivateTelegram: hasPrivateTg,
+    privateTelegramChannels: undefined,
+    hasPrivateTelegram: tgCount > 0,
+    privateTelegramCount: tgCount,
     modules: (batch.modules || [])
       .slice()
       .sort((a, b) => (a.order || 0) - (b.order || 0))

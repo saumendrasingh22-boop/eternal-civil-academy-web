@@ -304,7 +304,7 @@ export default function BatchDetailPage({ params }: { params: { slug: string } }
                     <CheckCircle2 className="w-4 h-4" /> You are Enrolled in this Batch
                   </div>
                   {batch.hasPrivateTelegram && (
-                    <BatchTelegramJoinButton batchId={batch.id} utr={unlockState.utr} fullWidth />
+                    <BatchTelegramJoinButton batchId={batch.id} utr={unlockState.utr} channelCount={batch.privateTelegramCount || 1} fullWidth />
                   )}
                 </div>
               ) : batch.customPaymentUrl ? (

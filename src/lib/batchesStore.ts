@@ -13,6 +13,11 @@ export interface BatchModuleItem {
   description?: string;
 }
 
+export interface BatchPrivateTelegramSlot {
+  label: string;
+  chatId: string;
+}
+
 export interface BatchItem {
   id: string;
   slug: string;
@@ -36,7 +41,9 @@ export interface BatchItem {
   syllabusPdfUrl: string;
   telegramGroupUrl: string;
   privateTelegramChatId?: string;
+  privateTelegramChannels?: BatchPrivateTelegramSlot[];
   hasPrivateTelegram?: boolean;
+  privateTelegramCount?: number;
   customPaymentUrl?: string;
   isPublished?: boolean;
   modules?: BatchModuleItem[];

@@ -136,6 +136,7 @@ export async function POST(req: NextRequest) {
       {
         ok: true,
         inviteLink: res.inviteLink,
+        invites: res.invites || [{ label: "Join Private Channel", inviteLink: res.inviteLink }],
         memberLimit: 1,
         alreadyIssued: Boolean(res.alreadyIssued),
       },

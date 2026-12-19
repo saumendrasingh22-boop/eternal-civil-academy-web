@@ -25,12 +25,29 @@ import {
   saveBatches,
   type BatchItem,
   type BatchModuleItem,
+  type BatchPrivateTelegramSlot,
 } from "@/lib/batchesStore";
 import { getFreshAdminAccessToken } from "@/lib/adminTokenHelper";
 import CloudStorageUploadModal from "./CloudStorageUploadModal";
 import AdminListToggleBar from "@/components/AdminListToggleBar";
 
 type ViewMode = "list" | "batch_form" | "modules";
+
+const MAX_PRIVATE_TG_SLOTS = 15;
+
+function getTelegramSlots(batch?: Partial<BatchItem>): BatchPrivateTelegramSlot[] {
+  const raw = Array.isArray(batch?.privateTelegramChannels)
+    ? batch!.privateTelegramChannels!
+    : [];
+  if (raw.length > 0) {
+    return raw.slice(0, MAX_PRIVATE_TG_SLOTS).map((existing, i) => ({
+      label: existing?.label ?? (i === 0 ? "Join Private Channel" : ""),
+      chatId: existing?.chatId ?? "",
+    }));
+  }
+  const legacyId = String(batch?.privateTelegramChatId || "").trim();
+  return [{ label: "Join Private Channel", chatId: legacyId }];
+}
 
 function emptyBatch(): BatchItem {
   return {
@@ -58,6 +75,7 @@ function emptyBatch(): BatchItem {
     syllabusPdfUrl: "",
     telegramGroupUrl: "https://t.me/EternalCivilAcademy",
     privateTelegramChatId: "",
+    privateTelegramChannels: getTelegramSlots(),
     isPublished: true,
     modules: [],
     uploadedBy: "admin",
@@ -191,7 +209,11 @@ export default function AdminBatchesManager({
   };
 
   const openEditBatchForm = (b: BatchItem) => {
-    setFormBatch({ ...b, titleHi: undefined });
+    setFormBatch({
+      ...b,
+      titleHi: undefined,
+      privateTelegramChannels: getTelegramSlots(b),
+    });
     setHighlightsText((b.highlights || []).join("\n"));
     setView("batch_form");
   };
@@ -208,6 +230,12 @@ export default function AdminBatchesManager({
       .filter(Boolean);
     const priceNum = Math.max(0, Number(formBatch.priceInr) || 0);
     const mrpNum = Math.max(priceNum, Number(formBatch.mrpInr) || priceNum);
+    const cleanedTgChannels = getTelegramSlots(formBatch)
+      .map((s, idx) => ({
+        label: (s.label || "").trim() || (idx === 0 ? "Join Private Channel" : `Private Channel ${idx + 1}`),
+        chatId: (s.chatId || "").trim(),
+      }))
+      .filter((s) => s.chatId.length > 0);
     const payload: BatchItem = {
       ...formBatch,
       titleHi: undefined,
@@ -217,6 +245,8 @@ export default function AdminBatchesManager({
       priceInr: priceNum,
       mrpInr: mrpNum,
       isPaid: priceNum > 0,
+      privateTelegramChatId: cleanedTgChannels[0]?.chatId || "",
+      privateTelegramChannels: cleanedTgChannels,
       description:
         (formBatch.description || "").trim() ||
         `${formBatch.title.trim()} — structured ${formBatch.examTag} preparation programme by ETERNAL CIVIL ACADEMY.`,
@@ -715,23 +745,115 @@ export default function AdminBatchesManager({
             </div>
           </div>
 
-          {/* Paid Batch Private Telegram Channel (Strictly 1-Person Auto-Invite after Payment) */}
-          <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3.5 space-y-1.5">
-            <label className="block text-xs font-extrabold text-[#0B1B3D]">
-              Private Telegram Channel ID (Paid Batch — 1 Payment = 1 Person Auto-Link)
-            </label>
-            <input
-              type="text"
-              value={formBatch.privateTelegramChatId || ""}
-              onChange={(e) => setFormBatch((p) => ({ ...p, privateTelegramChatId: e.target.value.trim() }))}
-              placeholder="e.g. -1002345678901 (leave blank if no private channel)"
-              className="w-full border border-sky-300 bg-white rounded-xl px-3 py-2 text-xs font-mono"
-            />
+          {/* Paid Batch Private Telegram Channels / Groups (Starts with 1, Add New Channel/Group up to 15) */}
+          <div className="bg-sky-50/80 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-extrabold text-[#0B1B3D]">
+                Private Telegram Channels / Groups (1 Payment = 1 Person Auto-Link)
+              </label>
+              <span className="text-[10px] font-bold text-sky-800 bg-white border border-sky-200 px-2 py-0.5 rounded-full">
+                Env: TELEGRAM_BOT_GROUP_ACCESS
+              </span>
+            </div>
+            <div className="space-y-2">
+              {getTelegramSlots(formBatch).map((slot, idx, allSlots) => (
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                  <div className="sm:col-span-5">
+                    <input
+                      type="text"
+                      value={slot.label}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormBatch((p) => {
+                          const next = getTelegramSlots(p);
+                          next[idx] = { ...next[idx], label: val };
+                          return { ...p, privateTelegramChannels: next };
+                        });
+                      }}
+                      placeholder={
+                        idx === 0
+                          ? "Join Private Channel"
+                          : `Channel / Group ${idx + 1} Name (e.g. Notes, Doubt Group)`
+                      }
+                      className="w-full border border-sky-200 bg-white rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800"
+                    />
+                  </div>
+                  <div className={allSlots.length > 1 ? "sm:col-span-6" : "sm:col-span-7"}>
+                    <input
+                      type="text"
+                      value={slot.chatId}
+                      onChange={(e) => {
+                        const val = e.target.value.trim();
+                        setFormBatch((p) => {
+                          const next = getTelegramSlots(p);
+                          next[idx] = { ...next[idx], chatId: val };
+                          return {
+                            ...p,
+                            privateTelegramChatId: next[0]?.chatId || "",
+                            privateTelegramChannels: next,
+                          };
+                        });
+                      }}
+                      placeholder={`Channel / Group ${idx + 1} ID (e.g. -100234567890${idx + 1})`}
+                      className="w-full border border-sky-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-mono"
+                    />
+                  </div>
+                  {allSlots.length > 1 && (
+                    <div className="sm:col-span-1 flex justify-end">
+                      <button
+                        type="button"
+                        title="Remove Channel / Group"
+                        onClick={() => {
+                          setFormBatch((p) => {
+                            const next = getTelegramSlots(p).filter((_, i) => i !== idx);
+                            const safeNext = next.length > 0 ? next : [{ label: "Join Private Channel", chatId: "" }];
+                            return {
+                              ...p,
+                              privateTelegramChatId: safeNext[0]?.chatId || "",
+                              privateTelegramChannels: safeNext,
+                            };
+                          });
+                        }}
+                        className="p-1.5 rounded-lg border border-red-200 bg-white text-red-600 hover:bg-red-50 transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              {getTelegramSlots(formBatch).length < MAX_PRIVATE_TG_SLOTS ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormBatch((p) => {
+                      const next = getTelegramSlots(p);
+                      if (next.length >= MAX_PRIVATE_TG_SLOTS) return p;
+                      return {
+                        ...p,
+                        privateTelegramChannels: [...next, { label: "", chatId: "" }],
+                      };
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B1B3D] text-white hover:bg-[#13295A] text-xs font-bold shadow-sm transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add New Channel / Group
+                </button>
+              ) : (
+                <span className="text-[11px] font-bold text-sky-800">
+                  Max {MAX_PRIVATE_TG_SLOTS} channels/groups reached
+                </span>
+              )}
+              <span className="text-[11px] text-slate-500">
+                {getTelegramSlots(formBatch).filter((s) => s.chatId.trim()).length} active / {getTelegramSlots(formBatch).length} added
+              </span>
+            </div>
             <p className="text-[11px] text-slate-600">
-              Add your ECA Bot as Admin (with <b>Invite Users via Link</b> permission) in this private Telegram channel and set <code className="bg-white px-1 rounded">TELEGRAM_BOT_GROUP_ACCESS</code> on Vercel. After Razorpay payment, each student automatically gets a unique 1-person (<code>member_limit=1</code>) link.
+              Start with 1 channel or click <b>+ Add New Channel / Group</b> to add 5, 6, 7+ channels/groups. Add your Bot as Admin (<b>Invite Users via Link</b>) in each one — after payment, the student gets a unique 1-person (<code>member_limit=1</code>) link for every filled channel/group.
             </p>
-          </div>
-          <div className="hidden">
           </div>
 
           {/* Batch Intro (English) & Key Highlights */}
