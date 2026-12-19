@@ -28,6 +28,7 @@ import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import { silentDownloadPdf } from "@/lib/silentPdfDownload";
 import UpiUnlockModal from "@/components/UpiUnlockModal";
 import DeepShareButton from "@/components/DeepShareButton";
+import BatchTelegramJoinButton from "@/components/BatchTelegramJoinButton";
 
 export default function BatchesPageClient() {
   const [batches, setBatches] = useState<BatchItem[]>(DEFAULT_BATCHES);
@@ -221,9 +222,14 @@ export default function BatchesPageClient() {
                     <Send className="w-3.5 h-3.5" /> Join Free Batch
                   </a>
                 ) : unlockState.status === "approved" ? (
-                  <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl">
-                    <CheckCircle2 className="w-4 h-4" /> Enrolled &amp; Active
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl">
+                      <CheckCircle2 className="w-4 h-4" /> Enrolled &amp; Active
+                    </span>
+                    {activeBatch.hasPrivateTelegram && (
+                      <BatchTelegramJoinButton batchId={activeBatch.id} utr={unlockState.utr} />
+                    )}
+                  </div>
                 ) : activeBatch.customPaymentUrl ? (
                   <a
                     href={activeBatch.customPaymentUrl}

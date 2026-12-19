@@ -35,6 +35,8 @@ export interface BatchItem {
   status: string;
   syllabusPdfUrl: string;
   telegramGroupUrl: string;
+  privateTelegramChatId?: string;
+  hasPrivateTelegram?: boolean;
   customPaymentUrl?: string;
   isPublished?: boolean;
   modules?: BatchModuleItem[];

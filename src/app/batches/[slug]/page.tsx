@@ -20,6 +20,7 @@ import { loadBatches, fetchBatchesLive, type BatchItem } from "@/lib/batchesStor
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import { silentDownloadPdf } from "@/lib/silentPdfDownload";
 import UpiUnlockModal from "@/components/UpiUnlockModal";
+import BatchTelegramJoinButton from "@/components/BatchTelegramJoinButton";
 
 export default function BatchDetailPage({ params }: { params: { slug: string } }) {
   const [batches, setBatches] = useState<BatchItem[]>([]);
@@ -298,8 +299,13 @@ export default function BatchDetailPage({ params }: { params: { slug: string } }
                   <Send className="w-4 h-4" /> Join Free Batch on Telegram
                 </a>
               ) : unlockState.status === "approved" ? (
-                <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3 text-xs font-extrabold flex items-center justify-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" /> You are Enrolled in this Batch
+                <div className="space-y-2">
+                  <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3 text-xs font-extrabold flex items-center justify-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" /> You are Enrolled in this Batch
+                  </div>
+                  {batch.hasPrivateTelegram && (
+                    <BatchTelegramJoinButton batchId={batch.id} utr={unlockState.utr} fullWidth />
+                  )}
                 </div>
               ) : batch.customPaymentUrl ? (
                 <a

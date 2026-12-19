@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { normalizeCouponCode, type CouponCode } from "@/lib/couponsHelper";
+import { getOrCreateBatchTelegramInvite } from "@/lib/telegramBatchInvite";
 
 export const dynamic = "force-dynamic";
 
@@ -142,11 +143,27 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    let telegramInviteLink = "";
+    if (sb && itemType === "batch" && itemId && paymentId) {
+      try {
+        const tgRes = await getOrCreateBatchTelegramInvite(sb, {
+          batchId: itemId,
+          paymentId,
+          studentName,
+          studentContact,
+        });
+        if (tgRes.ok && tgRes.inviteLink) {
+          telegramInviteLink = tgRes.inviteLink;
+        }
+      } catch {}
+    }
+
     return NextResponse.json({
       ok: true,
       verified: true,
       paymentId,
       orderId,
+      ...(telegramInviteLink ? { telegramInviteLink } : {}),
     });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || "Verification error" }, { status: 500 });

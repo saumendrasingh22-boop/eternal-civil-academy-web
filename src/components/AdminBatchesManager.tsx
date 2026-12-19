@@ -57,6 +57,7 @@ function emptyBatch(): BatchItem {
     status: "Admissions Open",
     syllabusPdfUrl: "",
     telegramGroupUrl: "https://t.me/EternalCivilAcademy",
+    privateTelegramChatId: "",
     isPublished: true,
     modules: [],
     uploadedBy: "admin",
@@ -703,7 +704,7 @@ export default function AdminBatchesManager({
               </div>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Telegram Group URL</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Telegram Group URL (Free/Public)</label>
               <input
                 type="text"
                 value={formBatch.telegramGroupUrl}
@@ -712,6 +713,25 @@ export default function AdminBatchesManager({
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
               />
             </div>
+          </div>
+
+          {/* Paid Batch Private Telegram Channel (Strictly 1-Person Auto-Invite after Payment) */}
+          <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3.5 space-y-1.5">
+            <label className="block text-xs font-extrabold text-[#0B1B3D]">
+              Private Telegram Channel ID (Paid Batch — 1 Payment = 1 Person Auto-Link)
+            </label>
+            <input
+              type="text"
+              value={formBatch.privateTelegramChatId || ""}
+              onChange={(e) => setFormBatch((p) => ({ ...p, privateTelegramChatId: e.target.value.trim() }))}
+              placeholder="e.g. -1002345678901 (leave blank if no private channel)"
+              className="w-full border border-sky-300 bg-white rounded-xl px-3 py-2 text-xs font-mono"
+            />
+            <p className="text-[11px] text-slate-600">
+              Add your ECA Bot as Admin (with <b>Invite Users via Link</b> permission) in this private Telegram channel and set <code className="bg-white px-1 rounded">TELEGRAM_BATCH_BOT_TOKEN</code> on Vercel. After Razorpay payment, each student automatically gets a unique 1-person (<code>member_limit=1</code>) link.
+            </p>
+          </div>
+          <div className="hidden">
           </div>
 
           {/* Batch Intro (English) & Key Highlights */}
