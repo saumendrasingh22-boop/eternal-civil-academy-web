@@ -255,6 +255,7 @@ export default function AdminTestSeriesManager() {
                   linkedSmartQuizSlug: remoteT.linkedSmartQuizSlug ?? localT.linkedSmartQuizSlug,
                   totalQuestions: remoteT.totalQuestions ?? localT.totalQuestions,
                   maxMarks: remoteT.maxMarks ?? localT.maxMarks,
+                  cutoffMarks: remoteT.cutoffMarks !== undefined ? remoteT.cutoffMarks : localT.cutoffMarks,
                   negativeFraction: remoteT.negativeFraction ?? localT.negativeFraction,
                   negativeMarks: remoteT.negativeMarks ?? localT.negativeMarks,
                   pdfBuildStatus: remoteT.pdfBuildStatus ?? localT.pdfBuildStatus,
@@ -1888,6 +1889,53 @@ export default function AdminTestSeriesManager() {
                                     {preset}
                                   </button>
                                 ))}
+                              </div>
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-indigo-950 mb-0.5">
+                                General Cut-Off (Optional)
+                              </label>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min={0}
+                                max={t.maxMarks ?? 300}
+                                placeholder="Auto (खाली छोड़ें)"
+                                value={typeof t.cutoffMarks === "number" && t.cutoffMarks > 0 ? t.cutoffMarks : ""}
+                                onChange={(e) => {
+                                  const raw = e.target.value.trim();
+                                  if (!raw) {
+                                    updateTest(t.id, { cutoffMarks: undefined });
+                                    return;
+                                  }
+                                  const num = Number(raw);
+                                  if (Number.isFinite(num) && num > 0) {
+                                    updateTest(t.id, { cutoffMarks: Math.min(Number(t.maxMarks) || 300, num) });
+                                  } else {
+                                    updateTest(t.id, { cutoffMarks: undefined });
+                                  }
+                                }}
+                                className="w-full rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
+                              />
+                              <div className="flex items-center justify-between gap-1 mt-1">
+                                {typeof t.cutoffMarks === "number" && t.cutoffMarks > 0 ? (
+                                  <>
+                                    <span className="text-[9px] font-extrabold text-emerald-700">
+                                      Fixed Manual (Auto-replace बंद)
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateTest(t.id, { cutoffMarks: undefined })}
+                                      className="text-[9px] font-extrabold text-red-600 hover:underline"
+                                    >
+                                      Reset Auto
+                                    </button>
+                                  </>
+                                ) : (
+                                  <span className="text-[9px] font-bold text-slate-500">
+                                    Auto Mode (खाली छोड़ने पर अपने आप)
+                                  </span>
+                                )}
                               </div>
                             </div>
                             <div>

@@ -244,6 +244,7 @@ export default function LiveCbtSimulatorPage() {
   const [dismissedGuestBanner, setDismissedGuestBanner] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string>("");
   const [cbtLockedSeries, setCbtLockedSeries] = useState<{ slug: string; title: string } | null>(null);
+  const [manualCutoffMarks, setManualCutoffMarks] = useState<number | null>(null);
   const [solutionIdx, setSolutionIdx] = useState<number>(0);
   const [openExplanationMap, setOpenExplanationMap] = useState<Record<number, boolean>>({});
   const [showScorecardModal, setShowScorecardModal] = useState<boolean>(false);
@@ -770,6 +771,11 @@ export default function LiveCbtSimulatorPage() {
             setQuestions([]);
             return true;
           }
+          const mc =
+            typeof match.cutoffMarks === "number" && Number.isFinite(match.cutoffMarks) && match.cutoffMarks > 0
+              ? match.cutoffMarks
+              : null;
+          setManualCutoffMarks(mc);
           const makeSafeDl = (variant: "qEn" | "sEn" | "sHi") => {
             const qp = new URLSearchParams({ programId: prog.id, testId: match.id, variant });
             if (unlockSt.utr) qp.set("utr", unlockSt.utr);
@@ -3186,6 +3192,7 @@ export default function LiveCbtSimulatorPage() {
                 lang={lang}
                 testTitle={formatCbtSubjectTitle(testTitle, lang)}
                 examTag={`${testTitle || ""} ${getCbtSlugKey()}`}
+                manualGeneralCutoff={manualCutoffMarks}
                 subjectBreakdown={(() => {
                   const uniqueRaw = new Set(questions.map((q) => (q.subject || "General Studies").trim()));
                   const singleRaw = uniqueRaw.size === 1 ? Array.from(uniqueRaw)[0] : "";

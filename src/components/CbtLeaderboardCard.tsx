@@ -80,6 +80,7 @@ interface CbtLeaderboardCardProps {
   lang?: "en" | "hi";
   testTitle?: string;
   examTag?: string;
+  manualGeneralCutoff?: number | null;
   subjectBreakdown?: SubjectPerfItem[];
   onOpenSolutions?: () => void;
   solutionsListSlot?: React.ReactNode;
@@ -139,6 +140,7 @@ export default function CbtLeaderboardCard({
   lang = "en",
   testTitle = "",
   examTag = "",
+  manualGeneralCutoff = null,
   subjectBreakdown = [],
   onOpenSolutions,
   solutionsListSlot,
@@ -314,8 +316,9 @@ export default function CbtLeaderboardCard({
         avgScore,
         totalParticipants,
         category,
+        manualGeneralCutoff,
       }),
-    [score, maxMarks, examTag, testTitle, slug, avgScore, totalParticipants, category]
+    [score, maxMarks, examTag, testTitle, slug, avgScore, totalParticipants, category, manualGeneralCutoff]
   );
 
   // Exact proportional fill percentage: strictly 0% if no questions attempted or score <= 0
@@ -658,7 +661,7 @@ export default function CbtLeaderboardCard({
                 ))}
               </select>
               <span className="text-xs font-extrabold text-[#0B1B3D] bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg tabular-nums">
-                Cut off: {formatNum(cutoff.cutoffLow)}–{formatNum(cutoff.cutoffHigh)}
+                Cut off: {cutoff.cutoffLow === cutoff.cutoffHigh ? formatNum(cutoff.cutoffLow) : `${formatNum(cutoff.cutoffLow)}–${formatNum(cutoff.cutoffHigh)}`}
               </span>
             </div>
           </div>

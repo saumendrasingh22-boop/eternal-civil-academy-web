@@ -11,6 +11,7 @@ export interface ExamCutoffResult {
   cutoffPct: number;
   bottleStatus: BottleColorStatus;
   gapMarks: number; // positive = above cutoffLow, negative = behind cutoffLow
+  isManual?: boolean;
 }
 
 const CATEGORY_MULT: Record<CutoffCategory, number> = {
@@ -55,6 +56,7 @@ export function computeExamCutoff(params: {
   avgScore?: number | null;
   totalParticipants?: number;
   category?: CutoffCategory;
+  manualGeneralCutoff?: number | null;
 }): ExamCutoffResult {
   const maxMarks = Math.max(1, Number(params.maxMarks || 100));
   const score = Number(params.score || 0);
@@ -92,12 +94,30 @@ export function computeExamCutoff(params: {
     }
   }
 
-  const rawPct = Math.max(35, Math.min(86, (basePct + diffShift) * CATEGORY_MULT[category]));
-  const midMarks = (rawPct / 100) * maxMarks;
-  const spread = Math.max(1, Math.round(maxMarks * 0.015)); // e.g., +-3 on 200 marks, +-1 on 60 marks
+  const manualRaw =
+    typeof params.manualGeneralCutoff === "number" &&
+    Number.isFinite(params.manualGeneralCutoff) &&
+    params.manualGeneralCutoff > 0
+      ? params.manualGeneralCutoff
+      : null;
 
-  const cutoffLow = Math.max(1, Math.round((midMarks - spread) * 10) / 10);
-  const cutoffHigh = Math.min(maxMarks, Math.round((midMarks + spread) * 10) / 10);
+  let cutoffLow: number;
+  let cutoffHigh: number;
+  let isManual = false;
+
+  if (manualRaw !== null) {
+    isManual = true;
+    const scaled = category === "General" ? manualRaw : manualRaw * CATEGORY_MULT[category];
+    const fixedMarks = Math.max(0.5, Math.min(maxMarks, Math.round(scaled * 10) / 10));
+    cutoffLow = fixedMarks;
+    cutoffHigh = fixedMarks;
+  } else {
+    const rawPct = Math.max(35, Math.min(86, (basePct + diffShift) * CATEGORY_MULT[category]));
+    const midMarks = (rawPct / 100) * maxMarks;
+    const spread = Math.max(1, Math.round(maxMarks * 0.015)); // e.g., +-3 on 200 marks, +-1 on 60 marks
+    cutoffLow = Math.max(1, Math.round((midMarks - spread) * 10) / 10);
+    cutoffHigh = Math.min(maxMarks, Math.round((midMarks + spread) * 10) / 10);
+  }
 
   // Strict 3-color bottle rule requested by user:
   // - Green: score >= cutoffLow (at or above cut-off)
@@ -123,5 +143,6 @@ export function computeExamCutoff(params: {
     cutoffPct: Math.round((cutoffLow / maxMarks) * 100),
     bottleStatus,
     gapMarks,
+    isManual,
   };
 }

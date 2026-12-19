@@ -18,6 +18,7 @@ export interface ScheduledSeriesTest {
   testCode?: string;
   bookletSeries?: string;
   maxMarks?: number;
+  cutoffMarks?: number | null;
   negativeMarks?: number;
   negativeFraction?: "1/3" | "1/4" | "none";
   testType?: "sectional" | "full";
