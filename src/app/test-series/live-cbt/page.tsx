@@ -2758,7 +2758,7 @@ export default function LiveCbtSimulatorPage() {
 
             return (
               <div className="max-w-3xl md:max-w-5xl lg:max-w-6xl xl:max-w-[96vw] mx-auto eca-cbt-card bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-6 lg:p-8 space-y-5">
-                <div className="eca-q-stem text-[15px] sm:text-lg font-normal text-slate-900 leading-relaxed">
+                <div className="eca-q-stem text-[16.5px] sm:text-[19px] font-normal text-slate-900 leading-[1.75]">
                   {renderExamStem(pageQText)}
                 </div>
 
@@ -2814,7 +2814,7 @@ export default function LiveCbtSimulatorPage() {
                           e.currentTarget.blur();
                           setReattemptPicks((prev) => ({ ...prev, [pageQ.id]: key }));
                         }}
-                        className={`w-full text-left p-3.5 sm:p-4 rounded-xl border flex items-start gap-3 transition ${
+                        className={`w-full text-left p-4 sm:p-4.5 rounded-xl border flex items-start gap-3.5 transition ${
                           reattemptMode && !rePick ? "cursor-pointer hover:border-[#14347A]" : "cursor-default"
                         } ${
                           isRightOpt
@@ -2825,7 +2825,7 @@ export default function LiveCbtSimulatorPage() {
                         }`}
                       >
                         <span
-                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 ${
+                          className={`w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-extrabold shrink-0 mt-0.5 ${
                             isRightOpt
                               ? "eca-cbt-sol-badge-correct"
                               : isUserWrongOpt
@@ -2836,7 +2836,7 @@ export default function LiveCbtSimulatorPage() {
                           {key}
                         </span>
                         <div className="flex-1 min-w-0">
-                          <span className="eca-q-opt-text text-sm sm:text-base font-medium leading-snug block">
+                          <span className="eca-q-opt-text text-[15px] sm:text-[17px] font-medium leading-[1.6] block">
                             {renderInlineBold(optText)}
                           </span>
                           {reattemptMode ? (
@@ -2888,7 +2888,7 @@ export default function LiveCbtSimulatorPage() {
                         if (!interactive) return;
                         setOpenExplanationMap((prev) => ({ ...prev, [pageQ.id]: prev[pageQ.id] === false ? true : false }));
                       }}
-                      className="eca-cbt-sol-exp-btn w-full flex items-center justify-between gap-2 px-4 py-3 rounded-xl border-2 border-[#0B1B3D]/25 bg-slate-50 hover:bg-slate-100 text-[#0B1B3D] text-xs sm:text-sm font-extrabold transition"
+                      className="eca-cbt-sol-exp-btn w-full flex items-center justify-between gap-2 px-4.5 py-3.5 rounded-xl border-2 border-[#0B1B3D]/25 bg-slate-50 hover:bg-slate-100 text-[#0B1B3D] text-sm sm:text-[15px] font-extrabold transition"
                     >
                       <span className="inline-flex items-center gap-2">
                         <FileText className="w-4 h-4 text-[#E60000]" />
@@ -2900,7 +2900,7 @@ export default function LiveCbtSimulatorPage() {
                     </button>
 
                     {pageExpOpen && (
-                      <div className="eca-cbt-sol-exp-box mt-2.5 p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/80 text-[15px] sm:text-base text-slate-800 leading-[1.75]">
+                      <div className="eca-cbt-sol-exp-box mt-3 p-4.5 sm:p-6 rounded-xl border border-slate-200 bg-slate-50/80 text-[15.5px] sm:text-[17px] text-slate-800 leading-[1.85]">
                         {pageExp ? (
                           renderExamExplanation(pageExp)
                         ) : (
@@ -3335,7 +3335,7 @@ export default function LiveCbtSimulatorPage() {
                                 {idx + 1}
                               </span>
                               <div className="flex-1 min-w-0">
-                                <p className="text-[13.5px] sm:text-[15px] font-semibold text-slate-800 line-clamp-2 leading-relaxed">
+                                <p className="text-[14.5px] sm:text-[16px] font-semibold text-slate-800 line-clamp-2 leading-[1.65]">
                                   {snippet}
                                 </p>
                               </div>

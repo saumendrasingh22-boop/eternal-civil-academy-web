@@ -503,7 +503,7 @@ export default function CbtLeaderboardCard({
         <button
           type="button"
           onClick={() => setActiveTab("analysis")}
-          className={`flex-1 py-3.5 text-sm sm:text-[15px] font-black tracking-tight border-b-[3px] -mb-[2px] rounded-t-lg transition ${
+          className={`flex-1 py-3.5 text-[15px] sm:text-base font-black tracking-tight border-b-[3px] -mb-[2px] rounded-t-lg transition ${
             activeTab === "analysis"
               ? "border-[#122344] text-[#0B1B3D] bg-white shadow-2xs"
               : "border-transparent text-slate-500 hover:text-slate-800"
@@ -522,7 +522,7 @@ export default function CbtLeaderboardCard({
                 onOpenSolutions();
               }
             }}
-            className={`flex-1 py-3.5 text-sm sm:text-[15px] font-black tracking-tight border-b-[3px] -mb-[2px] rounded-t-lg transition ${
+            className={`flex-1 py-3.5 text-[15px] sm:text-base font-black tracking-tight border-b-[3px] -mb-[2px] rounded-t-lg transition ${
               activeTab === "solutions"
                 ? "border-[#122344] text-[#0B1B3D] bg-white shadow-2xs"
                 : "border-transparent text-slate-500 hover:text-slate-800"
@@ -535,7 +535,7 @@ export default function CbtLeaderboardCard({
         <button
           type="button"
           onClick={() => setActiveTab("leaderboard")}
-          className={`flex-1 py-3.5 text-sm sm:text-[15px] font-black tracking-tight border-b-[3px] -mb-[2px] rounded-t-lg transition ${
+          className={`flex-1 py-3.5 text-[15px] sm:text-base font-black tracking-tight border-b-[3px] -mb-[2px] rounded-t-lg transition ${
             activeTab === "leaderboard"
               ? "border-[#122344] text-[#0B1B3D] bg-white shadow-2xs"
               : "border-transparent text-slate-500 hover:text-slate-800"
@@ -636,7 +636,7 @@ export default function CbtLeaderboardCard({
           {/* QUICK SUMMARY HEADER + CATEGORY PICKER + CUT-OFF */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <h3 className="text-xs sm:text-sm font-black tracking-wider uppercase text-slate-600">
+              <h3 className="text-sm sm:text-base font-black tracking-wider uppercase text-[#0B1B3D]">
                 QUICK SUMMARY
               </h3>
               <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600">
@@ -668,10 +668,10 @@ export default function CbtLeaderboardCard({
             {/* Cut-Off Bottle Meter right above Score */}
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold text-slate-600">
+                <span className="text-xs sm:text-[13px] font-extrabold text-slate-600">
                   Cut-off Score Meter ({cutoff.category})
                 </span>
-                <span className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border ${bottleBadgeClass}`}>
+                <span className={`text-xs font-extrabold px-3 py-0.5 rounded-full border ${bottleBadgeClass}`}>
                   {bottleStatusText}
                 </span>
               </div>
@@ -692,7 +692,7 @@ export default function CbtLeaderboardCard({
                     title={`Cut-off: ${formatNum(cutoff.cutoffLow)}`}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 mt-1">
+                <div className="flex items-center justify-between text-[11px] sm:text-xs font-bold text-slate-500 mt-1.5">
                   <span>0</span>
                   <span className="font-extrabold text-[#0B1B3D]">
                     ▲ Cut-off: {formatNum(cutoff.cutoffLow)}–{formatNum(cutoff.cutoffHigh)}
@@ -708,8 +708,8 @@ export default function CbtLeaderboardCard({
                   <Trophy className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">Score</div>
-                  <div className="text-[11px] font-semibold text-slate-500 mt-0.5">
+                  <div className="text-xs sm:text-[13px] font-black uppercase tracking-wider text-slate-500">Score</div>
+                  <div className="text-xs sm:text-[13px] font-semibold text-slate-500 mt-0.5">
                     Average Score: <strong className="text-[#0B1B3D]">{avgScore !== null ? formatNum(avgScore) : "--"}</strong>
                     {"  |  "}
                     Best Score: <strong className="text-[#0B1B3D]">{bestScore !== null ? formatNum(bestScore) : "--"}</strong>
@@ -717,7 +717,7 @@ export default function CbtLeaderboardCard({
                 </div>
               </div>
               <div className="text-right tabular-nums">
-                <span className="text-2xl sm:text-3xl font-black text-[#0B1B3D]">{formatNum(score)}</span>
+                <span className="text-[28px] sm:text-4xl font-black text-[#0B1B3D]">{formatNum(score)}</span>
                 <span className="text-sm font-bold text-slate-400">/{maxMarks}</span>
               </div>
             </div>
@@ -730,8 +730,8 @@ export default function CbtLeaderboardCard({
                 <Flag className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">All-India Rank</div>
-                <div className="text-[11px] font-semibold text-slate-500">
+                <div className="text-xs sm:text-[13px] font-black uppercase tracking-wider text-slate-500">All-India Rank</div>
+                <div className="text-xs sm:text-[13px] font-semibold text-slate-500">
                   {hasUnlockedRank
                     ? "All-India Live Rank"
                     : studentName || loading || savingName
@@ -743,7 +743,7 @@ export default function CbtLeaderboardCard({
             <div className="text-right tabular-nums">
               {hasUnlockedRank && rank ? (
                 <>
-                  <span className="text-2xl font-black text-[#0B1B3D]">{rank}</span>
+                  <span className="text-2xl sm:text-3xl font-black text-[#0B1B3D]">{rank}</span>
                   <span className="text-sm font-bold text-slate-400">/{totalParticipants}</span>
                 </>
               ) : (
@@ -759,9 +759,9 @@ export default function CbtLeaderboardCard({
                 <div className="w-9 h-9 rounded-xl bg-fuchsia-100 text-fuchsia-700 flex items-center justify-center shrink-0">
                   <UserCheck className="w-4 h-4" />
                 </div>
-                <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-[#0B1B3D]">Percentile</span>
+                <span className="text-[13px] sm:text-[15px] font-black uppercase tracking-wide text-[#0B1B3D]">Percentile</span>
               </div>
-              <span className="text-lg font-black text-[#0B1B3D] tabular-nums">
+              <span className="text-xl sm:text-2xl font-black text-[#0B1B3D] tabular-nums">
                 {hasUnlockedRank && percentile !== null ? `${percentile}%` : "--"}
               </span>
             </div>
@@ -771,9 +771,9 @@ export default function CbtLeaderboardCard({
                 <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
                   <Target className="w-4 h-4" />
                 </div>
-                <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-[#0B1B3D]">Accuracy</span>
+                <span className="text-[13px] sm:text-[15px] font-black uppercase tracking-wide text-[#0B1B3D]">Accuracy</span>
               </div>
-              <span className="text-lg font-black text-[#0B1B3D] tabular-nums">{accuracy}%</span>
+              <span className="text-xl sm:text-2xl font-black text-[#0B1B3D] tabular-nums">{accuracy}%</span>
             </div>
 
             <div className="flex items-center justify-between border-t border-slate-100 pt-3">
@@ -781,9 +781,9 @@ export default function CbtLeaderboardCard({
                 <div className="w-9 h-9 rounded-xl bg-blue-100 text-[#14347A] flex items-center justify-center shrink-0">
                   <ClipboardList className="w-4 h-4" />
                 </div>
-                <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-[#0B1B3D]">Questions Attempted</span>
+                <span className="text-[13px] sm:text-[15px] font-black uppercase tracking-wide text-[#0B1B3D]">Questions Attempted</span>
               </div>
-              <span className="text-lg font-black text-[#0B1B3D] tabular-nums">
+              <span className="text-xl sm:text-2xl font-black text-[#0B1B3D] tabular-nums">
                 {attemptedQs}
                 <span className="text-xs font-bold text-slate-400">/{totalQs}</span>
               </span>
@@ -791,15 +791,15 @@ export default function CbtLeaderboardCard({
 
             {/* Correct / Incorrect / Unattempted 3 Pills */}
             <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
-              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 py-2 px-2 text-xs font-extrabold text-emerald-800">
+              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 py-2.5 px-2.5 text-xs sm:text-sm font-extrabold text-emerald-800">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <span>Correct: {correct}</span>
               </div>
-              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-red-50 border border-red-200 py-2 px-2 text-xs font-extrabold text-red-800">
+              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-red-50 border border-red-200 py-2.5 px-2.5 text-xs sm:text-sm font-extrabold text-red-800">
                 <XCircle className="w-3.5 h-3.5 text-[#E60000] shrink-0" />
                 <span>Wrong: {wrong}</span>
               </div>
-              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 border border-slate-200 py-2 px-2 text-xs font-extrabold text-slate-700">
+              <div className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 border border-slate-200 py-2.5 px-2.5 text-xs sm:text-sm font-extrabold text-slate-700">
                 <HelpCircle className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                 <span>Left: {skipped}</span>
               </div>
@@ -830,7 +830,7 @@ export default function CbtLeaderboardCard({
           <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs space-y-4">
             <div className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-[#14347A]" />
-              <h3 className="text-xs sm:text-sm font-black tracking-wider uppercase text-slate-600">
+              <h3 className="text-sm sm:text-base font-black tracking-wider uppercase text-[#0B1B3D]">
                 COMPARE (YOU vs TOPPER vs AVERAGE)
               </h3>
             </div>
@@ -919,7 +919,7 @@ export default function CbtLeaderboardCard({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-[#14347A]" />
-                <h3 className="text-xs sm:text-sm font-black tracking-wider uppercase text-slate-600">
+                <h3 className="text-sm sm:text-base font-black tracking-wider uppercase text-[#0B1B3D]">
                   MARKS VS RANK SIMULATOR
                 </h3>
               </div>
@@ -960,7 +960,7 @@ export default function CbtLeaderboardCard({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <BookOpen className="w-4 h-4 text-[#14347A]" />
-                  <h3 className="text-xs sm:text-sm font-black tracking-wider uppercase text-slate-600">
+                  <h3 className="text-sm sm:text-base font-black tracking-wider uppercase text-[#0B1B3D]">
                     STRENGTHS &amp; WEAKNESSES
                   </h3>
                 </div>
@@ -1005,15 +1005,15 @@ export default function CbtLeaderboardCard({
                     return (
                       <div
                         key={sub.subject}
-                        className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1.5"
+                        className="p-3.5 sm:p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2"
                       >
-                        <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold text-[#0B1B3D]">
+                        <div className="flex items-center justify-between gap-2 text-[13.5px] sm:text-[15px] font-extrabold text-[#0B1B3D]">
                           <span className="truncate">{sub.subject}</span>
                           <span className="tabular-nums shrink-0">
                             {sub.correct}/{sub.total} ({sub.pct}%)
                           </span>
                         </div>
-                        <div className="eca-score-track h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+                        <div className="eca-score-track h-2.5 w-full rounded-full bg-slate-200 overflow-hidden">
                           <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.max(0, Math.min(100, sub.pct))}%` }} />
                         </div>
                       </div>
@@ -1063,13 +1063,13 @@ export default function CbtLeaderboardCard({
                         >
                           {entry.studentName.charAt(0).toUpperCase()}
                         </div>
-                        <div className="text-xs font-extrabold text-[#0B1B3D] truncate w-full">
+                        <div className="text-[13px] sm:text-sm font-extrabold text-[#0B1B3D] truncate w-full">
                           {entry.studentName}
                         </div>
-                        <div className="text-xs font-black text-[#E60000] mt-0.5 tabular-nums">
+                        <div className="text-sm sm:text-base font-black text-[#E60000] mt-0.5 tabular-nums">
                           {formatNum(entry.score)}/{entry.maxMarks}
                         </div>
-                        <div className="text-[10px] font-bold text-slate-500 tabular-nums">
+                        <div className="text-[11px] sm:text-xs font-bold text-slate-500 tabular-nums">
                           {entry.accuracy}% • {formatDuration(entry.timeTakenSec)}
                         </div>
                       </div>
@@ -1081,7 +1081,7 @@ export default function CbtLeaderboardCard({
               {/* Full Top 20 Table */}
               <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
                 <div className="bg-[#0B1B3D] text-white px-4 py-3 flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold">
+                  <div className="flex items-center gap-2 text-sm sm:text-base font-extrabold">
                     <Award className="w-4 h-4 text-[#FF9933]" />
                     <span>Scoreboard (Top 30)</span>
                   </div>
@@ -1091,7 +1091,7 @@ export default function CbtLeaderboardCard({
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold text-slate-600 uppercase">
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs sm:text-[13px] font-extrabold text-slate-600 uppercase">
                         <th className="py-2.5 px-3">Rank</th>
                         <th className="py-2.5 px-3">Student</th>
                         <th className="py-2.5 px-3 text-right">Score</th>
@@ -1099,7 +1099,7 @@ export default function CbtLeaderboardCard({
                         <th className="py-2.5 px-3 text-right">Time</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+                    <tbody className="divide-y divide-slate-100 text-[13.5px] sm:text-[15px]">
                       {top20.map((entry) => {
                         const isMe = entry.studentKey === studentKey;
                         return (
