@@ -2120,79 +2120,73 @@ export default function LiveCbtSimulatorPage() {
       const prev = all[slugKey];
       const nowIso = new Date().toISOString();
       const timeSec = Math.max(1, (quizDurationSec || 7200) - timeLeft);
-      const prevHist: AttemptHistoryItem[] = Array.isArray(prev?.history)
-        ? prev.history
-        : prev && prev.attempts > 0
-        ? [
-            {
-              attemptNo: 1,
-              score: Number(prev.firstScore ?? prev.lastScore ?? 0),
-              maxMarks: Number(prev.firstMax ?? prev.lastMax ?? analytics.max),
-              attempted: Number(prev.firstAttempted ?? Object.keys(prev.lastAnswers || {}).length),
-              correct: Number(prev.firstCorrect ?? 0),
-              wrong: Number(prev.firstWrong ?? 0),
-              skipped: Number(prev.firstSkipped ?? 0),
-              accuracy: Number(prev.firstAccuracy ?? 0),
-              timeTakenSec: Number(prev.lastTimeTakenSec ?? timeSec),
-              submittedAt: prev.firstSubmittedAt || prev.lastSubmittedAt || nowIso,
-            },
-          ]
-        : [];
-      const nextAttemptNo = prev && prev.attempts > 0 ? Number(prev.attempts) + 1 : 1;
-      const newEntry: AttemptHistoryItem = {
-        attemptNo: nextAttemptNo,
-        score: Number(analytics.score),
-        maxMarks: Number(analytics.max),
-        attempted: analytics.correct + analytics.wrong,
-        correct: analytics.correct,
-        wrong: analytics.wrong,
-        skipped: analytics.skipped,
-        accuracy: analytics.accuracy,
-        timeTakenSec: timeSec,
-        submittedAt: nowIso,
-      };
-      const updatedHistory = [...prevHist, newEntry];
-      const nextRec = prev && prev.attempts > 0
-        ? {
-            ...prev,
-            testTitle: testTitle || prev.testTitle || undefined,
-            attempts: nextAttemptNo,
-            lastScore: analytics.score,
-            lastMax: analytics.max,
-            lastAnswers: answers,
-            lastQuestionTimes: questionTimes,
-            lastTimeTakenSec: timeSec,
-            lastSubmittedAt: nowIso,
-            history: updatedHistory,
-          }
-        : {
-            attempts: 1,
-            firstScore: analytics.score,
-            firstMax: analytics.max,
-            firstAttempted: analytics.correct + analytics.wrong,
-            firstCorrect: analytics.correct,
-            firstWrong: analytics.wrong,
-            firstSkipped: analytics.skipped,
-            firstAccuracy: analytics.accuracy,
-            lastScore: analytics.score,
-            lastMax: analytics.max,
-            lastAnswers: answers,
-            lastQuestionTimes: questionTimes,
-            lastTimeTakenSec: timeSec,
-            testTitle: testTitle || undefined,
-            firstSubmittedAt: nowIso,
-            lastSubmittedAt: nowIso,
-            history: updatedHistory,
-          };
-      all[slugKey] = nextRec;
-      window.localStorage.setItem("eca_cbt_attempts_v1", JSON.stringify(all));
-      pushStudentCloudNow(true);
-      setAttemptInfo({
-        attempts: nextRec.attempts,
-        firstScore: nextRec.firstScore,
-        firstMax: nextRec.firstMax,
-      });
-      setAttemptHistory(updatedHistory);
+      // Point 4: First-Attempt Only storage — never persist 2nd/3rd re-attempts to localStorage or Supabase
+      if (prev && prev.attempts > 0) {
+        const firstOnlyHistory: AttemptHistoryItem[] =
+          Array.isArray(prev.history) && prev.history.length > 0
+            ? [prev.history[0]]
+            : [
+                {
+                  attemptNo: 1,
+                  score: Number(prev.firstScore ?? prev.lastScore ?? 0),
+                  maxMarks: Number(prev.firstMax ?? prev.lastMax ?? analytics.max),
+                  attempted: Number(prev.firstAttempted ?? Object.keys(prev.lastAnswers || {}).length),
+                  correct: Number(prev.firstCorrect ?? 0),
+                  wrong: Number(prev.firstWrong ?? 0),
+                  skipped: Number(prev.firstSkipped ?? 0),
+                  accuracy: Number(prev.firstAccuracy ?? 0),
+                  timeTakenSec: Number(prev.lastTimeTakenSec ?? timeSec),
+                  submittedAt: prev.firstSubmittedAt || prev.lastSubmittedAt || nowIso,
+                },
+              ];
+        setAttemptInfo({
+          attempts: 1,
+          firstScore: Number(prev.firstScore ?? analytics.score),
+          firstMax: Number(prev.firstMax ?? analytics.max),
+        });
+        setAttemptHistory(firstOnlyHistory);
+      } else {
+        const firstEntry: AttemptHistoryItem = {
+          attemptNo: 1,
+          score: Number(analytics.score),
+          maxMarks: Number(analytics.max),
+          attempted: analytics.correct + analytics.wrong,
+          correct: analytics.correct,
+          wrong: analytics.wrong,
+          skipped: analytics.skipped,
+          accuracy: analytics.accuracy,
+          timeTakenSec: timeSec,
+          submittedAt: nowIso,
+        };
+        const nextRec = {
+          attempts: 1,
+          firstScore: analytics.score,
+          firstMax: analytics.max,
+          firstAttempted: analytics.correct + analytics.wrong,
+          firstCorrect: analytics.correct,
+          firstWrong: analytics.wrong,
+          firstSkipped: analytics.skipped,
+          firstAccuracy: analytics.accuracy,
+          lastScore: analytics.score,
+          lastMax: analytics.max,
+          lastAnswers: answers,
+          lastQuestionTimes: questionTimes,
+          lastTimeTakenSec: timeSec,
+          testTitle: testTitle || undefined,
+          firstSubmittedAt: nowIso,
+          lastSubmittedAt: nowIso,
+          history: [firstEntry],
+        };
+        all[slugKey] = nextRec;
+        window.localStorage.setItem("eca_cbt_attempts_v1", JSON.stringify(all));
+        pushStudentCloudNow(true);
+        setAttemptInfo({
+          attempts: 1,
+          firstScore: Number(nextRec.firstScore),
+          firstMax: Number(nextRec.firstMax),
+        });
+        setAttemptHistory([firstEntry]);
+      }
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submitted]);

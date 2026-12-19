@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Trophy,
   Clock,
@@ -206,23 +206,27 @@ export default function CbtLeaderboardCard({
       } catch {}
 
       const postOnce = () =>
-        fetch("/api/test-series-leaderboard", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            slug,
-            studentKey: sKey,
-            studentName: sName.trim(),
-            score,
-            maxMarks,
-            correct,
-            wrong,
-            skipped,
-            accuracy,
-            timeTakenSec,
-            alreadySubmitted,
-          }),
-        });
+        alreadySubmitted
+          ? fetch(
+              `/api/test-series-leaderboard?slug=${encodeURIComponent(slug)}&studentKey=${encodeURIComponent(sKey)}`
+            )
+          : fetch("/api/test-series-leaderboard", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                slug,
+                studentKey: sKey,
+                studentName: sName.trim(),
+                score,
+                maxMarks,
+                correct,
+                wrong,
+                skipped,
+                accuracy,
+                timeTakenSec,
+                alreadySubmitted: false,
+              }),
+            });
       let res: Response;
       try {
         res = await postOnce();
@@ -427,8 +431,73 @@ export default function CbtLeaderboardCard({
 
   const isMyRowInTop20 = Boolean(myEntry && top20.some((e) => e.studentKey === myEntry.studentKey));
 
+  // Point 4: Mobile horizontal swipe across Analysis | Solutions | Scoreboard tabs
+  const tabSwipeRef = useRef<{ x: number; y: number; ts: number } | null>(null);
+  const availableTabs: Array<"analysis" | "solutions" | "leaderboard"> =
+    solutionsListSlot || onOpenSolutions
+      ? ["analysis", "solutions", "leaderboard"]
+      : ["analysis", "leaderboard"];
+
+  const handleTabSwipeStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) {
+      tabSwipeRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target) {
+      // Never hijack range sliders or horizontally scrollable tables/strips
+      if (target.closest('input[type="range"], input, textarea, select')) {
+        tabSwipeRef.current = null;
+        return;
+      }
+      let cur: HTMLElement | null = target;
+      while (cur && cur !== e.currentTarget) {
+        if (cur.scrollWidth > cur.clientWidth + 6) {
+          const ovx = window.getComputedStyle(cur).overflowX;
+          if (ovx === "auto" || ovx === "scroll") {
+            tabSwipeRef.current = null;
+            return;
+          }
+        }
+        cur = cur.parentElement;
+      }
+    }
+    const t = e.touches[0];
+    tabSwipeRef.current = { x: t.clientX, y: t.clientY, ts: Date.now() };
+  };
+
+  const handleTabSwipeEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = tabSwipeRef.current;
+    tabSwipeRef.current = null;
+    if (!start || e.changedTouches.length === 0) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    const dt = Date.now() - start.ts;
+    if (dt > 650 || Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.45) return;
+    const curIdx = availableTabs.indexOf(activeTab);
+    if (curIdx < 0) return;
+    const nextIdx = dx < 0 ? curIdx + 1 : curIdx - 1;
+    if (nextIdx < 0 || nextIdx >= availableTabs.length) return;
+    const nextTab = availableTabs[nextIdx];
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate(6);
+      }
+    } catch {}
+    if (nextTab === "solutions" && !solutionsListSlot && onOpenSolutions) {
+      onOpenSolutions();
+    } else {
+      setActiveTab(nextTab);
+    }
+  };
+
   return (
-    <div className="space-y-5">
+    <div
+      className="space-y-5 touch-pan-y"
+      onTouchStart={handleTabSwipeStart}
+      onTouchEnd={handleTabSwipeEnd}
+    >
       {/* #24 Larger 3-Tab Switcher: Analysis | Solutions | Scoreboard (#25) */}
       <div className="flex items-center border-b-2 border-slate-200 bg-slate-50/80 rounded-t-xl px-1.5 pt-1.5 gap-1">
         <button
