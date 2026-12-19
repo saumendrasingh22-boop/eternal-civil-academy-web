@@ -49,6 +49,24 @@ function resolveBannerDisplayUrl(rawUrl?: string, programId?: string): string {
   return u;
 }
 
+function isRoAroProgram(prog?: TestSeriesProgram | null): boolean {
+  if (!prog) return false;
+  const hay = `${prog.examTag || ""} ${prog.titleEn || ""} ${prog.titleHi || ""} ${prog.slug || ""}`.toLowerCase();
+  return /\bro[\s/\-]*aro\b|समीक्षा\s*अधिकारी|samiksha\s*adhikari/.test(hay);
+}
+
+function isHindiSectionalTest(t: ScheduledSeriesTest): boolean {
+  if (t.languageMode === "hi_only") return true;
+  const raw = `${t.titleEn || ""} ${t.titleHi || ""} ${t.syllabus || ""}`;
+  const cleaned = raw.replace(
+    /(?:bilingual|hindi\s*[&+/]\s*english|english\s*[&+/]\s*hindi|हिंदी\s*[&+/]\s*अंग्रेज़ी|अंग्रेज़ी\s*[&+/]\s*हिंदी)/gi,
+    " "
+  );
+  return /(सामान्य\s*हिंदी|सामान्य\s*हिन्दी|general\s*hindi|only\s*hindi|\bhindi\s*(?:sectional|test|paper|grammar|vyakaran|special)\b|विलोम|तद्भव|तत्सम|पर्यायवाची|वर्तनी|विशेष्य|विशेषण|अनेक\s*शब्दों|वाक्यांश|शुद्धि)/i.test(
+    cleaned
+  );
+}
+
 function renderHighlightIcon(text: string) {
   const t = String(text || "").toLowerCase();
   if (/(bilingual|hindi|english|medium|द्विभाषी|हिंदी)/.test(t)) {
@@ -195,6 +213,16 @@ export default function ProTestSeriesShowcase({
     } catch {}
     return "sectional";
   });
+  const [roAroSubTab, setRoAroSubTab] = useState<"gs" | "hindi">(() => {
+    try {
+      if (typeof window !== "undefined" && window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
+        const raw = window.sessionStorage.getItem("eca_return_test_v1");
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed?.subTab === "hindi" || parsed?.subTab === "gs") return parsed.subTab;
+      }
+    } catch {}
+    return "gs";
+  });
   const [testStatusFilter, setTestStatusFilter] = useState<"all" | "unattempted" | "paused" | "attempted">(() => {
     try {
       if (typeof window !== "undefined" && window.sessionStorage.getItem("eca_returning_from_cbt_v1") === "1") {
@@ -217,7 +245,7 @@ export default function ProTestSeriesShowcase({
   const [highlightedReturnTestId, setHighlightedReturnTestId] = useState<string | null>(null);
   const [pendingReturnTest, setPendingReturnTest] = useState<{
     testId: string;
-    tab?: "sectional" | "full";
+    tab?: "sectional" | "full"; subTab?: "gs" | "hindi";
     scrollY?: number;
     viewportTop?: number;
   } | null>(null);
@@ -250,6 +278,10 @@ export default function ProTestSeriesShowcase({
     const targetId = pendingReturnTest.testId;
     if (pendingReturnTest.tab && pendingReturnTest.tab !== activeSectionTab) {
       setActiveSectionTab(pendingReturnTest.tab);
+      return;
+    }
+    if (pendingReturnTest.subTab && pendingReturnTest.subTab !== roAroSubTab) {
+      setRoAroSubTab(pendingReturnTest.subTab);
       return;
     }
     // Auto-detect tab if return payload didn't record tab (e.g., direct link / browser Back)
@@ -362,7 +394,7 @@ export default function ProTestSeriesShowcase({
       window.removeEventListener("touchstart", cancelOnUserInput);
       window.removeEventListener("pointerdown", cancelOnUserInput);
     };
-  }, [loading, selectedId, activeSectionTab, testStatusFilter, pendingReturnTest]);
+  }, [loading, selectedId, activeSectionTab, roAroSubTab, testStatusFilter, pendingReturnTest]);
 
   // Exact pixel scroll restoration on /test-series front page BEFORE paint when returning from inside a Test Series
   useIsomorphicLayoutEffect(() => {
@@ -1029,7 +1061,10 @@ export default function ProTestSeriesShowcase({
 
         {/* SECTIONAL TESTS & FULL LENGTH TESTS 2-Box Switcher */}
         {(() => {
+          const isRoAroSeries = isRoAroProgram(activeProgram);
           const isFullLengthTest = (t: ScheduledSeriesTest) => {
+            if (t.testType === "full") return true;
+            if (t.testType === "sectional") return false;
             const syl = (t.syllabus || "").toLowerCase();
             if (syl.includes("sectional")) return false;
             if (syl.includes("full")) return true;
@@ -1045,6 +1080,8 @@ export default function ProTestSeriesShowcase({
           };
           const sectionalTests = tests.filter((t) => !isFullLengthTest(t));
           const fullLengthTests = tests.filter((t) => isFullLengthTest(t));
+          const roAroHindiSectional = isRoAroSeries ? sectionalTests.filter(isHindiSectionalTest) : [];
+          const roAroGsSectional = isRoAroSeries ? sectionalTests.filter((t) => !isHindiSectionalTest(t)) : [];
 
           const renderTestCard = (t: ScheduledSeriesTest, displayNum: number) => {
               const timeOpen = isTestTimeReached(t, nowMs);
@@ -1078,6 +1115,7 @@ export default function ProTestSeriesShowcase({
                       series: sSlug,
                       testId: t.id,
                       tab: activeSectionTab,
+                            subTab: roAroSubTab,
                       filter: testStatusFilter,
                       scrollY: Math.round(window.scrollY || 0),
                       viewportTop: (() => {
@@ -1501,6 +1539,14 @@ export default function ProTestSeriesShowcase({
           };
           const visibleSectional = sectionalTests.filter(matchesStatusFilter);
           const visibleFull = fullLengthTests.filter(matchesStatusFilter);
+          const visibleRoAroGs = roAroGsSectional.filter(matchesStatusFilter);
+          const visibleRoAroHindi = roAroHindiSectional.filter(matchesStatusFilter);
+          const effectiveRoAroSubTab: "gs" | "hindi" =
+            roAroSubTab === "hindi" && (roAroHindiSectional.length > 0 || roAroGsSectional.length === 0)
+              ? "hindi"
+              : roAroSubTab === "gs" && roAroGsSectional.length === 0 && roAroHindiSectional.length > 0
+              ? "hindi"
+              : roAroSubTab;
 
           return (
             <div className="space-y-3.5">
@@ -1528,6 +1574,7 @@ export default function ProTestSeriesShowcase({
                             series: activeProgram.slug || activeProgram.id,
                             testId: firstPausedTest.id,
                             tab: activeSectionTab,
+                            subTab: roAroSubTab,
                             filter: testStatusFilter,
                             scrollY: Math.round(window.scrollY || 0),
                             viewportTop: (() => {
@@ -1602,8 +1649,52 @@ export default function ProTestSeriesShowcase({
 
               {activeSectionTab === "sectional" && (sectionalTests.length > 0 || fullLengthTests.length === 0) ? (
                 <div className="space-y-4">
+                  {/* Point 7: RO/ARO Nested Sub-Tabs under Sectional Tests: General Studies (GS) | Hindi */}
+                  {isRoAroSeries && (
+                    <div className="grid grid-cols-2 gap-2.5 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setRoAroSubTab("gs")}
+                        className={`rounded-xl px-3 py-2.5 text-center text-xs sm:text-sm font-extrabold transition ${
+                          effectiveRoAroSubTab === "gs"
+                            ? "bg-[#14347A] text-white shadow-xs"
+                            : "bg-transparent text-[#0B1B3D] hover:bg-white/80"
+                        }`}
+                      >
+                        {isHi ? `सामान्य अध्ययन (GS) (${roAroGsSectional.length})` : `General Studies (GS) (${roAroGsSectional.length})`}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRoAroSubTab("hindi")}
+                        className={`rounded-xl px-3 py-2.5 text-center text-xs sm:text-sm font-extrabold transition ${
+                          effectiveRoAroSubTab === "hindi"
+                            ? "bg-[#14347A] text-white shadow-xs"
+                            : "bg-transparent text-[#0B1B3D] hover:bg-white/80"
+                        }`}
+                      >
+                        {isHi ? `सामान्य हिंदी (Hindi) (${roAroHindiSectional.length})` : `Hindi (${roAroHindiSectional.length})`}
+                      </button>
+                    </div>
+                  )}
+
                   <div className="space-y-3">
-                    {visibleSectional.length > 0 ? (
+                    {isRoAroSeries ? (
+                      effectiveRoAroSubTab === "hindi" ? (
+                        visibleRoAroHindi.length > 0 ? (
+                          visibleRoAroHindi.map((t, idx) => renderTestCard(t, idx + 1))
+                        ) : (
+                          <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
+                            {isHi ? "हिंदी सेक्शनल टेस्ट जल्द अपलोड होंगे।" : "Hindi Sectional Tests will be uploaded soon."}
+                          </div>
+                        )
+                      ) : visibleRoAroGs.length > 0 ? (
+                        visibleRoAroGs.map((t, idx) => renderTestCard(t, idx + 1))
+                      ) : (
+                        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
+                          {isHi ? "सामान्य अध्ययन (GS) सेक्शनल टेस्ट जल्द अपलोड होंगे।" : "General Studies (GS) Sectional Tests will be uploaded soon."}
+                        </div>
+                      )
+                    ) : visibleSectional.length > 0 ? (
                       visibleSectional.map((t, idx) => renderTestCard(t, idx + 1))
                     ) : (
                       <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
