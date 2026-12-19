@@ -252,6 +252,23 @@ export default function LiveCbtSimulatorPage() {
     return false;
   }, [isBpscSeries, testTitle]);
 
+  // Point 3: Strictly BPSC-Only 5-Option Negative Marking Rule:
+  // - Selecting Option (E) "प्रयास नहीं किया / Not Attempted" = Skipped (0 marks, NO negative marking)
+  // - Leaving a question completely blank (no option selected) = Wrong (negative marking deducted)
+  const classifyQuestionOutcome = React.useCallback(
+    (u: "A" | "B" | "C" | "D" | "E" | undefined, correctKey: string): "correct" | "wrong" | "skipped" => {
+      if (isStrictBpscExam) {
+        if (!u) return "wrong";
+        if (u === correctKey) return "correct";
+        if (u === "E") return "skipped";
+        return "wrong";
+      }
+      if (!u) return "skipped";
+      return u === correctKey ? "correct" : "wrong";
+    },
+    [isStrictBpscExam]
+  );
+
   // #13 Strictly BPSC-Only: warn once if candidate moves forward past >2 unattempted questions
   useEffect(() => {
     if (submitted || preStartMode !== "started") {
@@ -1782,18 +1799,16 @@ export default function LiveCbtSimulatorPage() {
           const matchingIndices: number[] = [];
           for (let i = 0; i < questions.length; i++) {
             const q = questions[i];
-            const u = answers[q.id];
-            const ok = Boolean(u && u === q.correct);
-            const bad = Boolean(u && u !== q.correct);
+            const outcome = classifyQuestionOutcome(answers[q.id], q.correct);
             const match =
               reviewFilter === "all"
                 ? true
                 : reviewFilter === "mistakes"
-                ? bad
+                ? outcome === "wrong"
                 : reviewFilter === "correct"
-                ? ok
+                ? outcome === "correct"
                 : reviewFilter === "skipped"
-                ? !u
+                ? outcome === "skipped"
                 : Boolean(savedQuestions[q.id]);
             if (match) matchingIndices.push(i);
           }
@@ -1828,7 +1843,7 @@ export default function LiveCbtSimulatorPage() {
       }
 
       const lower = e.key.toLowerCase();
-      const allowedKeys: Array<"A" | "B" | "C" | "D" | "E"> = isBpscSeries
+      const allowedKeys: Array<"A" | "B" | "C" | "D" | "E"> = isStrictBpscExam
         ? ["A", "B", "C", "D", "E"]
         : ["A", "B", "C", "D"];
       const keyMap: Record<string, "A" | "B" | "C" | "D" | "E"> = {
@@ -1997,14 +2012,13 @@ export default function LiveCbtSimulatorPage() {
         subjectStats[q.subject] = { total: 0, correct: 0, wrong: 0, skipped: 0 };
       }
       subjectStats[q.subject].total++;
-      if (answers[q.id]) {
-        if (answers[q.id] === q.correct) {
-          correct++;
-          subjectStats[q.subject].correct++;
-        } else {
-          wrong++;
-          subjectStats[q.subject].wrong++;
-        }
+      const outcome = classifyQuestionOutcome(answers[q.id], q.correct);
+      if (outcome === "correct") {
+        correct++;
+        subjectStats[q.subject].correct++;
+      } else if (outcome === "wrong") {
+        wrong++;
+        subjectStats[q.subject].wrong++;
       } else {
         subjectStats[q.subject].skipped++;
       }
@@ -2201,18 +2215,16 @@ export default function LiveCbtSimulatorPage() {
     const filteredSolIndices: number[] = [];
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
-      const u = answers[q.id];
-      const ok = Boolean(u && u === q.correct);
-      const bad = Boolean(u && u !== q.correct);
+      const outcome = classifyQuestionOutcome(answers[q.id], q.correct);
       const match =
         reviewFilter === "all"
           ? true
           : reviewFilter === "mistakes"
-          ? bad
+          ? outcome === "wrong"
           : reviewFilter === "correct"
-          ? ok
+          ? outcome === "correct"
           : reviewFilter === "skipped"
-          ? !u
+          ? outcome === "skipped"
           : Boolean(savedQuestions[q.id]);
       if (match) filteredSolIndices.push(i);
     }
@@ -2223,13 +2235,14 @@ export default function LiveCbtSimulatorPage() {
     const filteredPos = filteredSolIndices.indexOf(activeSolIdx);
     const solQ = questions[activeSolIdx] || questions[0];
     const solUserAns = answers[solQ.id];
-    const solIsCorrect = Boolean(solUserAns && solUserAns === solQ.correct);
-    const solIsWrong = Boolean(solUserAns && solUserAns !== solQ.correct);
+    const solOutcome = classifyQuestionOutcome(solUserAns, solQ.correct);
+    const solIsCorrect = solOutcome === "correct";
+    const solIsWrong = solOutcome === "wrong";
     const solQText = lang === "hi" ? solQ.questionHi || solQ.questionEn : solQ.questionEn || solQ.questionHi;
     const solOpts = lang === "hi" ? solQ.optionsHi || solQ.optionsEn : solQ.optionsEn || solQ.optionsHi;
     const solExp = (lang === "hi" ? solQ.explanationHi || solQ.explanationEn : solQ.explanationEn || solQ.explanationHi) || "";
     const isExpOpen = openExplanationMap[solQ.id] !== false;
-    const solOptionKeys = (isBpscSeries ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
+    const solOptionKeys = (isStrictBpscExam ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
     const solSaved = Boolean(savedQuestions[solQ.id]);
     const solQSec = questionTimes[solQ.id] || 0;
 
@@ -2239,15 +2252,19 @@ export default function LiveCbtSimulatorPage() {
     ];
 
     const mistakesPayload: MistakeExportItem[] = questions
-      .filter((q) => !!answers[q.id] && answers[q.id] !== q.correct)
+      .filter((q) => classifyQuestionOutcome(answers[q.id], q.correct) === "wrong")
       .map((q, idx) => {
-        const picked = answers[q.id]!;
+        const picked = answers[q.id];
         return {
           questionNo: idx + 1,
           subject: q.subject,
           questionEn: q.questionEn,
           questionHi: q.questionHi,
-          yourChoice: `${picked} (${(lang === "hi" ? q.optionsHi[picked] : q.optionsEn[picked]) || (picked === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : "")})`,
+          yourChoice: picked
+            ? `${picked} (${(lang === "hi" ? q.optionsHi[picked] : q.optionsEn[picked]) || (picked === "E" ? (lang === "hi" ? "प्रयास नहीं किया" : "Not Attempted") : "")})`
+            : lang === "hi"
+            ? "छोड़ा गया (BPSC नेगेटिव)"
+            : "Left Blank (BPSC Negative)",
           correctChoice: `${q.correct} (${lang === "hi" ? q.optionsHi[q.correct] : q.optionsEn[q.correct]})`,
           explanationEn: q.explanationEn,
           explanationHi: q.explanationHi,
@@ -2415,9 +2432,9 @@ export default function LiveCbtSimulatorPage() {
             ) : (
               filteredSolIndices.map((idx) => {
                 const q = questions[idx];
-                const uAns = answers[q.id];
-                const isOk = Boolean(uAns && uAns === q.correct);
-                const isBad = Boolean(uAns && uAns !== q.correct);
+                const circleOut = classifyQuestionOutcome(answers[q.id], q.correct);
+                const isOk = circleOut === "correct";
+                const isBad = circleOut === "wrong";
                 const isActive = idx === activeSolIdx;
                 return (
                   <button
@@ -2543,11 +2560,11 @@ export default function LiveCbtSimulatorPage() {
                   onClick={() => {
                     setReviewFilter(draftSolFilter);
                     const firstIdx = questions.findIndex((q) => {
-                      const u = answers[q.id];
+                      const out = classifyQuestionOutcome(answers[q.id], q.correct);
                       if (draftSolFilter === "all") return true;
-                      if (draftSolFilter === "mistakes") return Boolean(u && u !== q.correct);
-                      if (draftSolFilter === "correct") return Boolean(u && u === q.correct);
-                      if (draftSolFilter === "skipped") return !u;
+                      if (draftSolFilter === "mistakes") return out === "wrong";
+                      if (draftSolFilter === "correct") return out === "correct";
+                      if (draftSolFilter === "skipped") return out === "skipped";
                       return Boolean(savedQuestions[q.id]);
                     });
                     if (firstIdx >= 0) setSolutionIdx(firstIdx);
@@ -2585,7 +2602,7 @@ export default function LiveCbtSimulatorPage() {
                   : "bg-slate-200 text-slate-700"
               }`}
             >
-              {solIsCorrect ? "✓ Correct" : solIsWrong ? "✗ Wrong" : "Skipped"}
+              {solIsCorrect ? "✓ Correct" : solIsWrong ? (isStrictBpscExam && !solUserAns ? "✗ Wrong (Blank)" : "✗ Wrong") : (isStrictBpscExam && solUserAns === "E" ? "Skipped (Opt E)" : "Skipped")}
             </span>
             {solQSec > 0 && (
               <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono font-bold text-slate-500">
@@ -2715,7 +2732,7 @@ export default function LiveCbtSimulatorPage() {
                 <div className="space-y-3">
                   {solOptionKeys.map((key) => {
                     const rawOptText = (pageOpts as any)?.[key];
-                    if (!rawOptText && !(isBpscSeries && key === "E")) return null;
+                    if (!rawOptText && !(isStrictBpscExam && key === "E")) return null;
                     const optText =
                       rawOptText ||
                       (key === "E"
@@ -2725,7 +2742,7 @@ export default function LiveCbtSimulatorPage() {
                         : "");
                     const isRightOpt = !hideAnswersForReattempt && key === pageQ.correct;
                     const isUserWrongOpt =
-                      !hideAnswersForReattempt && key === activeUserPick && activeUserPick !== pageQ.correct;
+                      !hideAnswersForReattempt && key === activeUserPick && activeUserPick !== pageQ.correct && !(isStrictBpscExam && activeUserPick === "E");
 
                     return (
                       <button
@@ -3145,9 +3162,9 @@ export default function LiveCbtSimulatorPage() {
                     const subj = isGenericGs ? inferGsTopic(q) : (q.subject || "General Studies").trim();
                     const cur = map.get(subj) || { total: 0, correct: 0, wrong: 0, skipped: 0 };
                     cur.total += 1;
-                    const ans = answers[q.id];
-                    if (!ans) cur.skipped += 1;
-                    else if (ans === q.correct) cur.correct += 1;
+                    const out = classifyQuestionOutcome(answers[q.id], q.correct);
+                    if (out === "skipped") cur.skipped += 1;
+                    else if (out === "correct") cur.correct += 1;
                     else cur.wrong += 1;
                     map.set(subj, cur);
                   }
@@ -3199,11 +3216,11 @@ export default function LiveCbtSimulatorPage() {
                         const listItems = questions
                           .map((q, idx) => ({ q, idx }))
                           .filter(({ q }) => {
-                            const u = answers[q.id];
+                            const out = classifyQuestionOutcome(answers[q.id], q.correct);
                             if (solListFilter === "all") return true;
-                            if (solListFilter === "correct") return Boolean(u && u === q.correct);
-                            if (solListFilter === "wrong") return Boolean(u && u !== q.correct);
-                            return !u;
+                            if (solListFilter === "correct") return out === "correct";
+                            if (solListFilter === "wrong") return out === "wrong";
+                            return out === "skipped";
                           });
 
                         if (listItems.length === 0) {
@@ -3215,9 +3232,9 @@ export default function LiveCbtSimulatorPage() {
                         }
 
                         return listItems.map(({ q, idx }) => {
-                          const u = answers[q.id];
-                          const isOk = Boolean(u && u === q.correct);
-                          const isBad = Boolean(u && u !== q.correct);
+                          const itemOut = classifyQuestionOutcome(answers[q.id], q.correct);
+                          const isOk = itemOut === "correct";
+                          const isBad = itemOut === "wrong";
                           const isSavedItem = Boolean(savedQuestions[q.id]);
                           const rawStem = (lang === "hi" ? q.questionHi : q.questionEn) || q.questionEn || q.questionHi || "";
                           const snippet = rawStem.replace(/\s+/g, " ").trim();
@@ -3419,14 +3436,14 @@ export default function LiveCbtSimulatorPage() {
                       const drawerItems = questions
                         .map((q, idx) => ({ q, idx }))
                         .filter(({ q }) => {
-                          const u = answers[q.id];
+                          const out = classifyQuestionOutcome(answers[q.id], q.correct);
                           if (drawerFilter === "saved") {
                             return Boolean(savedQuestions[q.id]) || Boolean(markedReview[q.id]);
                           }
                           if (drawerFilter === "all") return true;
-                          if (drawerFilter === "correct") return Boolean(u && u === q.correct);
-                          if (drawerFilter === "wrong") return Boolean(u && u !== q.correct);
-                          return !u;
+                          if (drawerFilter === "correct") return out === "correct";
+                          if (drawerFilter === "wrong") return out === "wrong";
+                          return out === "skipped";
                         });
 
                       if (drawerItems.length === 0) {
@@ -3440,9 +3457,9 @@ export default function LiveCbtSimulatorPage() {
                       }
 
                       return drawerItems.map(({ q, idx }) => {
-                        const u = answers[q.id];
-                        const isOk = Boolean(u && u === q.correct);
-                        const isBad = Boolean(u && u !== q.correct);
+                        const dOut = classifyQuestionOutcome(answers[q.id], q.correct);
+                        const isOk = dOut === "correct";
+                        const isBad = dOut === "wrong";
                         const rawStem = (lang === "hi" ? q.questionHi : q.questionEn) || q.questionEn || q.questionHi || "";
                         const snippet = rawStem.replace(/\s+/g, " ").trim();
                         return (
@@ -3524,7 +3541,7 @@ export default function LiveCbtSimulatorPage() {
   const markedCount = Object.values(markedReview).filter(Boolean).length;
   const displayTotalQ = Math.max(questions.length, expectedTotalQuestions);
   const leftCount = Math.max(0, displayTotalQ - answeredCount);
-  const optionKeys = (isBpscSeries ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
+  const optionKeys = (isStrictBpscExam ? ["A", "B", "C", "D", "E"] : ["A", "B", "C", "D"]) as Array<"A" | "B" | "C" | "D" | "E">;
   const AVAILABLE_LANGUAGES: Array<{ code: "en" | "hi"; label: string }> = [
     { code: "en", label: "English" },
     { code: "hi", label: "हिन्दी" },
@@ -3599,7 +3616,7 @@ export default function LiveCbtSimulatorPage() {
                 The test contains <strong className="text-slate-900">{instrTotalQ} total questions</strong>.
               </li>
               <li>
-                Each question has <strong className="text-slate-900">{isBpscSeries ? "5 options" : "4 options"}</strong> out of which only one is correct.
+                Each question has <strong className="text-slate-900">{isStrictBpscExam ? "5 options (A–E)" : "4 options"}</strong> out of which only one is correct.{isStrictBpscExam ? " Selecting Option (E) — Not Attempted / प्रयास नहीं किया carries 0 negative marks, whereas leaving a question blank attracts negative marking." : ""}
               </li>
               <li>
                 You have to finish the test in <strong className="text-slate-900">{instrDurationMins} minutes</strong>.
