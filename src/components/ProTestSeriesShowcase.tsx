@@ -1129,10 +1129,18 @@ export default function ProTestSeriesShowcase({
                       <span className="bg-[#0B1B3D] text-white font-extrabold px-2.5 py-0.5 rounded-md">
                         TEST {displayNum}
                       </span>
-                      <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 font-extrabold px-2.5 py-0.5 rounded-md">
+                      <span className={`inline-flex items-center gap-1 font-extrabold px-2.5 py-0.5 rounded-md border ${
+                        timeOpen && isScheduleSoon(t.scheduledAtIso)
+                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                          : "bg-amber-50 text-amber-900 border-amber-200"
+                      }`}>
                         <Calendar className="w-3 h-3" />{" "}
                         {isScheduleSoon(t.scheduledAtIso)
-                          ? isHi
+                          ? timeOpen
+                            ? isHi
+                              ? "लाइव"
+                              : "Live"
+                            : isHi
                             ? "जल्द आ रहा है"
                             : "Coming Soon"
                           : formatIstDateOnly(t.scheduledAtIso)}

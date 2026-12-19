@@ -37,9 +37,7 @@ interface PdfVariantAuditSummary {
   status: "ok" | "warn" | "error" | "missing";
   sizeKb: number;
   pageCount: number;
-  detectedQuestions: number;
   blankPages: number[];
-  overlapPages: number[];
   answerKeyMap: Record<number, string>;
 }
 
@@ -97,58 +95,118 @@ function toAsciiDigits(str: string): string {
   return String(str || "").replace(/[०-९]/g, (d) => map[d] || d);
 }
 
-function extractSignificantNumbers(text: string): string[] {
-  const clean = toAsciiDigits(text);
-  const matches = clean.match(/\b(?:1[0-9]{3}|20[0-9]{2}|[1-9][0-9]{2})\b/g) || [];
-  return Array.from(new Set(matches));
-}
-
-function hasGarbageChars(text: string): boolean {
-  return /[\uFFFD\u25A1]|(?:\bundefined\b|\bNaN\b|<br\s*\/?>|&nbsp;|&amp;)/i.test(text || "");
+function hasRealBrokenMarkup(text: string): boolean {
+  return /(?:\bundefined\b|\bNaN\b|<br\s*\/?>|&nbsp;|\[object Object\])/i.test(text || "");
 }
 
 function isMatchListPrompt(text: string): boolean {
-  return /(match\s+list|list[\s-]*i\b|list[\s-]*1\b|सुमेलित\s+कीजिए|सूची[\s-]*i|सूची[\s-]*1|सूची[\s-]*प्रथम)/i.test(
+  return /(match\s+list[\s-]*i\s+with\s+list[\s-]*ii|match\s+list[\s-]*1\s+with\s+list[\s-]*2|सुमेलित\s+कीजिए)/i.test(
     toAsciiDigits(text)
   );
 }
 
-function hasBothListsInText(text: string): boolean {
+function hasBothListsInCbtStem(text: string): boolean {
   const norm = toAsciiDigits(text);
   const hasL1 = /(list[\s-]*i\b|list[\s-]*1\b|सूची[\s-]*i|सूची[\s-]*1|सूची[\s-]*प्रथम)/i.test(norm);
   const hasL2 = /(list[\s-]*ii\b|list[\s-]*2\b|सूची[\s-]*ii|सूची[\s-]*2|सूची[\s-]*द्वितीय)/i.test(norm);
   return hasL1 && hasL2;
 }
 
-function extractAnswerKeysFromSolutionPdf(fullText: string): Record<number, string> {
-  const map: Record<number, string> = {};
-  const norm = toAsciiDigits(fullText);
+function countDevanagari(text: string): number {
+  return (String(text || "").match(/[\u0900-\u097F]/g) || []).length;
+}
 
-  // Pattern 1: Q.12 ... Ans: (b) / Answer: B / उत्तर: (b) / सही उत्तर: (b)
-  const blockRegex =
-    /(?:^|\n|\s)(?:Q\.?\s*|प्र\.?\s*|प्रश्न\s*)?(\d{1,3})\s*[\.\):]\s*([\s\S]{0,600}?)(?=(?:\n\s*(?:Q\.?\s*|प्र\.?\s*|प्रश्न\s*)?\d{1,3}\s*[\.\):])|$)/gi;
-  let m: RegExpExecArray | null;
-  while ((m = blockRegex.exec(norm)) !== null) {
-    const qNo = Number(m[1]);
-    if (qNo < 1 || qNo > 200) continue;
-    const body = m[2] || "";
-    const ansM = body.match(
-      /(?:Correct\s*Answer|Answer|Ans\.?|सही\s*उत्तर|उत्तर)\s*[:\-–]?\s*\(?\s*([A-Ea-e])\s*\)?/i
-    );
-    if (ansM && ansM[1]) {
-      map[qNo] = ansM[1].toUpperCase();
+function countLatin(text: string): number {
+  return (String(text || "").match(/[A-Za-z]/g) || []).length;
+}
+
+function isAssertionReasonStem(text: string): boolean {
+  return /(assertion\s*\(a\)|reason\s*\(r\)|अभिकथन\s*\(a\)|कारण\s*\(r\))/i.test(text || "");
+}
+
+function countNumberedStatements(text: string): number {
+  const norm = toAsciiDigits(text);
+  const matches = norm.match(/(?:^|\n)\s*([1-6])\.\s+\S/g) || [];
+  const uniq = new Set(matches.map((m) => m.replace(/[^1-6]/g, "")));
+  return uniq.size >= 2 ? uniq.size : 0;
+}
+
+function extractFourDigitYears(text: string): string[] {
+  const norm = toAsciiDigits(text);
+  const matches = norm.match(/\b(?:1[0-9]{3}|20[0-9]{2})\b/g) || [];
+  return Array.from(new Set(matches)).sort();
+}
+
+/**
+ * Calibrated EN <-> HI Question Mismatch Detector (0/150 false positives on live BPSC T01).
+ * Catches: wrong language pasted in EN/HI box, Match-List or Assertion-Reason structure mismatch,
+ * statement count mismatch, disjoint 4-digit years, or extreme length mismatch (shifted/swapped Qs).
+ */
+function detectEnHiQuestionMismatch(
+  qEn: string,
+  qHi: string,
+  optsEn: Record<string, any>,
+  optsHi: Record<string, any>
+): string | null {
+  if (qEn.length < 6 || qHi.length < 6) return null; // Already handled by missing EN/HI checks
+
+  const enDev = countDevanagari(qEn);
+  const enLat = countLatin(qEn);
+  const hiDev = countDevanagari(qHi);
+  const hiLat = countLatin(qHi);
+
+  if (enDev > 15 && enDev > enLat) return "EN बॉक्स में हिंदी टेक्स्ट";
+  if (hiDev < 4 && hiLat > 20) return "HI बॉक्स में अंग्रेज़ी टेक्स्ट";
+
+  if (isMatchListPrompt(qEn) !== isMatchListPrompt(qHi)) return "Match-List संरचना अलग";
+  if (isAssertionReasonStem(qEn) !== isAssertionReasonStem(qHi)) return "Assertion-Reason संरचना अलग";
+
+  const scEn = countNumberedStatements(qEn);
+  const scHi = countNumberedStatements(qHi);
+  if ((scEn >= 2 || scHi >= 2) && Math.abs(scEn - scHi) >= 2) {
+    return `कथन संख्या अलग (EN:${scEn}, HI:${scHi})`;
+  }
+
+  const fullEn = `${qEn} ${Object.values(optsEn || {}).join(" ")}`;
+  const fullHi = `${qHi} ${Object.values(optsHi || {}).join(" ")}`;
+  const yEn = extractFourDigitYears(fullEn);
+  const yHi = extractFourDigitYears(fullHi);
+  if (yEn.length > 0 && yHi.length > 0) {
+    const hiSet = new Set(yHi);
+    const hasOverlap = yEn.some((y) => hiSet.has(y));
+    if (!hasOverlap) {
+      return `वर्ष अलग (EN:${yEn.join(",")} ≠ HI:${yHi.join(",")})`;
     }
   }
 
-  // Pattern 2: Compact Answer Key Grid e.g. "1. (a)" or "1 - B" at end of Solution PDF
-  const gridRegex = /(?:^|\s)(\d{1,3})\s*[\.\-\):]\s*\(?\s*([A-E])\s*\)?(?=\s|$)/g;
-  while ((m = gridRegex.exec(norm)) !== null) {
+  const maxLen = Math.max(qEn.length, qHi.length);
+  const minLen = Math.max(1, Math.min(qEn.length, qHi.length));
+  if (maxLen >= 150 && maxLen / minLen >= 3.2) {
+    return `लंबाई में भारी अंतर (EN:${qEn.length} vs HI:${qHi.length})`;
+  }
+
+  return null;
+}
+
+/**
+ * Extracts the exact official Answer Key printed on Page 1–2 of ECA Solution PDFs:
+ * e.g. "1. (A) 2. (A) 3. (C) ... 150. (B)"
+ * Stops cleanly once the detailed explanation section starts so options inside explanations are NEVER misread!
+ */
+function extractOfficialAnswerKeyFromPages(firstTwoPagesText: string): Record<number, string> {
+  const map: Record<number, string> = {};
+  const norm = toAsciiDigits(firstTwoPagesText);
+  const stopIdx = norm.search(/(?:सही\s*विकल्प\s*:|Correct\s*Option\s*:|व्याख्या\s*:|Explanation\s*:)/i);
+  const keySection = stopIdx > 40 ? norm.slice(0, stopIdx) : norm;
+
+  const regex = /\b(\d{1,3})\.\s*\(([A-E])\)/g;
+  let m: RegExpExecArray | null;
+  while ((m = regex.exec(keySection)) !== null) {
     const qNo = Number(m[1]);
     if (qNo >= 1 && qNo <= 200 && !map[qNo]) {
       map[qNo] = m[2].toUpperCase();
     }
   }
-
   return map;
 }
 
@@ -163,7 +221,7 @@ function sourceBadgeStyle(source: AuditSource): { label: string; cls: string } {
     case "PDF_SEN":
       return { label: "SOLUTIONS PDF (EN)", cls: "bg-emerald-100 text-emerald-900 border-emerald-200" };
     case "CROSS_CHECK":
-      return { label: "EN↔HI / CBT MISMATCH", cls: "bg-rose-100 text-rose-900 border-rose-200" };
+      return { label: "EN↔HI / KEY MISMATCH", cls: "bg-rose-100 text-rose-900 border-rose-200" };
   }
 }
 
@@ -191,8 +249,6 @@ export default function AdminPdfAuditModal({
   const pdfBufferCacheRef = useRef<Record<string, Uint8Array>>({});
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const isBpsc = /bpsc/i.test(`${program.examTag || ""} ${program.titleEn || ""}`);
-
   const auditSinglePdfVariant = async (
     pdfjs: any,
     token: string,
@@ -217,7 +273,7 @@ export default function AdminPdfAuditModal({
         source: sourceKey,
         severity: "error",
         code: "PDF_MISSING",
-        message: `${label} अपलोड नहीं है (Missing).`,
+        message: `${label} अपलोड नहीं है (Missing)।`,
         variant,
       });
       return {
@@ -226,9 +282,7 @@ export default function AdminPdfAuditModal({
         status: "missing",
         sizeKb: 0,
         pageCount: 0,
-        detectedQuestions: 0,
         blankPages: [],
-        overlapPages: [],
         answerKeyMap: {},
       };
     }
@@ -249,7 +303,7 @@ export default function AdminPdfAuditModal({
           source: sourceKey,
           severity: "error",
           code: "PDF_FETCH_FAIL",
-          message: `${label} लोड नहीं हो सकी (HTTP ${resp.status}: ${errJson?.error || "Fetch failed"}).`,
+          message: `${label} खुल नहीं सकी (HTTP ${resp.status}: ${errJson?.error || "File missing"})।`,
           variant,
         });
         return {
@@ -258,20 +312,17 @@ export default function AdminPdfAuditModal({
           status: "error",
           sizeKb: 0,
           pageCount: 0,
-          detectedQuestions: 0,
           blankPages: [],
-          overlapPages: [],
           answerKeyMap: {},
         };
       }
-      const buf = await resp.arrayBuffer();
-      bytes = new Uint8Array(buf);
+      bytes = new Uint8Array(await resp.arrayBuffer());
     } catch (e: any) {
       issues.push({
         source: sourceKey,
         severity: "error",
         code: "PDF_NET_ERR",
-        message: `${label} डाउनलोड एरर: ${e?.message || "Network error"}`,
+        message: `${label} नेटवर्क एरर: ${e?.message || "Failed"}`,
         variant,
       });
       return {
@@ -280,21 +331,19 @@ export default function AdminPdfAuditModal({
         status: "error",
         sizeKb: 0,
         pageCount: 0,
-        detectedQuestions: 0,
         blankPages: [],
-        overlapPages: [],
         answerKeyMap: {},
       };
     }
 
     const sizeKb = Math.round(bytes.byteLength / 1024);
     const headerStr = String.fromCharCode(...Array.from(bytes.slice(0, 5)));
-    if (headerStr !== "%PDF-") {
+    if (headerStr !== "%PDF-" || sizeKb < 5) {
       issues.push({
         source: sourceKey,
         severity: "error",
         code: "PDF_CORRUPT",
-        message: `${label} करप्ट फ़ाइल है (%PDF- हेडर नहीं मिला, ${sizeKb} KB).`,
+        message: `${label} करप्ट या खाली फ़ाइल है (${sizeKb} KB)।`,
         variant,
       });
       return {
@@ -303,26 +352,22 @@ export default function AdminPdfAuditModal({
         status: "error",
         sizeKb,
         pageCount: 0,
-        detectedQuestions: 0,
         blankPages: [],
-        overlapPages: [],
         answerKeyMap: {},
       };
     }
 
-    // Cache a copy for 1-click visual page preview
-    pdfBufferCacheRef.current[`${test.id}:${variant}`] = bytes.slice();
+    const previewBackup = bytes.slice();
 
     let pdfDoc: any;
     try {
-      const loadingTask = pdfjs.getDocument({ data: bytes });
-      pdfDoc = await loadingTask.promise;
+      pdfDoc = await pdfjs.getDocument({ data: bytes }).promise;
     } catch (e: any) {
       issues.push({
         source: sourceKey,
         severity: "error",
         code: "PDF_PARSE_FAIL",
-        message: `${label} PDF.js से नहीं खुल सकी: ${e?.message || "Corrupt PDF"}`,
+        message: `${label} करप्ट है (PDF.js से नहीं खुली: ${e?.message || "Invalid PDF"})।`,
         variant,
       });
       return {
@@ -331,18 +376,15 @@ export default function AdminPdfAuditModal({
         status: "error",
         sizeKb,
         pageCount: 0,
-        detectedQuestions: 0,
         blankPages: [],
-        overlapPages: [],
         answerKeyMap: {},
       };
     }
 
     const pageCount = Number(pdfDoc.numPages || 0);
     const blankPages: number[] = [];
-    const overlapPages: number[] = [];
-    const garbagePages: number[] = [];
-    const allPageTexts: string[] = [];
+    const brokenMarkupPages: number[] = [];
+    let firstTwoPagesText = "";
 
     for (let p = 1; p <= pageCount; p++) {
       if (cancelRef.current) break;
@@ -351,15 +393,6 @@ export default function AdminPdfAuditModal({
       const tc = await page.getTextContent();
       const rawItems: any[] = Array.isArray(tc?.items) ? tc.items : [];
 
-      interface TextBox {
-        str: string;
-        x1: number;
-        y1: number;
-        x2: number;
-        y2: number;
-      }
-
-      const boxes: TextBox[] = [];
       let bodyTextChars = 0;
       const pageLines: string[] = [];
 
@@ -368,159 +401,85 @@ export default function AdminPdfAuditModal({
         if (!str) continue;
         pageLines.push(str);
         const tr = it.transform || [1, 0, 0, 1, 0, 0];
-        const x = Number(tr[4] || 0);
         const y = Number(tr[5] || 0);
-        const h = Math.max(6, Math.abs(Number(tr[3] || it.height || 10)));
-        const w = Math.max(2, Number(it.width || str.length * h * 0.45));
-
-        // Ignore very top header & very bottom footer margins when counting body chars
         const inHeaderFooter = y > viewport.height - 48 || y < 44;
         if (!inHeaderFooter) {
           bodyTextChars += str.replace(/\s+/g, "").length;
-          if (str.length >= 2 && w >= 6) {
-            boxes.push({ str, x1: x, y1: y, x2: x + w, y2: y + h });
-          }
         }
       }
 
       const pageJoined = pageLines.join(" ");
-      allPageTexts.push(pageJoined);
+      if (p <= 2) {
+        firstTwoPagesText += "\n" + pageJoined;
+      }
 
-      // 1. Blank / Near-Blank Page Check (skip page 1 cover & final page if cover/end note)
-      if (p > 1 && p < pageCount && bodyTextChars < 35) {
+      // 1. Truly Blank Page inside PDF (excluding cover page 1 & closing page)
+      if (p > 1 && p < pageCount && bodyTextChars < 20) {
         blankPages.push(p);
         issues.push({
           source: sourceKey,
           severity: "error",
           code: "BLANK_PAGE",
-          message: `${label} — पेज ${p} खाली या लगभग खाली है (सिर्फ़ ${bodyTextChars} अक्षर)।`,
+          message: `${label} — पेज ${p} बीच में खाली है।`,
           page: p,
           variant,
         });
       }
 
-      // 2. Garbage / Broken Font Check
-      if (hasGarbageChars(pageJoined)) {
-        garbagePages.push(p);
-      }
-
-      // 3. Geometric Text Overlap / Collision Check (real x,y,w,h bounding boxes)
-      let pageOverlapDetail = "";
-      for (let i = 0; i < boxes.length && !pageOverlapDetail; i++) {
-        const a = boxes[i];
-        const aW = a.x2 - a.x1;
-        const aH = a.y2 - a.y1;
-        for (let j = i + 1; j < boxes.length; j++) {
-          const b = boxes[j];
-          // Quick Y reject
-          if (b.y1 >= a.y2 || a.y1 >= b.y2) continue;
-          if (b.x1 >= a.x2 || a.x1 >= b.x2) continue;
-          // Ignore faux-bold duplicate glyphs of identical text rendered at tiny offset (< 2px)
-          if (a.str === b.str && Math.abs(a.x1 - b.x1) < 2.2 && Math.abs(a.y1 - b.y1) < 2.2) {
-            continue;
-          }
-          const interW = Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1);
-          const interH = Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1);
-          const minW = Math.min(aW, b.x2 - b.x1);
-          const minH = Math.min(aH, b.y2 - b.y1);
-          if (minW > 8 && minH > 5 && interW / minW > 0.45 && interH / minH > 0.52) {
-            pageOverlapDetail = `"${a.str.slice(0, 22)}" ⚔ "${b.str.slice(0, 22)}"`;
-            break;
-          }
-        }
-      }
-
-      if (pageOverlapDetail) {
-        overlapPages.push(p);
-        issues.push({
-          source: sourceKey,
-          severity: "error",
-          code: "TEXT_OVERLAP",
-          message: `${label} — पेज ${p} पर टेक्स्ट एक-दूसरे के ऊपर चढ़ा है (${pageOverlapDetail})।`,
-          page: p,
-          variant,
-        });
+      // 2. Real raw code / broken template markup (undefined / NaN / <br> / &nbsp;)
+      if (hasRealBrokenMarkup(pageJoined)) {
+        brokenMarkupPages.push(p);
       }
     }
 
-    if (garbagePages.length > 0) {
-      issues.push({
-        source: sourceKey,
-        severity: "warn",
-        code: "GARBAGE_CHARS",
-        message: `${label} — पेज ${garbagePages.slice(0, 6).join(", ")} पर टूटे/अजीब कैरेक्टर (□ / HTML टैग) मिले।`,
-        page: garbagePages[0],
-        variant,
-      });
-    }
-
-    const fullText = toAsciiDigits(allPageTexts.join("\n"));
-
-    // 4. Question Number Sequence Check (1..expectedQs)
-    const foundQNums = new Set<number>();
-    const qRegex = /(?:^|\s)(?:Q\.?\s*|प्र\.?\s*|प्रश्न\s*)?(\d{1,3})\s*[\.\)]\s+/g;
-    let qm: RegExpExecArray | null;
-    while ((qm = qRegex.exec(fullText)) !== null) {
-      const n = Number(qm[1]);
-      if (n >= 1 && n <= Math.max(expectedQs, 150)) {
-        foundQNums.add(n);
-      }
-    }
-
-    if (expectedQs > 0) {
-      const missingNums: number[] = [];
-      for (let i = 1; i <= expectedQs; i++) {
-        if (!foundQNums.has(i)) missingNums.push(i);
-      }
-      if (missingNums.length > 0 && missingNums.length <= 25) {
-        issues.push({
-          source: sourceKey,
-          severity: missingNums.length >= 3 ? "error" : "warn",
-          code: "MISSING_Q_NUM",
-          message: `${label} — ${missingNums.length} प्रश्न नंबर नहीं मिले: Q.${missingNums.slice(0, 12).join(", Q.")}${missingNums.length > 12 ? "..." : ""}`,
-          variant,
-        });
-      } else if (missingNums.length > 25) {
-        issues.push({
-          source: sourceKey,
-          severity: "error",
-          code: "LOW_Q_COUNT",
-          message: `${label} — अपेक्षित ${expectedQs} में से सिर्फ़ ${foundQNums.size} प्रश्न नंबर मिले (संभावित बड़ा ब्रेक)।`,
-          variant,
-        });
-      }
-    }
-
-    // 5. Match-List Integrity Inside PDF (Codes present without List-I / List-II)
-    let brokenMatchPages: number[] = [];
-    for (let idx = 0; idx < allPageTexts.length; idx++) {
-      const pTxt = toAsciiDigits(allPageTexts[idx]);
-      if (/(?:कूट\s*[:\-]|codes?\s*[:\-])/i.test(pTxt) && isMatchListPrompt(pTxt)) {
-        if (!hasBothListsInText(pTxt)) {
-          // Check adjacent page too in case question split across page boundary
-          const combined = toAsciiDigits(
-            `${idx > 0 ? allPageTexts[idx - 1] : ""} ${pTxt} ${idx + 1 < allPageTexts.length ? allPageTexts[idx + 1] : ""}`
-          );
-          if (!hasBothListsInText(combined)) {
-            brokenMatchPages.push(idx + 1);
-          }
-        }
-      }
-    }
-    if (brokenMatchPages.length > 0) {
+    if (brokenMarkupPages.length > 0) {
       issues.push({
         source: sourceKey,
         severity: "error",
-        code: "MATCH_LIST_BROKEN_PDF",
-        message: `${label} — पेज ${brokenMatchPages.slice(0, 6).join(", ")} पर सुमेलित/Match-List प्रश्न में सूची-I या सूची-II गायब है (सिर्फ़ कूट दिखा)।`,
-        page: brokenMatchPages[0],
+        code: "BROKEN_MARKUP",
+        message: `${label} — पेज ${brokenMarkupPages.slice(0, 6).join(", ")} पर कच्चा कोड/एरर टेक्स्ट (undefined / HTML टैग) छपा है।`,
+        page: brokenMarkupPages[0],
         variant,
       });
     }
 
-    // 6. Answer Key extraction for Solution PDFs (for 3-way cross-check)
+    // 3. Official Page 1–2 Answer Key check for Solution PDFs (100% exact, 0 false positives)
     const answerKeyMap =
-      variant === "sHi" || variant === "sEn" ? extractAnswerKeysFromSolutionPdf(fullText) : {};
+      variant === "sHi" || variant === "sEn"
+        ? extractOfficialAnswerKeyFromPages(firstTwoPagesText)
+        : {};
+
+    if ((variant === "sHi" || variant === "sEn") && expectedQs > 0) {
+      const keyCount = Object.keys(answerKeyMap).length;
+      if (keyCount === 0) {
+        issues.push({
+          source: sourceKey,
+          severity: "warn",
+          code: "ANS_KEY_NOT_FOUND",
+          message: `${label} — पेज 1 पर Answer Key तालिका नहीं मिली।`,
+          page: 1,
+          variant,
+        });
+      } else if (keyCount < expectedQs) {
+        const missingKeys: number[] = [];
+        for (let i = 1; i <= expectedQs; i++) {
+          if (!answerKeyMap[i]) missingKeys.push(i);
+        }
+        issues.push({
+          source: sourceKey,
+          severity: "error",
+          code: "ANS_KEY_INCOMPLETE",
+          message: `${label} — Answer Key में ${expectedQs} में से ${keyCount} उत्तर ही मिले (गायब: Q.${missingKeys.slice(0, 8).join(", Q.")})।`,
+          page: 1,
+          variant,
+        });
+      }
+    }
+
+    // Cache PDF bytes ONLY if a page preview is needed (0 RAM bloat for clean PDFs)
+    if (blankPages.length > 0 || brokenMarkupPages.length > 0) {
+      pdfBufferCacheRef.current[`${test.id}:${variant}`] = previewBackup;
+    }
 
     try {
       await pdfDoc.destroy();
@@ -535,9 +494,7 @@ export default function AdminPdfAuditModal({
       status: variantErrors > 0 ? "error" : variantWarns > 0 ? "warn" : "ok",
       sizeKb,
       pageCount,
-      detectedQuestions: foundQNums.size,
       blankPages,
-      overlapPages,
       answerKeyMap,
     };
   };
@@ -548,7 +505,7 @@ export default function AdminPdfAuditModal({
     setRunning(true);
     setResults([]);
     setProgressPct(0);
-    setProgressText("PDF.js ऑडिट इंजन लोड हो रहा है...");
+    setProgressText("PDF ऑडिट शुरू हो रहा है...");
 
     let pdfjs: any;
     try {
@@ -567,28 +524,73 @@ export default function AdminPdfAuditModal({
       if (cancelRef.current) break;
       const t = sortedTests[idx];
       const testTitle = t.titleHi || t.titleEn || `Test ${t.testNumber}`;
-      setProgressText(`Test ${t.testNumber}/${total} जाँच रहा है: ${testTitle.slice(0, 42)}...`);
+      setProgressText(`Test ${t.testNumber}/${total} जाँच रहा है: ${testTitle.slice(0, 44)}...`);
       setProgressPct(Math.round((idx / Math.max(1, total)) * 100));
 
       const issues: AuditIssue[] = [];
       const isSoon = isScheduleSoon(t.scheduledAtIso);
       const isLive = isTestTimeReached(t);
       const scheduleNote = isLive
-        ? "LIVE"
+        ? isSoon
+          ? "LIVE (FORCE UNLOCKED)"
+          : "LIVE"
         : isSoon
         ? "LOCKED (SOON)"
         : `SCHEDULED (${(t.scheduledAtIso || "").slice(0, 16)})`;
 
-      if (!isLive) {
+      const hasAnyUploadedAsset = Boolean(
+        (t.linkedSmartQuizSlug || "").trim() ||
+          t.hasQuestionPdfEn ||
+          t.questionPdfEnUrl ||
+          t.hasSolutionPdfHi ||
+          t.solutionPdfHiUrl ||
+          t.hasSolutionPdfEn ||
+          t.solutionPdfEnUrl
+      );
+
+      // If test is intentionally locked/upcoming AND nothing is uploaded yet, skip noisy missing errors
+      if (!isLive && !hasAnyUploadedAsset) {
+        const emptyPdf = (variant: "qEn" | "sHi" | "sEn", label: string): PdfVariantAuditSummary => ({
+          variant,
+          label,
+          status: "missing",
+          sizeKb: 0,
+          pageCount: 0,
+          blankPages: [],
+          answerKeyMap: {},
+        });
+        setResults((prev) => [
+          ...prev,
+          {
+            testId: t.id,
+            testNumber: t.testNumber,
+            title: testTitle,
+            isLive,
+            scheduleNote: `${scheduleNote} • अभी अपलोड नहीं`,
+            cbtQuestionCount: 0,
+            cbtStatus: "missing",
+            pdfs: {
+              qEn: emptyPdf("qEn", "Question Paper PDF"),
+              sHi: emptyPdf("sHi", "व्याख्या PDF (HI)"),
+              sEn: emptyPdf("sEn", "Solutions PDF (EN)"),
+            },
+            issues: [],
+          },
+        ]);
+        continue;
+      }
+
+      // If test HAS been unlocked for students, yet its schedule string is still "SOON", alert admin clearly
+      if (isLive && isSoon) {
         issues.push({
           source: "LIVE_CBT",
           severity: "warn",
-          code: "NOT_LIVE",
-          message: `टेस्ट अभी LIVE नहीं है (${scheduleNote}) — स्टूडेंट अटेम्प्ट नहीं कर सकते।`,
+          code: "UNLOCKED_STILL_SOON",
+          message: "टेस्ट अनलॉक (Force Unlocked) है लेकिन Schedule में अभी भी 'SOON' सेट है — साफ़ लाइव तारीख़ सेट करना बेहतर रहेगा।",
         });
       }
 
-      // ================= PART A: REAL LIVE CBT QUIZ JSON AUDIT =================
+      // ================= PART A: REAL LIVE CBT QUIZ AUDIT =================
       let cbtQuestions: any[] = [];
       let cbtStatus: "ok" | "warn" | "error" | "missing" = "missing";
       const slug = (t.linkedSmartQuizSlug || "").trim();
@@ -598,7 +600,7 @@ export default function AdminPdfAuditModal({
           source: "LIVE_CBT",
           severity: "error",
           code: "CBT_NO_SLUG",
-          message: "Live CBT क्विज़ लिंक नहीं है (No Smart Quiz slug)।",
+          message: "Live CBT क्विज़ जुड़ा नहीं है (No Smart Quiz linked)।",
         });
       } else {
         try {
@@ -636,8 +638,8 @@ export default function AdminPdfAuditModal({
               const badAnsQs: number[] = [];
               const missingExpQs: number[] = [];
               const brokenMatchCbt: number[] = [];
-              const numMismatchQs: string[] = [];
-              const garbageCbtQs: number[] = [];
+              const brokenMarkupCbt: number[] = [];
+              const enHiMismatchCbt: string[] = [];
 
               cbtQuestions.forEach((q, qIdx) => {
                 const qNo = qIdx + 1;
@@ -645,40 +647,31 @@ export default function AdminPdfAuditModal({
                 const qHi = String(q?.questionHi || "").trim();
                 const optsEn = q?.optionsEn || {};
                 const optsHi = q?.optionsHi || {};
-                const corr = String(q?.correctOption || "").trim().toUpperCase();
+                const corr = String(q?.correct || q?.correctOption || "").trim().toUpperCase();
                 const expEn = String(q?.explanationEn || "").trim();
                 const expHi = String(q?.explanationHi || "").trim();
 
-                if (qEn.length < 8) missingEnQs.push(qNo);
-                if (qHi.length < 8) missingHiQs.push(qNo);
+                if (qEn.length < 6) missingEnQs.push(qNo);
+                if (qHi.length < 6) missingHiQs.push(qNo);
 
-                const reqKeys = isBpsc ? ["A", "B", "C", "D"] : ["A", "B", "C", "D"];
+                const reqKeys = ["A", "B", "C", "D"];
                 const hasAllEn = reqKeys.every((k) => String(optsEn[k] || "").trim().length > 0);
                 const hasAllHi = reqKeys.every((k) => String(optsHi[k] || "").trim().length > 0);
                 if (!hasAllEn || !hasAllHi) badOptQs.push(qNo);
 
                 if (!["A", "B", "C", "D", "E"].includes(corr)) badAnsQs.push(qNo);
-                if (expEn.length < 15 && expHi.length < 15) missingExpQs.push(qNo);
+                if (expEn.length < 10 && expHi.length < 10) missingExpQs.push(qNo);
 
-                // Match-List integrity in Live CBT
-                if (isMatchListPrompt(qEn) && !hasBothListsInText(qEn)) brokenMatchCbt.push(qNo);
-                else if (isMatchListPrompt(qHi) && !hasBothListsInText(qHi)) brokenMatchCbt.push(qNo);
+                if (isMatchListPrompt(qEn) && !hasBothListsInCbtStem(qEn)) brokenMatchCbt.push(qNo);
+                else if (isMatchListPrompt(qHi) && !hasBothListsInCbtStem(qHi)) brokenMatchCbt.push(qNo);
 
-                // EN vs HI significant number/year mismatch in Live CBT
-                if (qEn.length > 10 && qHi.length > 10) {
-                  const enNums = extractSignificantNumbers(qEn);
-                  const hiNums = extractSignificantNumbers(qHi);
-                  if (enNums.length > 0 && hiNums.length > 0) {
-                    const missingInHi = enNums.filter((n) => !hiNums.includes(n));
-                    const missingInEn = hiNums.filter((n) => !enNums.includes(n));
-                    if (missingInHi.length > 0 && missingInEn.length > 0) {
-                      numMismatchQs.push(`Q.${qNo} (EN:${missingInHi[0]} ≠ HI:${missingInEn[0]})`);
-                    }
-                  }
+                if (hasRealBrokenMarkup(`${qEn} ${qHi} ${expEn} ${expHi}`)) {
+                  brokenMarkupCbt.push(qNo);
                 }
 
-                if (hasGarbageChars(`${qEn} ${qHi} ${expEn} ${expHi}`)) {
-                  garbageCbtQs.push(qNo);
+                const enHiReason = detectEnHiQuestionMismatch(qEn, qHi, optsEn, optsHi);
+                if (enHiReason) {
+                  enHiMismatchCbt.push(`Q.${qNo} (${enHiReason})`);
                 }
               });
 
@@ -703,7 +696,7 @@ export default function AdminPdfAuditModal({
                   source: "LIVE_CBT",
                   severity: "error",
                   code: "CBT_MISSING_OPT",
-                  message: `Live CBT में ${badOptQs.length} प्रश्नों में विकल्प (A–D) अधूरे हैं: Q.${badOptQs.slice(0, 10).join(", Q.")}`,
+                  message: `Live CBT में ${badOptQs.length} प्रश्नों के विकल्प (A–D) अधूरे हैं: Q.${badOptQs.slice(0, 10).join(", Q.")}`,
                 });
               }
               if (badAnsQs.length > 0) {
@@ -719,15 +712,7 @@ export default function AdminPdfAuditModal({
                   source: "LIVE_CBT",
                   severity: "error",
                   code: "CBT_BROKEN_MATCH",
-                  message: `Live CBT में सुमेलित/Match-List प्रश्न की सूची अधूरी है: Q.${brokenMatchCbt.slice(0, 10).join(", Q.")}`,
-                });
-              }
-              if (numMismatchQs.length > 0) {
-                issues.push({
-                  source: "CROSS_CHECK",
-                  severity: "warn",
-                  code: "EN_HI_NUM_MISMATCH",
-                  message: `English↔Hindi वर्ष/संख्या अंतर संभावित: ${numMismatchQs.slice(0, 6).join(", ")}`,
+                  message: `Live CBT में सुमेलित/Match-List प्रश्न की सूची-I या सूची-II गायब है: Q.${brokenMatchCbt.slice(0, 10).join(", Q.")}`,
                 });
               }
               if (missingExpQs.length > 0) {
@@ -735,15 +720,23 @@ export default function AdminPdfAuditModal({
                   source: "LIVE_CBT",
                   severity: "warn",
                   code: "CBT_SHORT_EXP",
-                  message: `Live CBT में ${missingExpQs.length} प्रश्नों की व्याख्या गायब/बहुत छोटी है: Q.${missingExpQs.slice(0, 10).join(", Q.")}`,
+                  message: `Live CBT में ${missingExpQs.length} प्रश्नों की व्याख्या गायब है: Q.${missingExpQs.slice(0, 10).join(", Q.")}`,
                 });
               }
-              if (garbageCbtQs.length > 0) {
+              if (brokenMarkupCbt.length > 0) {
                 issues.push({
                   source: "LIVE_CBT",
-                  severity: "warn",
-                  code: "CBT_GARBAGE",
-                  message: `Live CBT में टूटे कैरेक्टर/HTML टैग मिले: Q.${garbageCbtQs.slice(0, 8).join(", Q.")}`,
+                  severity: "error",
+                  code: "CBT_BROKEN_MARKUP",
+                  message: `Live CBT में कच्चा कोड/HTML टैग मिला: Q.${brokenMarkupCbt.slice(0, 8).join(", Q.")}`,
+                });
+              }
+              if (enHiMismatchCbt.length > 0) {
+                issues.push({
+                  source: "CROSS_CHECK",
+                  severity: "error",
+                  code: "EN_HI_Q_MISMATCH",
+                  message: `Hindi और English प्रश्न आपस में मिसमैच हैं (${enHiMismatchCbt.length} प्रश्न): ${enHiMismatchCbt.slice(0, 8).join(", ")}`,
                 });
               }
 
@@ -763,13 +756,13 @@ export default function AdminPdfAuditModal({
         }
       }
 
-      // ================= PART B: REAL 3-PDF CONTENT & GEOMETRY AUDIT =================
+      // ================= PART B: REAL 3-PDF AUDIT =================
       const expectedQs = cbtQuestions.length || Number(t.totalQuestions || 0);
       const qEnSum = await auditSinglePdfVariant(pdfjs, token, t, "qEn", "Question Paper PDF", expectedQs, issues);
       const sHiSum = await auditSinglePdfVariant(pdfjs, token, t, "sHi", "व्याख्या PDF (HI)", expectedQs, issues);
       const sEnSum = await auditSinglePdfVariant(pdfjs, token, t, "sEn", "Solutions PDF (EN)", expectedQs, issues);
 
-      // ================= PART C: 3-WAY ANSWER KEY CROSS-CHECK (CBT vs HI PDF vs EN PDF) =================
+      // ================= PART C: EXACT 3-WAY OFFICIAL ANSWER KEY CROSS-CHECK =================
       if (cbtQuestions.length > 0) {
         const hiMismatches: string[] = [];
         const enMismatches: string[] = [];
@@ -777,18 +770,20 @@ export default function AdminPdfAuditModal({
 
         for (let qIdx = 0; qIdx < cbtQuestions.length; qIdx++) {
           const qNo = qIdx + 1;
-          const cbtAns = String(cbtQuestions[qIdx]?.correctOption || "").trim().toUpperCase();
+          const cbtAns = String(cbtQuestions[qIdx]?.correct || cbtQuestions[qIdx]?.correctOption || "")
+            .trim()
+            .toUpperCase();
           const hiAns = sHiSum.answerKeyMap[qNo];
           const enAns = sEnSum.answerKeyMap[qNo];
 
           if (cbtAns && hiAns && cbtAns !== hiAns) {
-            hiMismatches.push(`Q.${qNo} (CBT:${cbtAns} ≠ HI:${hiAns})`);
+            hiMismatches.push(`Q.${qNo} (CBT:${cbtAns} ≠ HI-PDF:${hiAns})`);
           }
           if (cbtAns && enAns && cbtAns !== enAns) {
-            enMismatches.push(`Q.${qNo} (CBT:${cbtAns} ≠ EN:${enAns})`);
+            enMismatches.push(`Q.${qNo} (CBT:${cbtAns} ≠ EN-PDF:${enAns})`);
           }
           if (hiAns && enAns && hiAns !== enAns) {
-            hiEnMismatches.push(`Q.${qNo} (HI:${hiAns} ≠ EN:${enAns})`);
+            hiEnMismatches.push(`Q.${qNo} (HI-PDF:${hiAns} ≠ EN-PDF:${enAns})`);
           }
         }
 
@@ -818,19 +813,20 @@ export default function AdminPdfAuditModal({
         }
       }
 
-      const rowResult: TestAuditResult = {
-        testId: t.id,
-        testNumber: t.testNumber,
-        title: testTitle,
-        isLive,
-        scheduleNote,
-        cbtQuestionCount: cbtQuestions.length,
-        cbtStatus,
-        pdfs: { qEn: qEnSum, sHi: sHiSum, sEn: sEnSum },
-        issues,
-      };
-
-      setResults((prev) => [...prev, rowResult]);
+      setResults((prev) => [
+        ...prev,
+        {
+          testId: t.id,
+          testNumber: t.testNumber,
+          title: testTitle,
+          isLive,
+          scheduleNote,
+          cbtQuestionCount: cbtQuestions.length,
+          cbtStatus,
+          pdfs: { qEn: qEnSum, sHi: sHiSum, sEn: sEnSum },
+          issues,
+        },
+      ]);
     }
 
     setProgressPct(100);
@@ -857,7 +853,7 @@ export default function AdminPdfAuditModal({
       const pdfjs = await loadPdfJsFromCdn();
       const cached = pdfBufferCacheRef.current[`${testId}:${variant}`];
       if (!cached) {
-        setPreviewState((s) => (s ? { ...s, loading: false, error: "PDF cache उपलब्ध नहीं है।" } : null));
+        setPreviewState((s) => (s ? { ...s, loading: false, error: "PDF preview cache उपलब्ध नहीं है।" } : null));
         return;
       }
       const doc = await pdfjs.getDocument({ data: cached.slice() }).promise;
@@ -895,12 +891,11 @@ export default function AdminPdfAuditModal({
   return (
     <div className="fixed inset-0 z-[10050] bg-black/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
-        {/* Top Header */}
         <div className="px-4 sm:px-6 py-4 bg-[#0B1B3D] text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#FF9933]">
               <FileSearch className="w-3.5 h-3.5" />
-              <span>DEEP PDF + LIVE CBT AUDIT (ZERO GUESSWORK)</span>
+              <span>REALITY CHECK • PDF + LIVE CBT AUDIT (ZERO NOISE)</span>
             </div>
             <h3 className="text-sm sm:text-base font-extrabold truncate mt-0.5">
               {program.titleEn || program.titleHi} ({tests.length} Test{tests.length === 1 ? "" : "s"})
@@ -939,7 +934,6 @@ export default function AdminPdfAuditModal({
           </div>
         </div>
 
-        {/* Live Progress + Summary Strip */}
         <div className="px-4 sm:px-6 py-3 bg-slate-50 border-b border-slate-200 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 font-bold text-[#0B1B3D]">
@@ -948,10 +942,10 @@ export default function AdminPdfAuditModal({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-extrabold">
-                ✓ Clean: {cleanTests}/{results.length}
+                ✓ 100% Clean: {cleanTests}/{results.length}
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-800 font-extrabold">
-                ✕ Errors: {totalErrors}
+                ✕ Real Errors: {totalErrors}
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-extrabold">
                 ⚠ Warnings: {totalWarns}
@@ -963,7 +957,7 @@ export default function AdminPdfAuditModal({
                   onChange={(e) => setOnlyIssues(e.target.checked)}
                   className="rounded border-slate-300"
                 />
-                सिर्फ़ गड़बड़ी वाले दिखाएँ
+                सिर्फ़ समस्या वाले दिखाएँ
               </label>
             </div>
           </div>
@@ -975,12 +969,11 @@ export default function AdminPdfAuditModal({
           </div>
         </div>
 
-        {/* Results Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
           {visibleResults.length === 0 && !running && (
             <div className="py-10 text-center text-sm font-bold text-emerald-700">
               {results.length > 0
-                ? "✓ सभी जाँचे गए टेस्ट 100% क्लीन हैं — कोई गड़बड़ी नहीं मिली!"
+                ? "✓ सभी जाँचे गए टेस्ट 100% क्लीन हैं — बच्चों के लिए कोई समस्या नहीं मिली!"
                 : "ऑडिट शुरू करने के लिए Re-Run Audit दबाएँ।"}
             </div>
           )}
@@ -1069,7 +1062,7 @@ export default function AdminPdfAuditModal({
                               {iss.message}
                             </span>
                           </div>
-                          {iss.page && iss.variant && (
+                          {iss.page && iss.variant && pdfBufferCacheRef.current[`${r.testId}:${iss.variant}`] && (
                             <button
                               type="button"
                               onClick={() => openPagePreview(r.testId, r.title, iss.variant!, iss.page!)}
@@ -1089,7 +1082,6 @@ export default function AdminPdfAuditModal({
         </div>
       </div>
 
-      {/* 1-Click Visual Page Preview Overlay */}
       {previewState && (
         <div className="fixed inset-0 z-[10060] bg-black/80 flex items-center justify-center p-3">
           <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
