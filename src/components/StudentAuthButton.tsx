@@ -544,7 +544,18 @@ export default function StudentAuthButton({
       try {
         window.sessionStorage.setItem("eca_fresh_login_pending", "1");
       } catch {}
-      const redirectTo = `${window.location.origin}${window.location.pathname}${window.location.search}`;
+      const returnPath = `${window.location.pathname}${window.location.search}`;
+      // Prefer direct eternalcivilacademy.com Google OAuth (hides supabase.co from Google screen & emails)
+      try {
+        const chk = await fetch("/api/auth/google/start?check=1", { cache: "no-store" });
+        const chkData = await chk.json().catch(() => ({}));
+        if (chk.ok && chkData?.configured) {
+          window.location.href = `/api/auth/google/start?returnTo=${encodeURIComponent(returnPath)}`;
+          return;
+        }
+      } catch {}
+
+      const redirectTo = `${window.location.origin}${returnPath}`;
       const { error } = await sb.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo },

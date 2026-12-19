@@ -332,6 +332,67 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
       window.removeEventListener("touchstart", cancelOnUserInput);
     };
   }, [loading, selectedId, activeSectionTab, pendingReturnTest]);
+
+  // Exact pixel scroll restoration on /test-series front page when returning from inside a Test Series
+  useEffect(() => {
+    if (typeof window === "undefined" || loading || selectedId || programs.length === 0) return;
+    let savedYStr: string | null = null;
+    let savedCardId = "";
+    let savedCardTopStr: string | null = null;
+    try {
+      savedYStr = window.sessionStorage.getItem("eca_series_front_scrollY_v1");
+      savedCardId = window.sessionStorage.getItem("eca_last_series_card_v1") || "";
+      savedCardTopStr = window.sessionStorage.getItem("eca_series_front_card_top_v1");
+    } catch {}
+    if (savedYStr === null && !savedCardId) return;
+
+    const savedY = savedYStr !== null ? Number(savedYStr) : NaN;
+    const savedCardTop = savedCardTopStr !== null ? Number(savedCardTopStr) : NaN;
+    let cancelled = false;
+
+    const cancelOnInput = () => {
+      cancelled = true;
+    };
+    window.addEventListener("wheel", cancelOnInput, { passive: true, once: true });
+    window.addEventListener("touchstart", cancelOnInput, { passive: true, once: true });
+
+    const restoreExact = () => {
+      if (cancelled) return;
+      if (savedCardId && Number.isFinite(savedCardTop)) {
+        const cardEl = document.getElementById(`series-card-${savedCardId}`);
+        if (cardEl) {
+          const curTop = cardEl.getBoundingClientRect().top;
+          const exactY = Math.max(0, Math.round(window.scrollY + (curTop - savedCardTop)));
+          window.scrollTo({ top: exactY, behavior: "auto" });
+          return;
+        }
+      }
+      if (Number.isFinite(savedY) && savedY >= 0) {
+        window.scrollTo({ top: savedY, behavior: "auto" });
+      }
+    };
+
+    restoreExact();
+    const raf = requestAnimationFrame(() => {
+      restoreExact();
+    });
+    const timer = window.setTimeout(() => {
+      restoreExact();
+      try {
+        window.sessionStorage.removeItem("eca_series_front_scrollY_v1");
+        window.sessionStorage.removeItem("eca_series_front_card_top_v1");
+      } catch {}
+    }, 60);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+      window.removeEventListener("wheel", cancelOnInput);
+      window.removeEventListener("touchstart", cancelOnInput);
+    };
+  }, [loading, selectedId, programs.length]);
+
   const [enrollmentGateTest, setEnrollmentGateTest] = useState<ScheduledSeriesTest | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [refreshTick, setRefreshTick] = useState(0);
@@ -647,19 +708,26 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
     lastOpenedSeriesIdRef.current = prog.id;
     openedSeriesFromRootRef.current = true;
     setPendingReturnTest(null);
-    setSelectedId(prog.id);
     setTestStatusFilter("all");
     setActiveSectionTab("sectional");
     try {
       if (typeof window !== "undefined") {
         window.sessionStorage.setItem("eca_last_series_card_v1", prog.id);
         window.sessionStorage.setItem("eca_series_front_scrollY_v1", String(Math.round(window.scrollY || 0)));
+        const cardEl = document.getElementById(`series-card-${prog.id}`);
+        if (cardEl) {
+          window.sessionStorage.setItem("eca_series_front_card_top_v1", String(Math.round(cardEl.getBoundingClientRect().top)));
+        } else {
+          window.sessionStorage.removeItem("eca_series_front_card_top_v1");
+        }
         window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
         const cleanSlug = prog.slug || prog.id;
-        router.push(`/test-series/${encodeURIComponent(cleanSlug)}`, { scroll: false });
-        window.scrollTo({ top: 0, behavior: "auto" });
+        // Navigate directly without pre-mutating selectedId on /test-series so there is ZERO double-mount jhatka/flash
+        router.push(`/test-series/${encodeURIComponent(cleanSlug)}`, { scroll: true });
+        return;
       }
     } catch {}
+    setSelectedId(prog.id);
   };
 
   const closeProgram = () => {
@@ -670,15 +738,7 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
       if (typeof window !== "undefined") {
         window.sessionStorage.removeItem("eca_returning_from_cbt_v1");
         window.sessionStorage.removeItem("eca_return_test_v1");
-        if (window.location.pathname.startsWith("/test-series/")) {
-          router.push("/test-series", { scroll: false });
-          return;
-        }
-        if (openedSeriesFromRootRef.current) {
-          openedSeriesFromRootRef.current = false;
-          router.back();
-          return;
-        }
+        // Always replace back to /test-series so exited series/tests never stack in browser history
         router.replace("/test-series", { scroll: false });
       }
     } catch {}
@@ -962,6 +1022,8 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
                 try {
                   const sSlug = activeProgram.slug || activeProgram.id;
                   window.sessionStorage.setItem("eca_cbt_entry_from_series_v1", "1");
+                        window.sessionStorage.setItem("eca_cbt_explicit_entry_v1", String(Date.now()));
+                        window.sessionStorage.removeItem("eca_cbt_exited_v1");
                   window.sessionStorage.setItem(
                     "eca_return_test_v1",
                     JSON.stringify({
@@ -1181,6 +1243,7 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
                         {slugKey && (
                           <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-nowrap sm:items-center sm:gap-2">
                             <Link
+                              replace
                               href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}${isPaused ? "" : "&fresh=1"}`}
                               onMouseEnter={() => prewarmSmartQuiz(slugKey)}
                               onFocus={() => prewarmSmartQuiz(slugKey)}
@@ -1207,6 +1270,7 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
 
                             {isAttempted ? (
                               <Link
+                                replace
                                 href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}&mode=solutions`}
                                 onMouseEnter={() => prewarmSmartQuiz(slugKey)}
                                 onFocus={() => prewarmSmartQuiz(slugKey)}
@@ -1239,6 +1303,7 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
 
                             {isAttempted ? (
                               <Link
+                                replace
                                 href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(slugKey)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(t.id)}&lang=${lang}&mode=scorecard`}
                                 onMouseEnter={() => prewarmSmartQuiz(slugKey)}
                                 onFocus={() => prewarmSmartQuiz(slugKey)}
@@ -1394,10 +1459,13 @@ export default function ProTestSeriesShowcase({ lang = "en", initialSeriesSlug }
                     </span>
                   </div>
                   <Link
+                    replace
                     href={`/test-series/live-cbt?smartQuiz=${encodeURIComponent(firstPausedTest.linkedSmartQuizSlug)}&series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&testId=${encodeURIComponent(firstPausedTest.id)}&lang=${lang}`}
                     onClick={() => {
                       try {
                         window.sessionStorage.setItem("eca_cbt_entry_from_series_v1", "1");
+                        window.sessionStorage.setItem("eca_cbt_explicit_entry_v1", String(Date.now()));
+                        window.sessionStorage.removeItem("eca_cbt_exited_v1");
                         window.sessionStorage.setItem(
                           "eca_return_test_v1",
                           JSON.stringify({

@@ -1285,6 +1285,26 @@ export default function LiveCbtSimulatorPage() {
     }
   }, [submitted, preStartMode, questions.length]);
 
+  // Guard: never re-enter an already-exited test via browser Back button — require an explicit click
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const exitedUrl = window.sessionStorage.getItem("eca_cbt_exited_v1") || "";
+      const explicitTs = Number(window.sessionStorage.getItem("eca_cbt_explicit_entry_v1") || "0");
+      const currentUrl = window.location.pathname + window.location.search;
+      const isFreshExplicitClick = Number.isFinite(explicitTs) && Date.now() - explicitTs < 15000;
+      if (isFreshExplicitClick) {
+        window.sessionStorage.removeItem("eca_cbt_exited_v1");
+        window.sessionStorage.removeItem("eca_cbt_explicit_entry_v1");
+        return;
+      }
+      if (exitedUrl && exitedUrl === currentUrl) {
+        window.sessionStorage.removeItem("eca_cbt_exited_v1");
+        router.replace("/test-series", { scroll: false });
+      }
+    } catch {}
+  }, [router]);
+
   // Intercept browser Back button / phone Back gesture during active Live Exam with strictly 1 guard entry
   useEffect(() => {
     if (submitted || preStartMode !== "started" || questions.length === 0 || typeof window === "undefined") return;
@@ -1478,6 +1498,10 @@ export default function LiveCbtSimulatorPage() {
       }
     } catch {}
     // Always return deterministically to the exact Test Series page (never overshoot outside the website via history.go)
+    try {
+      window.sessionStorage.setItem("eca_cbt_exited_v1", window.location.pathname + window.location.search);
+      window.sessionStorage.removeItem("eca_cbt_explicit_entry_v1");
+    } catch {}
     pushedHistoryDepthRef.current = 0;
     router.replace(exactSeriesUrl, { scroll: false });
   };
