@@ -4,9 +4,9 @@ import { createClient } from "@supabase/supabase-js";
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
 
-export const DIRECT_GRANTS_KEY = "direct_free_grants_v1";
+const DIRECT_GRANTS_KEY = "direct_free_grants_v1";
 
-export interface DirectFreeGrant {
+interface DirectFreeGrant {
   id: string;
   email: string;
   phone: string; // normalized last 10 digits
@@ -47,13 +47,13 @@ async function verifyAdmin(req: NextRequest): Promise<{ ok: boolean; email: stri
   }
 }
 
-export function normalizePhone10(raw: string): string {
+function normalizePhone10(raw: string): string {
   const digits = String(raw || "").replace(/\D+/g, "");
   if (digits.length < 10) return "";
   return digits.slice(-10);
 }
 
-export function normalizeEmail(raw: string): string {
+function normalizeEmail(raw: string): string {
   return String(raw || "").trim().toLowerCase();
 }
 
