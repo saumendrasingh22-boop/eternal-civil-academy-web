@@ -968,7 +968,7 @@ export default function ProTestSeriesShowcase({
                 </div>
                 <div className="shrink-0">
                   <DeepShareButton
-                    path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}`}
+                    path={`/t/${encodeURIComponent(activeProgram.slug || activeProgram.id)}`}
                     title={isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
                     subtitle={`${activeProgram.examTag} Test Series`}
                     details={[
@@ -1205,7 +1205,7 @@ export default function ProTestSeriesShowcase({
 
                     <div className="shrink-0">
                       <DeepShareButton
-                        path={`/test-series?series=${encodeURIComponent(activeProgram.slug || activeProgram.id)}&test=${encodeURIComponent(t.id)}`}
+                        path={`/t/${encodeURIComponent(activeProgram.slug || activeProgram.id)}/${encodeURIComponent(String(t.testNumber || t.id))}`}
                         title={isHi ? t.titleHi || t.titleEn : t.titleEn}
                         subtitle={isHi ? activeProgram.titleHi || activeProgram.titleEn : activeProgram.titleEn}
                         details={[
@@ -1947,7 +1947,7 @@ export default function ProTestSeriesShowcase({
                   {isHi ? "शेड्यूल देखें" : "Schedule"}
                 </button>
                 <DeepShareButton
-                  path={`/test-series?series=${encodeURIComponent(prog.slug || prog.id)}`}
+                  path={`/t/${encodeURIComponent(prog.slug || prog.id)}`}
                   title={isHi ? prog.titleHi || prog.titleEn : prog.titleEn}
                   subtitle={`${prog.examTag} Test Series`}
                   details={[

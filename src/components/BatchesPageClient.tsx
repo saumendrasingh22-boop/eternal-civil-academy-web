@@ -143,7 +143,7 @@ export default function BatchesPageClient() {
                   </span>
                 </div>
                 <DeepShareButton
-                  path={`/batches?batch=${encodeURIComponent(activeBatch.slug || activeBatch.id)}`}
+                  path={`/b/${encodeURIComponent(activeBatch.slug || activeBatch.id)}`}
                   title={activeBatch.title}
                   subtitle={`${activeBatch.examTag} • ${activeBatch.batchType}`}
                   details={[
@@ -586,7 +586,7 @@ export default function BatchesPageClient() {
 
                     <div className="flex items-center gap-2">
                       <DeepShareButton
-                        path={`/batches?batch=${encodeURIComponent(batch.slug || batch.id)}`}
+                        path={`/b/${encodeURIComponent(batch.slug || batch.id)}`}
                         title={batch.title}
                         subtitle={`${batch.examTag} • ${batch.batchType}`}
                         details={[
