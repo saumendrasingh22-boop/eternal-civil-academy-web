@@ -10,7 +10,7 @@ import { Plus, Trash2, Save, BookOpen, GraduationCap, FileText } from "lucide-re
 const COVERS = ["/covers/indian-polity.jpg","/covers/modern-history.jpg","/covers/ancient-history.jpg","/covers/indian-geography.jpg","/covers/world-geography.jpg","/covers/indian-economy.jpg","/covers/environment.jpg","/covers/important-articles.jpg"];
 
 export default function AdminSuperCrudPanel() {
-  const [tab, setTab] = useState<"books" | "batches" | "content">("books");
+  const [tab, setTab] = useState<"books" | "content">("books");
   const [books, setBooks] = useState<BookCoverItem[]>(PREMIUM_BOOK_COVERS);
   const [batches, setBatches] = useState<BatchItem[]>([]);
   const [content, setContent] = useState<CustomContentItem[]>([]);
@@ -58,7 +58,6 @@ export default function AdminSuperCrudPanel() {
         </div>
         <div className="flex flex-wrap gap-1.5">
           <button type="button" onClick={() => { setTab("books"); setMsg(""); }} className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tab === "books" ? "bg-[#E60000] text-white" : "bg-slate-100 text-slate-700"}`}><BookOpen className="w-3.5 h-3.5" /> Premium Notes ({books.length})</button>
-          <button type="button" onClick={() => { setTab("batches"); setMsg(""); }} className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tab === "batches" ? "bg-[#E60000] text-white" : "bg-slate-100 text-slate-700"}`}><GraduationCap className="w-3.5 h-3.5" /> Edit Batches ({batches.length})</button>
           <button type="button" onClick={() => { setTab("content"); setMsg(""); }} className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tab === "content" ? "bg-[#E60000] text-white" : "bg-slate-100 text-slate-700"}`}><FileText className="w-3.5 h-3.5" /> Custom PDFs ({content.length})</button>
         </div>
       </div>
@@ -92,34 +91,7 @@ export default function AdminSuperCrudPanel() {
           <datalist id="eca-book-covers">{COVERS.map((c) => <option key={c} value={c} />)}</datalist>
         </div>
       )}
-      {tab === "batches" && (
-        <div className="space-y-3">
-          <button type="button" onClick={syncBatches} className="bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5"><Save className="w-3.5 h-3.5" /> Save &amp; Sync Edited Batches to Cloud</button>
-          <div className="space-y-3">
-            {(showAllCrudBatches ? batches : batches.slice(0, 4)).map((b, idx) => (
-              <div key={b.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-                <div className="flex items-center gap-2">
-                  <input type="text" value={b.title} onChange={(e) => { const n = [...batches]; n[idx] = { ...b, title: e.target.value }; setBatches(n); }} className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold bg-white" />
-                  <input type="number" min={0} value={b.priceInr} onChange={(e) => { const p = Math.max(0, Number(e.target.value) || 0); const n = [...batches]; n[idx] = { ...b, priceInr: p, isPaid: p > 0 }; setBatches(n); }} title="Fee INR" className="w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-xs font-extrabold bg-white text-center" />
-                  <input type="number" min={0} value={b.mrpInr} onChange={(e) => { const n = [...batches]; n[idx] = { ...b, mrpInr: Math.max(0, Number(e.target.value) || 0) }; setBatches(n); }} title="MRP INR" className="w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white text-center" />
-                  <button type="button" onClick={() => setBatches(batches.filter((_, i) => i !== idx))} title="Delete Batch" className="p-1.5 rounded-lg bg-red-50 text-[#E60000] hover:bg-red-100"><Trash2 className="w-4 h-4" /></button>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <input type="text" value={b.examTag} onChange={(e) => { const n = [...batches]; n[idx] = { ...b, examTag: e.target.value }; setBatches(n); }} placeholder="Exam" className="border border-slate-300 rounded-lg px-2 py-1.5 text-[11px] bg-white" />
-                  <input type="text" value={b.batchType} onChange={(e) => { const n = [...batches]; n[idx] = { ...b, batchType: e.target.value as BatchItem["batchType"] }; setBatches(n); }} placeholder="Type" className="border border-slate-300 rounded-lg px-2 py-1.5 text-[11px] bg-white" />
-                  <input type="text" value={b.startDate} onChange={(e) => { const n = [...batches]; n[idx] = { ...b, startDate: e.target.value }; setBatches(n); }} placeholder="Start Date" className="border border-slate-300 rounded-lg px-2 py-1.5 text-[11px] bg-white" />
-                  <input type="text" value={b.status} onChange={(e) => { const n = [...batches]; n[idx] = { ...b, status: e.target.value as BatchItem["status"] }; setBatches(n); }} placeholder="Status" className="border border-slate-300 rounded-lg px-2 py-1.5 text-[11px] bg-white" />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input type="text" value={b.telegramGroupUrl} onChange={(e) => { const n = [...batches]; n[idx] = { ...b, telegramGroupUrl: e.target.value }; setBatches(n); }} placeholder="Telegram Group URL" className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] bg-white" />
-                  <input type="text" value={b.syllabusPdfUrl} onChange={(e) => { const n = [...batches]; n[idx] = { ...b, syllabusPdfUrl: e.target.value }; setBatches(n); }} placeholder="Syllabus PDF URL or filename.pdf" className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] bg-white" />
-                </div>
-              </div>
-            ))}
-          </div>
-          <AdminListToggleBar totalCount={batches.length} initialCount={4} expanded={showAllCrudBatches} onToggle={() => setShowAllCrudBatches((v) => !v)} label="batches" />
-        </div>
-      )}
+      
       {tab === "content" && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
