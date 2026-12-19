@@ -1591,14 +1591,10 @@ export default function LiveCbtSimulatorPage() {
       }
     };
 
-    // Arm at most ONE guard entry when in Submitted view with an open overlay/question-view
-    const hasSubmittedInnerLayer =
-      submitted &&
-      (reportModalOpen ||
-        showScorecardDrawer ||
-        showSolFilterSheet ||
-        (!showScorecardModal && Boolean(returnToScorecardRef.current)));
-    if (hasSubmittedInnerLayer && !window.history.state?.ecaCbtGuard) {
+    // Arm at most ONE guard entry on Instructions/Pre-Start AND Submitted views so Browser/Phone Back
+    // always returns to the exact Test Card inside /test-series/<slug> instead of overshooting to /test-series
+    const shouldArmBackGuard = submitted || preStartMode !== "started";
+    if (shouldArmBackGuard && !window.history.state?.ecaCbtGuard) {
       try {
         window.history.pushState({ ecaCbtGuard: true }, "", window.location.href);
         pushedHistoryDepthRef.current = 1;
@@ -1676,7 +1672,13 @@ export default function LiveCbtSimulatorPage() {
         suppressNextPopRef.current = false;
         return;
       }
-      if (!submitted || allowLeaveRef.current) return;
+      if (allowLeaveRef.current) return;
+      // Instructions / Pre-Start / Resume screen: Browser/Phone Back returns cleanly to the exact Test Card inside the series
+      if (!submitted && preStartMode !== "started") {
+        handleReturnToSeriesWithoutSaving();
+        return;
+      }
+      if (!submitted) return;
       if (reportModalOpen) {
         setReportModalOpen(false);
         return;
