@@ -81,6 +81,7 @@ import AdminMasterSyncBar from "@/components/AdminMasterSyncBar";
 import AdminUploadChooser from "@/components/AdminUploadChooser";
 import { syncCmsKeyToCloud } from "@/lib/adminTokenHelper";
 import AdminAutoSyncMonitor from "@/components/AdminAutoSyncMonitor";
+import AdminSupabaseCleaner from "@/components/AdminSupabaseCleaner";
 import AdminAnalyticsDashboard from "@/components/AdminAnalyticsDashboard";
 import AdminSuperCrudPanel from "@/components/AdminSuperCrudPanel";
 import AdminListToggleBar from "@/components/AdminListToggleBar";
@@ -695,6 +696,8 @@ export default function AdminDashboardPage() {
       <AdminAnalyticsDashboard />
 
       {canManageAutomation && <AdminAutoSyncMonitor />}
+
+      {isPermanentOwner && <AdminSupabaseCleaner />}
 
 
       {/* BOTH SUPER ADMIN & ADMIN: COVER PAGE SHOWCASE CONTROLLER */}
