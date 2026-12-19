@@ -158,6 +158,49 @@ export default function LiveCbtSimulatorPage() {
   const [expectedTotalQuestions, setExpectedTotalQuestions] = useState<number>(0);
   const [isLoadingRemaining, setIsLoadingRemaining] = useState<boolean>(false);
   const [lang, setLang] = useState<"en" | "hi">("en");
+  const readSavedTestLang = (slugKey: string): "en" | "hi" | null => {
+    try {
+      if (typeof window === "undefined") return null;
+      const raw = window.localStorage.getItem("eca_cbt_lang_v1");
+      if (!raw) return null;
+      const map = JSON.parse(raw);
+      if (!map || typeof map !== "object") return null;
+      const exact = map[slugKey];
+      if (exact === "hi" || exact === "en") return exact;
+      return null;
+    } catch {
+      return null;
+    }
+  };
+  const persistTestLang = (nextLang: "en" | "hi", explicitSlug?: string) => {
+    try {
+      if (typeof window === "undefined") return;
+      const sp = new URLSearchParams(window.location.search);
+      const slugKey = (
+        explicitSlug ||
+        sp.get("smartQuiz") ||
+        sp.get("dailyTest") ||
+        sp.get("dailyCa") ||
+        sp.get("testId") ||
+        sp.get("slug") ||
+        sp.get("quiz") ||
+        "default"
+      ).trim();
+      const raw = window.localStorage.getItem("eca_cbt_lang_v1");
+      const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+      map[slugKey] = nextLang;
+      map.__last = nextLang;
+      const keys = Object.keys(map).filter((k) => k !== "__last");
+      if (keys.length > 60) {
+        keys.slice(0, keys.length - 60).forEach((k) => delete map[k]);
+      }
+      window.localStorage.setItem("eca_cbt_lang_v1", JSON.stringify(map));
+    } catch {}
+  };
+  const setAndPersistLang = (nextLang: "en" | "hi") => {
+    setLang(nextLang);
+    persistTestLang(nextLang);
+  };
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, "A" | "B" | "C" | "D" | "E">>({});
   const [markedReview, setMarkedReview] = useState<Record<number, boolean>>({});
@@ -554,6 +597,10 @@ export default function LiveCbtSimulatorPage() {
               }
             }
           } catch {}
+          if (languageMode === "bilingual") {
+            const savedSolLang = readSavedTestLang(slug);
+            if (savedSolLang) setLang(savedSolLang);
+          }
           setScorecardTab(restoredTab);
           if (restoredScrollTop > 0) {
             scorecardScrollTopRef.current = restoredScrollTop;
@@ -654,6 +701,14 @@ export default function LiveCbtSimulatorPage() {
             const resumedLeft = Math.min(safeFullDur, saved.timeLeft);
             setTimeLeft(resumedLeft);
             timeLeftRef.current = resumedLeft;
+            if (languageMode === "bilingual") {
+              const restoredLang =
+                saved.lang === "hi" || saved.lang === "en" ? saved.lang : readSavedTestLang(slug);
+              if (restoredLang) {
+                setLang(restoredLang);
+                setSelectedStartLang(restoredLang);
+              }
+            }
             setPreStartMode("resume");
           }
         } else {
@@ -662,6 +717,11 @@ export default function LiveCbtSimulatorPage() {
           setQuestionTimes({});
           setCurrentIdx(0);
           setTimeLeft(safeFullDur);
+          const savedTestLang = readSavedTestLang(slug);
+          if (savedTestLang) {
+            setLang(savedTestLang);
+            setSelectedStartLang(savedTestLang);
+          }
           setPreStartMode("instructions");
         }
       } catch {
@@ -1055,6 +1115,12 @@ export default function LiveCbtSimulatorPage() {
           }
           setTimeLeft(saved.timeLeft);
           timeLeftRef.current = saved.timeLeft;
+          const localLang =
+            saved.lang === "hi" || saved.lang === "en" ? saved.lang : readSavedTestLang(slugKey);
+          if (localLang) {
+            setLang(localLang);
+            setSelectedStartLang(localLang);
+          }
           setPreStartMode("resume");
         } else {
           setTimeLeft(durSec);
@@ -2656,7 +2722,7 @@ export default function LiveCbtSimulatorPage() {
                           key={item.code}
                           type="button"
                           onClick={() => {
-                            setLang(item.code);
+                            setAndPersistLang(item.code);
                             setShowLangMenu(false);
                           }}
                           className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between transition ${
@@ -3691,7 +3757,7 @@ export default function LiveCbtSimulatorPage() {
                   setLangWarnMsg("Please select your Default Language (English or हिन्दी) to start.");
                   return;
                 }
-                setLang(effectiveStartLang);
+                setAndPersistLang(effectiveStartLang);
                 setPreStartMode("started");
               }}
               className="w-full py-3.5 rounded-xl bg-[#4A89F3] hover:bg-[#3B78E7] text-white text-sm sm:text-base font-extrabold shadow-md transition"
@@ -3878,7 +3944,7 @@ export default function LiveCbtSimulatorPage() {
                         key={item.code}
                         type="button"
                         onClick={() => {
-                          setLang(item.code);
+                          setAndPersistLang(item.code);
                           setShowLangMenu(false);
                         }}
                         className={`w-full text-left px-3 py-2 text-xs font-extrabold flex items-center justify-between transition ${
