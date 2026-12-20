@@ -13,9 +13,6 @@ function triggerNativeLinkDownload(downloadUrl: string, filename: string): void 
   a.href = downloadUrl;
   a.download = filename;
   a.rel = "noopener noreferrer";
-  if (isIosDevice()) {
-    a.target = "_blank";
-  }
   a.style.display = "none";
   document.body.appendChild(a);
   a.click();
