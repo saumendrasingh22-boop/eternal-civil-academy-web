@@ -1,4 +1,4 @@
-import base64
+﻿import base64
 import html
 import io
 import logging
@@ -2415,8 +2415,8 @@ def _render_single_lang_question_chunk_html(
 
     lang_attr = "hi" if is_hi else "en"
     font_fam = '"Noto Sans Devanagari", "Noto Sans", sans-serif' if is_hi else '"Noto Sans", "Noto Sans Devanagari", sans-serif'
-    sl_fs = "11.0pt" if is_hi else "10.5pt"
-    sl_lh = "1.44" if is_hi else "1.38"
+    sl_fs = "13.0pt" if is_hi else "12.0pt"
+    sl_lh = "1.42" if is_hi else "1.34"
     return f"""<!DOCTYPE html>
 <html lang="{lang_attr}">
 <head>
