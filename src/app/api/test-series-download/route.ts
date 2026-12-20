@@ -438,7 +438,38 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Direct 302 redirect to GitHub CDN / signed S3 URL: bypasses Vercel 4.5 MB body cap & saves 100% bandwidth
+    // Proxy-stream PDFs <= 4.2 MB directly from eternalcivilacademy.com so Indian mobile networks
+    // (Jio/Airtel 5G+ IPv6 where github.com can return ERR_ADDRESS_UNREACHABLE) NEVER touch github.com!
+    // Automatically falls back to 302 redirect only for rare oversized (> 4.2 MB) files.
+    const MAX_PROXY_BYTES = 4_200_000;
+    try {
+      const upstream = await fetch(resolvedUrl, {
+        headers: { "User-Agent": "ECA-PDF-Downloader/2.0" },
+        redirect: "follow",
+        cache: "no-store",
+      });
+      if (upstream.ok && upstream.body) {
+        const lenHeader = Number(upstream.headers.get("content-length") || "0");
+        if (lenHeader > 0 && lenHeader <= MAX_PROXY_BYTES) {
+          const safeFilename = downloadName.replace(/[^A-Za-z0-9._-]/g, "_");
+          return new NextResponse(upstream.body, {
+            status: 200,
+            headers: {
+              "Content-Type": "application/pdf",
+              "Content-Disposition": `attachment; filename="${safeFilename}"`,
+              "Content-Length": String(lenHeader),
+              "Cache-Control": "private, no-store",
+              "X-Content-Type-Options": "nosniff",
+            },
+          });
+        }
+        try {
+          await upstream.body.cancel();
+        } catch {}
+      }
+    } catch {}
+
+    // Fallback 302 redirect for rare oversized (> 4.2 MB) files or unexpected upstream stream errors
     const res = NextResponse.redirect(resolvedUrl, 302);
     res.headers.set("Cache-Control", "private, no-store");
     return res;
