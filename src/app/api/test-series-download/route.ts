@@ -288,7 +288,7 @@ export async function GET(req: NextRequest) {
         const freeOpen = Boolean(test.isDemoFree || test.manualOverride === "force_unlocked" || Number(program.priceInr) <= 0);
         if (!freeOpen) {
           let paidVerified = false;
-          if (/^(\d{12}|pay_[A-Za-z0-9]+|COUPON_[A-Za-z0-9_-]+)$/.test(utr)) {
+          if (utr && /^[A-Za-z0-9_.:-]{4,120}$/.test(utr)) {
             const { data: ord } = await sb
               .from("upi_orders")
               .select("id, item_id, utr_number, is_approved")
@@ -349,6 +349,23 @@ export async function GET(req: NextRequest) {
                     is_approved: true,
                   });
                 }
+              }
+            }
+            if (!paidVerified && utr.startsWith("FREE_GRANT_")) {
+              const { data: gData } = await sb
+                .from("site_cms_state")
+                .select("state_value")
+                .eq("state_key", "direct_free_grants_v1")
+                .maybeSingle();
+              const gList = Array.isArray(gData?.state_value) ? gData.state_value : [];
+              const matchedGrant = gList.find(
+                (g: any) =>
+                  g?.isActive !== false &&
+                  String(g?.paymentRef || "").trim() === utr &&
+                  (!g?.itemId || String(g.itemId) === String(program.id))
+              );
+              if (matchedGrant) {
+                paidVerified = true;
               }
             }
           }
