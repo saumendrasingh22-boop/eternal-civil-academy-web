@@ -21,6 +21,7 @@ import {
   Timer,
   FileDown,
   Award,
+  Loader2,
 } from "lucide-react";
 import {
   formatIstDateOnly,
@@ -818,7 +819,7 @@ export default function ProTestSeriesShowcase({
 
   const [downloadingPdfKey, setDownloadingPdfKey] = useState<string>("");
 
-  const downloadTestPdf = async (
+  const downloadTestPdf = (
     programId: string,
     testId: string,
     variant: "qEn" | "qHi" | "sEn" | "sHi" | "schedule",
@@ -827,25 +828,24 @@ export default function ProTestSeriesShowcase({
     const busyKey = `${programId}:${testId}:${variant}`;
     if (downloadingPdfKey === busyKey) return;
     setDownloadingPdfKey(busyKey);
-    try {
-      const params = new URLSearchParams({ programId, variant, _t: String(Date.now()) });
-      if (testId) params.set("testId", testId);
-      if (utr) params.set("utr", utr);
-      const url = `/api/test-series-download?${params.toString()}`;
-      const fallbackName =
-        variant === "sHi"
-          ? "ECA_Vyakhya_Hindi.pdf"
-          : variant === "sEn"
-          ? "ECA_Solutions_English.pdf"
-          : variant === "qHi"
-          ? "ECA_Question_Paper_Hindi.pdf"
-          : variant === "schedule"
-          ? "ECA_Test_Series_Schedule.pdf"
-          : "ECA_Question_Paper.pdf";
-      await silentDownloadPdf(url, fallbackName);
-    } finally {
+    const params = new URLSearchParams({ programId, variant, _t: String(Date.now()) });
+    if (testId) params.set("testId", testId);
+    if (utr) params.set("utr", utr);
+    const url = `/api/test-series-download?${params.toString()}`;
+    const fallbackName =
+      variant === "sHi"
+        ? "ECA_Vyakhya_Hindi.pdf"
+        : variant === "sEn"
+        ? "ECA_Solutions_English.pdf"
+        : variant === "qHi"
+        ? "ECA_Question_Paper_Hindi.pdf"
+        : variant === "schedule"
+        ? "ECA_Test_Series_Schedule.pdf"
+        : "ECA_Question_Paper.pdf";
+    void silentDownloadPdf(url, fallbackName);
+    window.setTimeout(() => {
       setDownloadingPdfKey((cur) => (cur === busyKey ? "" : cur));
-    }
+    }, 1200);
   };
 
   if (loading) {
@@ -864,8 +864,8 @@ export default function ProTestSeriesShowcase({
         </div>
         <p className="text-xs text-slate-600">
           {isHi
-            ? "एडमिन पैनल (/admin) से नई टेस्ट सीरीज़ और उसका डेट-वाइज़ शेड्यूल जोड़ें।"
-            : "Create your first scheduled Test Series from the Admin Panel (/admin) to display it here."}
+            ? "नई शेड्यूल्ड टेस्ट सीरीज़ जल्द ही लाइव होंगी। कृपया थोड़ी देर बाद पुनः देखें।"
+            : "New scheduled UPSC & State PCS Test Series are being published shortly."}
         </p>
       </div>
     );
@@ -1447,7 +1447,7 @@ export default function ProTestSeriesShowcase({
                                     onClick={() => downloadTestPdf(activeProgram.id, t.id, "qEn", unlockState.utr)}
                                     className="eca-card-outline-btn flex-1 sm:flex-none inline-flex items-center justify-center gap-1 text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                                   >
-                                    <Download className="w-3 h-3 shrink-0" />
+                                    {downloadingPdfKey === `${activeProgram.id}:${t.id}:qEn` ? <Loader2 className="w-3 h-3 shrink-0 animate-spin" /> : <Download className="w-3 h-3 shrink-0" />}
                                     <span>{!(t.hasQuestionPdfHi || t.questionPdfHiUrl) ? "Q. Paper PDF" : "Q-PDF (EN)"}</span>
                                   </button>
                                 ) : (
@@ -1464,7 +1464,7 @@ export default function ProTestSeriesShowcase({
                                     onClick={() => downloadTestPdf(activeProgram.id, t.id, "qHi", unlockState.utr)}
                                     className="eca-card-outline-btn flex-1 sm:flex-none inline-flex items-center justify-center gap-1 text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                                   >
-                                    <Download className="w-3 h-3 shrink-0" />
+                                    {downloadingPdfKey === `${activeProgram.id}:${t.id}:qHi` ? <Loader2 className="w-3 h-3 shrink-0 animate-spin" /> : <Download className="w-3 h-3 shrink-0" />}
                                     <span>प्रश्न PDF (HI)</span>
                                   </button>
                                 ) : (
@@ -1481,7 +1481,7 @@ export default function ProTestSeriesShowcase({
                                     onClick={() => downloadTestPdf(activeProgram.id, t.id, "sHi", unlockState.utr)}
                                     className="eca-card-outline-btn flex-1 sm:flex-none inline-flex items-center justify-center gap-1 text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                                   >
-                                    <FileText className="w-3 h-3 shrink-0" />
+                                    {downloadingPdfKey === `${activeProgram.id}:${t.id}:sHi` ? <Loader2 className="w-3 h-3 shrink-0 animate-spin" /> : <FileText className="w-3 h-3 shrink-0" />}
                                     <span>व्याख्या PDF (HI)</span>
                                   </button>
                                 ) : (
@@ -1498,7 +1498,7 @@ export default function ProTestSeriesShowcase({
                                     onClick={() => downloadTestPdf(activeProgram.id, t.id, "sEn", unlockState.utr)}
                                     className="eca-card-outline-btn flex-1 sm:flex-none inline-flex items-center justify-center gap-1 text-[10.5px] sm:text-[11px] font-extrabold px-2 sm:px-2.5 py-1.5 rounded-lg transition whitespace-nowrap"
                                   >
-                                    <FileText className="w-3 h-3 shrink-0" />
+                                    {downloadingPdfKey === `${activeProgram.id}:${t.id}:sEn` ? <Loader2 className="w-3 h-3 shrink-0 animate-spin" /> : <FileText className="w-3 h-3 shrink-0" />}
                                     <span>Sol-PDF (EN)</span>
                                   </button>
                                 ) : (

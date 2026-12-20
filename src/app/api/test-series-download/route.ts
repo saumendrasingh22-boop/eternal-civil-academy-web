@@ -7,6 +7,24 @@ export const fetchCache = "force-no-store";
 
 const STATE_KEY = "test_series_programs_v1";
 
+// Short in-memory server caches so warm Lambda hits resolve in ~50-150ms instead of 3-6s
+let _programsCache: { data: TestSeriesProgram[]; expiresAt: number } | null = null;
+const _resolvedGhUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+async function getCachedPrograms(sb: any, forceFresh = false): Promise<TestSeriesProgram[]> {
+  if (!forceFresh && _programsCache && Date.now() < _programsCache.expiresAt) {
+    return _programsCache.data;
+  }
+  const { data } = await sb
+    .from("site_cms_state")
+    .select("state_value")
+    .eq("state_key", STATE_KEY)
+    .maybeSingle();
+  const list: TestSeriesProgram[] = Array.isArray(data?.state_value) ? data.state_value : [];
+  _programsCache = { data: list, expiresAt: Date.now() + 60_000 };
+  return list;
+}
+
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -42,13 +60,24 @@ async function resolveGithubReleasePdfUrl(targetUrl: string): Promise<string | n
   );
   if (!m) return targetUrl;
 
+  const cached = _resolvedGhUrlCache.get(targetUrl);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.url;
+  }
+
   const [, owner, repo, tag, rawFilename] = m;
   const filename = decodeURIComponent(rawFilename);
 
-  // Fast path: check if public URL is live (HEAD only, no PDF bytes downloaded)
+  // Fast path: HEAD with redirect:"manual" (~120ms vs 2-3s following S3 redirect)
   try {
-    const head = await fetch(targetUrl, { method: "HEAD", redirect: "follow", cache: "no-store" });
-    if (head.ok) {
+    const head = await fetch(targetUrl, { method: "HEAD", redirect: "manual", cache: "no-store" });
+    if (head.status >= 200 && head.status < 400) {
+      const loc = head.headers.get("location");
+      if (head.status >= 300 && loc && /^https:\/\//i.test(loc)) {
+        _resolvedGhUrlCache.set(targetUrl, { url: loc, expiresAt: Date.now() + 45_000 });
+        return loc;
+      }
+      _resolvedGhUrlCache.set(targetUrl, { url: targetUrl, expiresAt: Date.now() + 300_000 });
       return targetUrl;
     }
   } catch {}
@@ -90,12 +119,17 @@ async function resolveGithubReleasePdfUrl(targetUrl: string): Promise<string | n
 
     if (!matched) return null;
 
-    // If public browser_download_url works, return it directly
+    // If public browser_download_url works, return it directly (fast manual redirect check)
     const dlUrl = String(matched.browser_download_url || "");
-    if (dlUrl) {
+    if (dlUrl && dlUrl !== targetUrl) {
       try {
-        const h2 = await fetch(dlUrl, { method: "HEAD", redirect: "follow", cache: "no-store" });
-        if (h2.ok) return dlUrl;
+        const h2 = await fetch(dlUrl, { method: "HEAD", redirect: "manual", cache: "no-store" });
+        if (h2.status >= 200 && h2.status < 400) {
+          const loc2 = h2.headers.get("location");
+          const best = h2.status >= 300 && loc2 && /^https:\/\//i.test(loc2) ? loc2 : dlUrl;
+          _resolvedGhUrlCache.set(targetUrl, { url: best, expiresAt: Date.now() + (best === dlUrl ? 300_000 : 45_000) });
+          return best;
+        }
       } catch {}
     }
 
@@ -114,7 +148,10 @@ async function resolveGithubReleasePdfUrl(targetUrl: string): Promise<string | n
         }
       );
       const signedLoc = assetRes.headers.get("location");
-      if (signedLoc) return signedLoc;
+      if (signedLoc) {
+        _resolvedGhUrlCache.set(targetUrl, { url: signedLoc, expiresAt: Date.now() + 45_000 });
+        return signedLoc;
+      }
     }
   } catch {}
 
@@ -225,13 +262,12 @@ export async function GET(req: NextRequest) {
     const sb = getSupabaseAdmin();
     if (!sb) return NextResponse.json({ error: "Database unavailable" }, { status: 500 });
 
-    const { data } = await sb
-      .from("site_cms_state")
-      .select("state_value")
-      .eq("state_key", STATE_KEY)
-      .maybeSingle();
-    const programs: TestSeriesProgram[] = Array.isArray(data?.state_value) ? data.state_value : [];
-    const program = programs.find((p) => p.id === programId || p.slug === programId);
+    let programs = await getCachedPrograms(sb, false);
+    let program = programs.find((p) => p.id === programId || p.slug === programId);
+    if (!program || (testId && !(program.tests || []).some((t) => t.id === testId))) {
+      programs = await getCachedPrograms(sb, true);
+      program = programs.find((p) => p.id === programId || p.slug === programId);
+    }
     if (!program) {
       return NextResponse.json({ error: "Test series not found" }, { status: 404 });
     }
