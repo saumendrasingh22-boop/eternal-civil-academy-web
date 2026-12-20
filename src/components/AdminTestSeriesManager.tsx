@@ -716,14 +716,76 @@ export default function AdminTestSeriesManager() {
 
   const runHealthCheck = async () => {
     setHealthLoading(true);
+    setStatusMsg("");
     try {
-      const res = await fetch("/api/smart-quizzes?_t=" + Date.now(), { cache: "no-store" });
-      const data = res.ok ? await res.json() : {};
-      const quizSlugs = new Set<string>(
-        (Array.isArray(data?.quizzes) ? data.quizzes : [])
-          .filter((q: any) => q?.slug && Number(q?.questionCount || q?.questions?.length || 0) > 0)
-          .map((q: any) => String(q.slug).toLowerCase())
-      );
+      const quizSlugs = new Set<string>();
+      let bulkOk = false;
+
+      // 1. Try bulk list with 1 automatic retry (prevents false "all missing" on cold-start/timeout)
+      for (let attempt = 0; attempt < 2 && !bulkOk; attempt++) {
+        try {
+          const res = await fetch("/api/smart-quizzes?_t=" + Date.now(), { cache: "no-store" });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data?.quizzes)) {
+              for (const q of data.quizzes) {
+                if (q?.slug && Number(q?.questionCount || q?.questions?.length || 0) > 0) {
+                  quizSlugs.add(String(q.slug).toLowerCase());
+                }
+              }
+              bulkOk = true;
+            }
+          }
+        } catch {}
+      }
+
+      // 2. Collect all slugs not yet confirmed and double-verify them individually via fast sharded lookup
+      const unverifiedSlugs = new Set<string>();
+      for (const prog of programs) {
+        const tests = Array.isArray(prog.tests) ? prog.tests : [];
+        for (const t of tests) {
+          const slug = String(t.linkedSmartQuizSlug || "").trim();
+          if (slug && !quizSlugs.has(slug.toLowerCase())) {
+            unverifiedSlugs.add(slug);
+          }
+        }
+      }
+
+      const slugList = Array.from(unverifiedSlugs);
+      let directNetworkFailures = 0;
+      const BATCH_SIZE = 6;
+      for (let i = 0; i < slugList.length; i += BATCH_SIZE) {
+        const batch = slugList.slice(i, i + BATCH_SIZE);
+        await Promise.all(
+          batch.map(async (slug) => {
+            try {
+              const r = await fetch(
+                `/api/smart-quizzes?slug=${encodeURIComponent(slug)}&limit=1&_t=${Date.now()}`,
+                { cache: "no-store" }
+              );
+              if (!r.ok) {
+                directNetworkFailures += 1;
+                return;
+              }
+              const d = await r.json();
+              const q = d?.quiz;
+              const qCount = Number(q?.totalQuestions || q?.questionCount || q?.questions?.length || 0);
+              if (q && qCount > 0) {
+                quizSlugs.add(slug.toLowerCase());
+              }
+            } catch {
+              directNetworkFailures += 1;
+            }
+          })
+        );
+      }
+
+      // If bulk failed AND direct checks also failed due to network/server error, abort cleanly instead of false alarms
+      if (!bulkOk && slugList.length > 0 && directNetworkFailures === slugList.length) {
+        setStatusMsg("Health check could not reach the quiz database (timeout/network). Please try again.");
+        return;
+      }
+
       let totalTests = 0;
       const issues: { programId: string; testId: string; series: string; test: string; problems: string[] }[] = [];
       for (const prog of programs) {
@@ -732,15 +794,21 @@ export default function AdminTestSeriesManager() {
           totalTests += 1;
           const probs: string[] = [];
           const slug = String(t.linkedSmartQuizSlug || "").trim();
-          if (!slug) {
-            probs.push("Missing CBT Quiz Slug");
-          } else if (!quizSlugs.has(slug.toLowerCase())) {
-            probs.push(`CBT JSON Missing (${slug})`);
-          }
           const hasQ = Boolean(t.hasQuestionPdfEn || t.questionPdfEnUrl || t.hasQuestionPdfHi || t.questionPdfHiUrl);
           const hasS = Boolean(t.hasSolutionPdfEn || t.solutionPdfEnUrl || t.hasSolutionPdfHi || t.solutionPdfHiUrl);
-          if (!hasQ) probs.push("Question PDF Missing");
-          if (!hasS) probs.push("Solution PDF Missing");
+
+          if (!slug && !hasQ && !hasS && (!t.pdfBuildStatus || t.pdfBuildStatus === "idle")) {
+            probs.push("Not Built Yet (Idle)");
+          } else {
+            if (!slug) {
+              probs.push("Missing CBT Quiz Slug");
+            } else if (!quizSlugs.has(slug.toLowerCase())) {
+              probs.push(`CBT JSON Missing (${slug})`);
+            }
+            if (!hasQ) probs.push("Question PDF Missing");
+            if (!hasS) probs.push("Solution PDF Missing");
+          }
+
           if (probs.length > 0) {
             issues.push({
               programId: prog.id,
@@ -758,7 +826,7 @@ export default function AdminTestSeriesManager() {
         issues,
       });
     } catch {
-      setStatusMsg("Health check failed. Please try again.");
+      setStatusMsg("Health check failed due to a network error. Please try again.");
     } finally {
       setHealthLoading(false);
     }
@@ -852,7 +920,7 @@ export default function AdminTestSeriesManager() {
                 <div className="font-extrabold">
                   {healthReport.issues.length === 0
                     ? `All ${healthReport.totalTests} tests are 100% healthy (JSON + PDFs present)!`
-                    : `Health Check (${healthReport.checkedAt}): ${healthReport.issues.length} of ${healthReport.totalTests} tests have missing JSON or PDFs`}
+                    : `Health Check (${healthReport.checkedAt}): ${healthReport.totalTests - healthReport.issues.length}/${healthReport.totalTests} healthy • ${healthReport.issues.length} need attention`}
                 </div>
                 <button
                   type="button"
