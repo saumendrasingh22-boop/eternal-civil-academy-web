@@ -2323,13 +2323,50 @@ def build_test_question_paper_pdf(
     ).write_pdf(str(p_front))
     part_files.append(p_front)
 
-    for idx in range(0, len(questions), CHUNK_SIZE_QUESTIONS):
-        chunk = questions[idx : idx + CHUNK_SIZE_QUESTIONS]
+    def _is_hi_only_q(item: QuestionItem) -> bool:
+        has_en = bool((item.en_body or "").strip()) or any(bool(str(v or "").strip()) for v in (item.en_options or {}).values())
+        has_hi = bool((item.hi_body or "").strip()) or any(bool(str(v or "").strip()) for v in (item.hi_options or {}).values())
+        return has_hi and not has_en
+
+    # Detect trailing Hindi-only section (e.g. RO/ARO Full-Length Part 2: Q.141-200)
+    # so it renders in authentic 2-column Hindi booklet flow (13.0pt, 1-60) with ZERO empty column!
+    hi_split_idx = len(questions)
+    while hi_split_idx > 0 and _is_hi_only_q(questions[hi_split_idx - 1]):
+        hi_split_idx -= 1
+
+    bilingual_qs = questions[:hi_split_idx] if hi_split_idx > 0 else questions
+    trailing_hi_qs = questions[hi_split_idx:] if hi_split_idx > 0 and hi_split_idx < len(questions) else []
+
+    for idx in range(0, len(bilingual_qs), CHUNK_SIZE_QUESTIONS):
+        chunk = bilingual_qs[idx : idx + CHUNK_SIZE_QUESTIONS]
         p_chunk = TMP_DIR / f"{out_path.stem}_chunk_{idx}.pdf"
         HTML(string=_render_question_chunk_html(chunk, right_title)).write_pdf(
             str(p_chunk)
         )
         part_files.append(p_chunk)
+
+    if trailing_hi_qs:
+        renumbered_hi = [
+            QuestionItem(
+                q_no=i + 1,
+                hi_body=q.hi_body,
+                hi_options=q.hi_options,
+                en_body="",
+                en_options={},
+                answer=q.answer,
+                exp_hi=q.exp_hi,
+                exp_en="",
+            )
+            for i, q in enumerate(trailing_hi_qs)
+        ]
+        hi_banner = f"भाग 2 : सामान्य हिंदी (प्रश्न संख्या 1 से {len(renumbered_hi)})"
+        p_hi_part = TMP_DIR / f"{out_path.stem}_part2_hindi.pdf"
+        HTML(
+            string=_render_single_lang_question_chunk_html(
+                renumbered_hi, "hi", right_title, section_banner=hi_banner
+            )
+        ).write_pdf(str(p_hi_part))
+        part_files.append(p_hi_part)
 
     p_rough = TMP_DIR / f"{out_path.stem}_rough.pdf"
     HTML(string=_build_rough_pages_html(right_title, count=2)).write_pdf(str(p_rough))
@@ -2435,7 +2472,7 @@ _TAUTOLOGY_OPT_RE = re.compile(
 
 
 def _render_single_lang_question_chunk_html(
-    questions: list[QuestionItem], lang: str, right_title: str = ""
+    questions: list[QuestionItem], lang: str, right_title: str = "", section_banner: str = ""
 ) -> str:
     """Renders authentic 2-column continuous booklet pages for Hindi-Only (Samanya Hindi) or English-Only (CSAT) papers."""
     is_hi = lang == "hi"
@@ -2642,6 +2679,7 @@ body {{
 </head>
 <body>
 {_running_chrome_html(right_title)}
+{f'<div style="width:100%; text-align:center; padding:2.2mm 3mm; margin:0 0 3.5mm 0; border-top:1.3pt solid #0B1B3D; border-bottom:1.3pt solid #0B1B3D; background:#f8fafc; font-size:13.5pt; font-weight:800; color:#0B1B3D; letter-spacing:0.3px;">{html.escape(section_banner)}</div>' if section_banner else ''}
 <div class="sl-flow">
 {"".join(blocks)}
 </div>
