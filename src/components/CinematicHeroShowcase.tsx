@@ -111,10 +111,11 @@ export default function CinematicHeroShowcase({
       l2.style.fontSize = prev2;
 
       if (w1 > 0 && w2 > 0) {
-        const s1 = Math.max(12.5, Math.min(26, (targetW / w1) * 20));
-        const s2 = Math.max(15, Math.min(34, (targetW / w2) * 20));
-        setLine1Px(Number(s1.toFixed(2)));
-        setLine2Px(Number(s2.toFixed(2)));
+        const maxW = Math.max(w1, w2);
+        const uniform = Math.max(15, Math.min(32, (targetW / maxW) * 20));
+        const px = Number(uniform.toFixed(2));
+        setLine1Px(px);
+        setLine2Px(px);
       }
     };
 
@@ -295,20 +296,20 @@ export default function CinematicHeroShowcase({
                 ref={line1Ref}
                 className="eca-hero-h1-base block whitespace-nowrap"
                 style={{
-                  fontSize: line1Px ? `${line1Px}px` : "clamp(14.5px, 4.45vw, 24px)",
+                  fontSize: line1Px ? `${line1Px}px` : "clamp(18px, 5.6vw, 30px)",
                 }}
               >
-                India&apos;s Smartest{" "}
-                <span className="eca-hero-h1-accent">Test Series &amp; Guidance</span>
+                India&apos;s Best{" "}
+                <span className="eca-hero-h1-accent">Test Series</span>
               </span>
               <span
                 ref={line2Ref}
                 className="eca-hero-h1-base block whitespace-nowrap mt-0.5"
                 style={{
-                  fontSize: line2Px ? `${line2Px}px` : "clamp(19.5px, 6.05vw, 31px)",
+                  fontSize: line2Px ? `${line2Px}px` : "clamp(18px, 5.6vw, 30px)",
                 }}
               >
-                for <span className="eca-hero-h1-exam">UPSC &amp; State PCS Exams.</span>
+                for <span className="eca-hero-h1-exam">UPSC &amp; State PCS</span>
               </span>
             </h1>
 
@@ -349,7 +350,7 @@ export default function CinematicHeroShowcase({
               </Link>
 
               <Link
-                href="/material?tab=daily-pdf"
+                href="/daily-current-affairs-pdf"
                 className="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-white hover:bg-[#FFF7ED] text-[#0B1B3D] border-2 border-[#0B1B3D]/25 hover:border-[#FF9933] text-[11px] sm:text-[13px] font-extrabold px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl transition whitespace-nowrap"
               >
                 <span>Free Daily CA PDF</span>
@@ -399,7 +400,7 @@ export default function CinematicHeroShowcase({
           </div>
 
           {/* RIGHT COLUMN (7 cols on lg): Zero-Clipping Auto-Scaled 640x430 Studio Artboard (Zero CLS / Zero Mobile Jump) */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7" data-nosnippet>
             <div
               ref={hostRef}
               className="w-full max-w-[640px] mx-auto relative overflow-hidden"
