@@ -27,6 +27,7 @@ import {
   formatIstDateOnly,
   formatIstDateTime,
   isScheduleSoon,
+  isProgramPurchaseOpen,
   isTestTimeReached,
   type ScheduledSeriesTest,
   type TestSeriesProgram,
@@ -886,6 +887,10 @@ export default function ProTestSeriesShowcase({
   if (activeProgram) {
     const unlockState = getItemUnlockState(activeProgram.id);
     const isSeriesPaidUnlocked = unlockState.status === "approved" || activeProgram.priceInr === 0;
+    const isPurchaseOpen = isProgramPurchaseOpen(activeProgram);
+    const purchaseOpenText = activeProgram.purchaseOpenAtIso
+      ? formatIstDateTime(activeProgram.purchaseOpenAtIso)
+      : "";
     const tests = (activeProgram.tests || []).slice().sort((a, b) => a.testNumber - b.testNumber);
 
     return (
@@ -909,7 +914,12 @@ export default function ProTestSeriesShowcase({
               </p>
             </div>
             <div className="shrink-0">
-              {activeProgram.customPaymentUrl ? (
+              {!isPurchaseOpen ? (
+                <div className="inline-flex items-center justify-center gap-1.5 bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold px-4 py-2.5 rounded-xl">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  {isHi ? `एडमिशन ${purchaseOpenText} को खुलेंगे` : `Admissions Open ${purchaseOpenText}`}
+                </div>
+              ) : activeProgram.customPaymentUrl ? (
                 <a
                   href={activeProgram.customPaymentUrl}
                   target="_blank"
@@ -1003,7 +1013,12 @@ export default function ProTestSeriesShowcase({
                       <span className="text-[11px] text-slate-300 line-through leading-none">₹{activeProgram.originalPriceInr}</span>
                     )}
                   </div>
-                  {activeProgram.customPaymentUrl ? (
+                  {!isPurchaseOpen ? (
+                    <div className="inline-flex items-center justify-center gap-1.5 bg-amber-400/20 border border-amber-300/60 text-amber-100 text-[11px] font-extrabold px-3 py-1.5 rounded-lg">
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
+                      {isHi ? `खुलने की तिथि: ${purchaseOpenText}` : `Opens ${purchaseOpenText}`}
+                    </div>
+                  ) : activeProgram.customPaymentUrl ? (
                     <a
                       href={activeProgram.customPaymentUrl}
                       target="_blank"
@@ -1308,7 +1323,12 @@ export default function ProTestSeriesShowcase({
                       </div>
                     ) : !canAccess ? (
                       <div className="w-fit">
-                        {activeProgram.customPaymentUrl ? (
+                        {!isPurchaseOpen ? (
+                          <div className="inline-flex items-center justify-center gap-1.5 bg-amber-50 border border-amber-300 text-amber-900 text-xs font-extrabold px-3.5 py-2 rounded-xl">
+                            <Lock className="w-3.5 h-3.5 shrink-0" />
+                            {isHi ? `खरीद ${purchaseOpenText} को खुलेगी` : `Purchase Opens ${purchaseOpenText}`}
+                          </div>
+                        ) : activeProgram.customPaymentUrl ? (
                           <a
                             href={activeProgram.customPaymentUrl}
                             target="_blank"

@@ -54,6 +54,7 @@ export interface TestSeriesProgram {
   sectionalTestsCount?: number;
   fullLengthTestsCount?: number;
   customPaymentUrl?: string;
+  purchaseOpenAtIso?: string;
   schedulePdfUrl?: string;
   scheduleStorage?: PdfStorageMode;
   isPublished: boolean;
@@ -66,6 +67,17 @@ export const SCHEDULE_SOON_VALUE = "SOON";
 
 export function isScheduleSoon(iso?: string): boolean {
   return String(iso || "").trim().toUpperCase() === SCHEDULE_SOON_VALUE;
+}
+
+export function isProgramPurchaseOpen(
+  program: Pick<TestSeriesProgram, "purchaseOpenAtIso">,
+  nowMs: number = Date.now()
+): boolean {
+  const raw = String(program?.purchaseOpenAtIso || "").trim();
+  if (!raw) return true;
+  const ts = Date.parse(raw);
+  if (Number.isNaN(ts)) return true;
+  return nowMs >= ts;
 }
 
 export function isTestTimeReached(test: ScheduledSeriesTest, nowMs: number = Date.now()): boolean {

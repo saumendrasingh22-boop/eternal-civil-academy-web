@@ -1310,6 +1310,36 @@ export default function AdminTestSeriesManager() {
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                   />
                 </div>
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-extrabold text-slate-700">
+                      🔒 Purchase Lock — Admissions Open Date &amp; Time (Optional, IST)
+                    </label>
+                    {editing.purchaseOpenAtIso && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing({ ...editing, purchaseOpenAtIso: undefined })}
+                        className="text-[11px] font-extrabold text-[#E60000] hover:underline"
+                      >
+                        Clear (Open Now)
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="datetime-local"
+                    value={editing.purchaseOpenAtIso ? isoToIstInput(editing.purchaseOpenAtIso) : ""}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        purchaseOpenAtIso: e.target.value ? istInputToIso(e.target.value) : undefined,
+                      })
+                    }
+                    className="w-full sm:w-72 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-[#0B1B3D]"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Leave blank to allow immediate purchase. If set, candidates cannot buy this Test Series until this exact date &amp; time.
+                  </p>
+                </div>
               </div>
             </details>
           </div>

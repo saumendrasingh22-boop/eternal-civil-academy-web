@@ -257,6 +257,7 @@ export async function POST(req: NextRequest) {
         priceInr: Math.max(0, Number(incoming.priceInr) || 0),
         originalPriceInr: incoming.originalPriceInr ? Number(incoming.originalPriceInr) : undefined,
         customPaymentUrl: (incoming.customPaymentUrl || "").trim() || undefined,
+        purchaseOpenAtIso: (incoming.purchaseOpenAtIso || "").trim() || undefined,
         isPublished: incoming.isPublished !== false,
         tests: (Array.isArray(incoming.tests) ? incoming.tests : []).map((t) => {
           const prevProg = existing.find((p) => p.id === (incoming.id || "") || p.slug === safeSlug);
