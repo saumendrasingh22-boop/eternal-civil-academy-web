@@ -1,4 +1,4 @@
-﻿import base64
+import base64
 import html
 import io
 import logging
@@ -1924,6 +1924,47 @@ def _render_question_chunk_html(questions: list[QuestionItem], right_title: str)
         else:
             en_fs, en_lh = 12.0, 1.34
             hi_fs, hi_lh = 13.0, 1.42
+
+        # RO/ARO Full-Length 200-Q guard: if a question has Hindi text ONLY (no English),
+        # render it cleanly full-width (colspan=2) in Hindi instead of leaving a blank left column.
+        has_en_q = bool((q.en_body or "").strip()) or any(bool(str(v or "").strip()) for v in (q.en_options or {}).values())
+        has_hi_q = bool((q.hi_body or "").strip()) or any(bool(str(v or "").strip()) for v in (q.hi_options or {}).values())
+        if has_hi_q and not has_en_q:
+            display_q_no = q.q_no - 140 if q.q_no > 140 else q.q_no
+            if q.q_no == 141:
+                rows_html.append(
+                    """
+                    <tr class="q-row">
+                        <td colspan="2" style="width:100%; padding:2.6mm 0 1.8mm 0; text-align:center; border-top:1.2pt solid #0B1B3D; border-bottom:1.2pt solid #0B1B3D; background:#f8fafc; font-size:13.0pt; font-weight:700; color:#0B1B3D; letter-spacing:0.3px;">
+                            भाग 2 : सामान्य हिंदी (प्रश्न संख्या 1 से 60)
+                        </td>
+                    </tr>
+                    """
+                )
+            hi_only_blks = _format_question_body_blocks(q.hi_body)
+            hi_grid = _is_short_grid_eligible(q.hi_options)
+            hi_only_opts = _render_option_blocks(q.hi_options, allow_grid=hi_grid)
+            single_micro: list[tuple[str, str]] = [(b, "body") for b in hi_only_blks] + [
+                (o, "opt_first" if idx == 0 else "opt") for idx, o in enumerate(hi_only_opts)
+            ]
+            total_sm = len(single_micro)
+            for s_idx, (h_part, kind) in enumerate(single_micro):
+                is_first = s_idx == 0
+                is_last = s_idx == total_sm - 1
+                extra_cls = " q-row-last" if is_last else ""
+                if kind == "opt_first":
+                    extra_cls += " q-row-optfirst"
+                num_hi = f'<div class="q-num-col">{display_q_no}.</div>' if is_first else ""
+                rows_html.append(
+                    f"""
+                    <tr class="q-row{extra_cls}">
+                        <td colspan="2" class="col-hi" style="width:100%; border-left:none; padding:0 0 0.45mm 0; font-size:13.0pt; line-height:1.42;">
+                            <div class="q-wrap">{num_hi}<div class="q-content-col">{h_part}</div></div>
+                        </td>
+                    </tr>
+                    """
+                )
+            continue
 
         # Decompose every question into clean full-width logical micro-rows
         # (Stem, each Statement/Match/AR row, each Option) so WeasyPrint wraps naturally

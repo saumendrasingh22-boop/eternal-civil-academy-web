@@ -238,6 +238,10 @@ export default function LiveCbtSimulatorPage() {
   const swipeTouchRef = React.useRef<{ x: number; y: number } | null>(null);
   const [languageMode, setLanguageMode] = useState<"bilingual" | "hi_only" | "en_only">("bilingual");
   const [isBpscSeries, setIsBpscSeries] = useState<boolean>(false);
+  const [isRoAroSeries, setIsRoAroSeries] = useState<boolean>(false);
+  const [roAroPaletteTab, setRoAroPaletteTab] = useState<1 | 2>(1);
+  const [showRoAroPart2Modal, setShowRoAroPart2Modal] = useState<boolean>(false);
+  const hasShownRoAroPart2ModalRef = React.useRef<boolean>(false);
   const [questionTimes, setQuestionTimes] = useState<Record<number, number>>({});
   const [savedQuestions, setSavedQuestions] = useState<Record<number, any>>({});
   const [isGuestUser, setIsGuestUser] = useState<boolean>(false);
@@ -802,6 +806,7 @@ export default function LiveCbtSimulatorPage() {
           }
           foundProgMatch = true;
           setIsBpscSeries(/\bbpsc\b/i.test(String(prog.examTag || "")));
+          setIsRoAroSeries(/ro[\s/-]*aro|review\s*officer|समीक्षा\s*अधिकारी/i.test(`${prog.examTag || ""} ${prog.titleEn || ""} ${prog.slug || ""}`));
           if (match.languageMode === "hi_only" || match.languageMode === "en_only") {
             resolvedLangMode = match.languageMode;
             setLanguageMode(match.languageMode);
@@ -839,6 +844,7 @@ export default function LiveCbtSimulatorPage() {
       setLanguageMode(initLangMode);
       if (cachedMeta?.examTag) {
         setIsBpscSeries(/\bbpsc\b/i.test(String(cachedMeta.examTag)));
+        setIsRoAroSeries(/ro[\s/-]*aro|review\s*officer|समीक्षा\s*अधिकारी/i.test(`${cachedMeta.examTag || ""} ${cachedMeta.titleEn || ""} ${cachedMeta.slug || ""}`));
       }
       if (initLangMode === "hi_only") setLang("hi");
       else if (initLangMode === "en_only") setLang("en");
@@ -933,6 +939,7 @@ export default function LiveCbtSimulatorPage() {
         );
         if (!foundProgMatch) {
           setIsBpscSeries(/\bbpsc\b/i.test(String(q.commissionOrExam || "")));
+          setIsRoAroSeries(/ro[\s/-]*aro|review\s*officer|समीक्षा\s*अधिकारी/i.test(`${q.commissionOrExam || ""} ${q.titleEn || ""} ${q.slug || ""}`));
           setMarkingScheme({
             maxMarks: q.maxMarks
               ? Number(q.maxMarks)
@@ -1905,6 +1912,10 @@ export default function LiveCbtSimulatorPage() {
 
       if (e.key === "ArrowRight") {
         e.preventDefault();
+        if (isRoAroFullLength && currentIdx === 139 && !hasShownRoAroPart2ModalRef.current) {
+          hasShownRoAroPart2ModalRef.current = true;
+          setShowRoAroPart2Modal(true);
+        }
         setCurrentIdx((i) => Math.min(questions.length - 1, i + 1));
         return;
       }
@@ -2073,6 +2084,39 @@ export default function LiveCbtSimulatorPage() {
   };
 
   const currentQ = questions[currentIdx] || questions[0];
+  const isRoAroFullLength = isRoAroSeries && questions.length === 200;
+  const activeRoAroPart: 1 | 2 = isRoAroFullLength && currentIdx >= 140 ? 2 : 1;
+  const roAroPart1Answered = isRoAroFullLength
+    ? questions.slice(0, 140).filter((q) => !!answers[q.id]).length
+    : 0;
+  const roAroPart2Answered = isRoAroFullLength
+    ? questions.slice(140, 200).filter((q) => !!answers[q.id]).length
+    : 0;
+  const roAroPart1Review = isRoAroFullLength
+    ? questions.slice(0, 140).filter((q) => !!markedReview[q.id]).length
+    : 0;
+
+  const getDisplayQNo = (idx: number) =>
+    isRoAroFullLength && idx >= 140 ? idx - 139 : idx + 1;
+
+  const navigateLiveIdx = (nextIdx: number) => {
+    const bounded = Math.max(0, Math.min(questions.length - 1, nextIdx));
+    if (isRoAroFullLength && currentIdx === 139 && bounded === 140 && !hasShownRoAroPart2ModalRef.current) {
+      hasShownRoAroPart2ModalRef.current = true;
+      setShowRoAroPart2Modal(true);
+    }
+    if (isRoAroFullLength) {
+      setRoAroPaletteTab(bounded >= 140 ? 2 : 1);
+    }
+    setCurrentIdx(bounded);
+  };
+
+  // Keep RO/ARO Question Palette tab synced on ALL navigation paths (keyboard arrows, resume, swipe)
+  useEffect(() => {
+    if (isRoAroFullLength) {
+      setRoAroPaletteTab(currentIdx >= 140 ? 2 : 1);
+    }
+  }, [isRoAroFullLength, currentIdx]);
 
   const getAnalytics = () => {
     let correct = 0;
@@ -3879,7 +3923,7 @@ export default function LiveCbtSimulatorPage() {
                 : "bg-slate-100 border-slate-300 text-[#0B1B3D]"
             }`}
           >
-            {currentIdx + 1}
+            {getDisplayQNo(currentIdx)}
           </span>
 
           <span className="h-3.5 w-px bg-slate-300/70" />
@@ -3930,7 +3974,26 @@ export default function LiveCbtSimulatorPage() {
 
         {/* Right: Language Icon Dropdown + Homepage Dark/Light Mode Toggle */}
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          {languageMode === "bilingual" && (
+          {isRoAroFullLength && (
+            <span
+              className={`hidden sm:inline-flex items-center px-2 py-1 rounded-lg text-[10px] font-extrabold border whitespace-nowrap ${
+                activeRoAroPart === 2
+                  ? "bg-amber-50 border-amber-300 text-amber-900"
+                  : "bg-blue-50 border-blue-200 text-[#0B1B3D]"
+              }`}
+            >
+              {activeRoAroPart === 2 ? "भाग 2 • सामान्य हिंदी" : "भाग 1 • सामान्य अध्ययन"}
+            </span>
+          )}
+
+          {isRoAroFullLength && activeRoAroPart === 2 ? (
+            <span
+              title="भाग 2 (सामान्य हिंदी) केवल हिंदी में उपलब्ध है"
+              className="inline-flex items-center gap-1 bg-amber-50 border border-amber-300 text-amber-900 px-2 py-1 rounded-lg text-[10px] sm:text-[11px] font-extrabold whitespace-nowrap"
+            >
+              हिं • केवल हिंदी
+            </span>
+          ) : languageMode === "bilingual" && (
             <div className="relative" ref={langMenuRef}>
               <button
                 type="button"
@@ -3977,8 +4040,9 @@ export default function LiveCbtSimulatorPage() {
         const renderLivePage = (targetIdx: number, interactive: boolean) => {
           const pageQ = questions[targetIdx];
           if (!pageQ) return null;
-          const pageText = lang === "hi" ? pageQ.questionHi : pageQ.questionEn;
-          const pageOpts = lang === "hi" ? pageQ.optionsHi : pageQ.optionsEn;
+          const pageLang: "en" | "hi" = isRoAroFullLength && targetIdx >= 140 ? "hi" : lang;
+          const pageText = pageLang === "hi" ? (pageQ.questionHi || pageQ.questionEn) : (pageQ.questionEn || pageQ.questionHi);
+          const pageOpts = pageLang === "hi" ? (pageQ.optionsHi || pageQ.optionsEn) : (pageQ.optionsEn || pageQ.optionsHi);
           return (
             <div className="eca-cbt-card max-w-4xl lg:max-w-none mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 lg:p-8 xl:p-10 shadow-xs">
               <div className="eca-q-stem text-base sm:text-lg lg:text-[19px] font-normal text-slate-900 leading-relaxed lg:leading-[1.8]">
@@ -4038,7 +4102,7 @@ export default function LiveCbtSimulatorPage() {
           <CbtSwipeDeck
             currentIndex={currentIdx}
             totalCount={questions.length}
-            onIndexChange={(idx) => setCurrentIdx(idx)}
+            onIndexChange={(idx) => navigateLiveIdx(idx)}
             onPullRefresh={handleRefreshCurrentQuestion}
             className={`flex-1 min-h-0 transition-[padding] duration-200 ${showPaletteDrawer ? "md:pr-[340px]" : ""}`}
             pageClassName="px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
@@ -4078,7 +4142,7 @@ export default function LiveCbtSimulatorPage() {
             <button
               type="button"
               disabled={currentIdx === 0}
-              onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+              onClick={() => navigateLiveIdx(currentIdx - 1)}
               className="eca-cbt-btn w-full lg:w-auto lg:min-w-[112px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-5 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition duration-150 active:scale-[0.97]"
             >
               Previous
@@ -4089,7 +4153,7 @@ export default function LiveCbtSimulatorPage() {
                 type="button"
                 onClick={() => {
                   ecaHaptic(6);
-                  setCurrentIdx((i) => i + 1);
+                  navigateLiveIdx(currentIdx + 1);
                 }}
                 className="eca-cbt-btn eca-cbt-btn-primary w-full lg:w-auto lg:min-w-[144px] shrink-0 whitespace-nowrap py-2.5 sm:py-3 lg:py-2.5 px-2 sm:px-4 lg:px-6 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] hover:bg-slate-50 transition duration-150 active:scale-[0.97]"
               >
@@ -4161,9 +4225,48 @@ export default function LiveCbtSimulatorPage() {
             <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block" /> Left</span>
           </div>
 
+          {isRoAroFullLength && (
+            <div className="grid grid-cols-2 gap-1.5 p-2 bg-slate-100 border-b border-slate-200">
+              <button
+                type="button"
+                onClick={() => {
+                  setRoAroPaletteTab(1);
+                  if (currentIdx >= 140) setCurrentIdx(0);
+                }}
+                className={`px-2 py-1.5 rounded-lg text-[10px] font-extrabold transition border ${
+                  roAroPaletteTab === 1
+                    ? "bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs"
+                    : "bg-white text-[#0B1B3D] border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                <div>भाग 1: GS</div>
+                <div className="opacity-80 font-bold">{roAroPart1Answered}/140</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRoAroPaletteTab(2);
+                  if (currentIdx < 140) navigateLiveIdx(140);
+                }}
+                className={`px-2 py-1.5 rounded-lg text-[10px] font-extrabold transition border ${
+                  roAroPaletteTab === 2
+                    ? "bg-amber-600 text-white border-amber-600 shadow-xs"
+                    : "bg-white text-amber-900 border-amber-300 hover:bg-amber-50"
+                }`}
+              >
+                <div>भाग 2: हिंदी</div>
+                <div className="opacity-80 font-bold">{roAroPart2Answered}/60</div>
+              </button>
+            </div>
+          )}
+
           <div className="p-3 overflow-y-auto flex-1 touch-pan-y">
             <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
               {questions.map((q, idx) => {
+                if (isRoAroFullLength) {
+                  if (roAroPaletteTab === 1 && idx >= 140) return null;
+                  if (roAroPaletteTab === 2 && idx < 140) return null;
+                }
                 const isAns = !!answers[q.id];
                 const isRev = !!markedReview[q.id];
                 let bg = "bg-slate-100 text-slate-700 hover:bg-slate-200";
@@ -4173,12 +4276,12 @@ export default function LiveCbtSimulatorPage() {
                   <button
                     key={q.id}
                     type="button"
-                    onClick={() => setCurrentIdx(idx)}
+                    onClick={() => navigateLiveIdx(idx)}
                     className={`h-9 rounded-lg text-xs font-extrabold transition ${bg} ${
                       idx === currentIdx ? "eca-palette-active-ring" : ""
                     }`}
                   >
-                    {idx + 1}
+                    {getDisplayQNo(idx)}
                   </button>
                 );
               })}
@@ -4279,6 +4382,71 @@ export default function LiveCbtSimulatorPage() {
                 className="w-full bg-[#C23B3B] hover:bg-[#A83232] text-white text-xs sm:text-sm font-extrabold py-2.5 rounded-xl shadow-xs transition"
               >
                 {lang === "hi" ? "समझ गया" : "I Understand"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RO/ARO Full-Length Part 1 (GS) -> Part 2 (General Hindi) Transition Modal */}
+      {isRoAroFullLength && showRoAroPart2Modal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[10003] bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setShowRoAroPart2Modal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-amber-300 shadow-2xl max-w-sm w-full p-5 sm:p-6 space-y-4 text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="inline-flex items-center px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-[11px] font-extrabold">
+              RO / ARO फुल लेंथ टेस्ट
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-extrabold text-[#0B1B3D]">
+                भाग 1 पूर्ण हुआ • अब भाग 2
+              </h3>
+              <p className="text-xs font-medium text-slate-600 leading-relaxed">
+                सामान्य अध्ययन (1–140 प्रश्न) समाप्त। अब आप <strong>भाग 2: सामान्य हिंदी (1–60 प्रश्न)</strong> में प्रवेश कर रहे हैं — यह भाग <strong>केवल हिंदी</strong> में है।
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-xs bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <div>
+                <div className="font-extrabold text-[#0284C7] text-base">{roAroPart1Answered}</div>
+                <div className="text-[10px] font-bold text-slate-500">हल किए</div>
+              </div>
+              <div>
+                <div className="font-extrabold text-purple-700 text-base">{roAroPart1Review}</div>
+                <div className="text-[10px] font-bold text-slate-500">रिव्यू</div>
+              </div>
+              <div>
+                <div className="font-extrabold text-slate-700 text-base">{Math.max(0, 140 - roAroPart1Answered)}</div>
+                <div className="text-[10px] font-bold text-slate-500">छूटे हुए</div>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRoAroPart2Modal(false);
+                  setRoAroPaletteTab(1);
+                  setCurrentIdx(139);
+                }}
+                className="flex-1 py-2.5 px-3 rounded-xl border border-slate-300 bg-white text-[#0B1B3D] text-xs font-extrabold hover:bg-slate-50 transition"
+              >
+                ← भाग 1 देखें
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRoAroPart2Modal(false);
+                  setRoAroPaletteTab(2);
+                  setCurrentIdx(140);
+                }}
+                className="flex-1 py-2.5 px-3 rounded-xl bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold transition"
+              >
+                भाग 2 शुरू करें →
               </button>
             </div>
           </div>
@@ -4508,7 +4676,7 @@ export default function LiveCbtSimulatorPage() {
               <div className="flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-[#DC2626]" />
                 <h3 className="text-sm font-extrabold text-[#0B1B3D]">
-                  {`Report Question #${currentIdx + 1}`}
+                  {isRoAroFullLength && activeRoAroPart === 2 ? `Report Question (भाग 2 - हिंदी) #${getDisplayQNo(currentIdx)}` : `Report Question #${getDisplayQNo(currentIdx)}`}
                 </h3>
               </div>
               <button
@@ -4563,7 +4731,7 @@ export default function LiveCbtSimulatorPage() {
                       body: JSON.stringify({
                         slug: getCbtSlugKey(),
                         testTitle: formatCbtSubjectTitle(testTitle, lang),
-                        questionNo: currentIdx + 1,
+                        questionNo: getDisplayQNo(currentIdx),
                         questionId: currentQ.id,
                         questionPreview: (questionText || "").slice(0, 160),
                         reason: reportReason,
