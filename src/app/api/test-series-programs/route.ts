@@ -65,10 +65,30 @@ async function loadPrograms(bypassCache = false): Promise<TestSeriesProgram[]> {
 }
 
 
-async function syncLinkedQuizzes(tests: ScheduledSeriesTest[]) {
+async function syncLinkedQuizzes(tests: ScheduledSeriesTest[], prevTests?: ScheduledSeriesTest[]) {
   const sb = getSupabaseAdmin();
   if (!sb) return;
-  const linked = (tests || []).filter((t) => Boolean(t.linkedSmartQuizSlug));
+  const prevById = new Map<string, ScheduledSeriesTest>();
+  for (const pt of prevTests || []) {
+    if (pt?.id) prevById.set(pt.id, pt);
+  }
+  const linked = (tests || []).filter((t) => {
+    if (!t.linkedSmartQuizSlug) return false;
+    if (!prevTests) return true;
+    const prev = prevById.get(t.id);
+    if (!prev) return true;
+    return (
+      prev.titleEn !== t.titleEn ||
+      prev.durationMinutes !== t.durationMinutes ||
+      prev.maxMarks !== t.maxMarks ||
+      prev.negativeMarks !== t.negativeMarks ||
+      prev.negativeFraction !== t.negativeFraction ||
+      prev.questionPdfEnUrl !== t.questionPdfEnUrl ||
+      prev.solutionPdfEnUrl !== t.solutionPdfEnUrl ||
+      prev.solutionPdfHiUrl !== t.solutionPdfHiUrl ||
+      prev.linkedSmartQuizSlug !== t.linkedSmartQuizSlug
+    );
+  });
   if (linked.length === 0) return;
   try {
     const slugs = linked.map((t) => String(t.linkedSmartQuizSlug || "").trim()).filter(Boolean);
@@ -181,9 +201,9 @@ export async function GET(req: NextRequest) {
     const cacheHeaders: Record<string, string> = bypassCache
       ? { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
       : {
-        "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=86400",
-        "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
-        "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=86400",
+        "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=60",
+        "CDN-Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
       };
 
     if (slug) {
@@ -270,7 +290,7 @@ export async function POST(req: NextRequest) {
       const next = [item, ...existing.filter((p) => p.id !== item.id && p.slug !== item.slug)];
       const err = await savePrograms(next);
       if (err) return NextResponse.json({ error: err }, { status: 500 });
-      await syncLinkedQuizzes(item.tests || []);
+      await syncLinkedQuizzes(item.tests || [], prevProg?.tests);
 
       // Auto-cleanup removed tests, replaced banners, and replaced PDFs from backend & storage
       let cleaned = { quizzesRemoved: 0, leaderboardsRemoved: 0, reportsRemoved: 0, assetsRemoved: 0 };
