@@ -111,11 +111,10 @@ export default function CinematicHeroShowcase({
       l2.style.fontSize = prev2;
 
       if (w1 > 0 && w2 > 0) {
-        const maxW = Math.max(w1, w2);
-        const uniform = Math.max(15, Math.min(32, (targetW / maxW) * 20));
-        const px = Number(uniform.toFixed(2));
-        setLine1Px(px);
-        setLine2Px(px);
+        const s1 = Math.max(15, Math.min(32, (targetW / w1) * 20));
+        const s2 = Math.max(15, Math.min(32, (targetW / w2) * 20));
+        setLine1Px(Number(s1.toFixed(2)));
+        setLine2Px(Number(s2.toFixed(2)));
       }
     };
 
@@ -309,7 +308,7 @@ export default function CinematicHeroShowcase({
                   fontSize: line2Px ? `${line2Px}px` : "clamp(18px, 5.6vw, 30px)",
                 }}
               >
-                for <span className="eca-hero-h1-exam">UPSC &amp; State PCS</span>
+                for <span className="eca-hero-h1-exam">UPSC &amp; State PCS EXAMS</span>
               </span>
             </h1>
 
