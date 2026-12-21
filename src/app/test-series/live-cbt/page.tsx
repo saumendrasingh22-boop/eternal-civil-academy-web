@@ -1216,7 +1216,14 @@ export default function LiveCbtSimulatorPage() {
         clearPausedState();
         setConfirmModal(null);
         setShowPaletteDrawer(false);
+        setShowRoAroPart2Modal(false);
+        setResumeToastMsg("Time's up! Test auto-submitted.");
+        setIsAnalyzingSubmit(true);
         setSubmitted(true);
+        window.setTimeout(() => {
+          setIsAnalyzingSubmit(false);
+          setShowScorecardModal(true);
+        }, 1250);
         return;
       }
       // Lightweight background idle save every 6s without touching React state
