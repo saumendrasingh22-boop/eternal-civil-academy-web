@@ -201,9 +201,9 @@ export async function GET(req: NextRequest) {
     const cacheHeaders: Record<string, string> = bypassCache
       ? { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
       : {
-        "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=60",
-        "CDN-Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
-        "Vercel-CDN-Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
+        "Cache-Control": "public, max-age=30, s-maxage=180, stale-while-revalidate=600",
+        "CDN-Cache-Control": "public, s-maxage=180, stale-while-revalidate=600",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=180, stale-while-revalidate=600",
       };
 
     if (slug) {

@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+
+const PATH_COOLDOWN_MS = 3 * 60 * 1000; // At most 1 visit beacon per path every 3 minutes per browser session
 
 function getOrCreateVisitorId(): string {
   try {
@@ -14,6 +16,31 @@ function getOrCreateVisitorId(): string {
     return id;
   } catch {
     return "v_anon";
+  }
+}
+
+function shouldSendVisitForPath(path: string): boolean {
+  try {
+    const storeKey = "eca_vid_paths_v1";
+    const raw = window.sessionStorage.getItem(storeKey);
+    const seen: Record<string, number> = raw ? JSON.parse(raw) : {};
+    const now = Date.now();
+    const lastTs = Number(seen[path] || 0);
+    if (lastTs > 0 && now - lastTs < PATH_COOLDOWN_MS) {
+      return false;
+    }
+    seen[path] = now;
+    // Keep sessionStorage compact
+    const keys = Object.keys(seen);
+    if (keys.length > 40) {
+      for (const k of keys.slice(0, keys.length - 40)) {
+        delete seen[k];
+      }
+    }
+    window.sessionStorage.setItem(storeKey, JSON.stringify(seen));
+    return true;
+  } catch {
+    return true;
   }
 }
 
@@ -36,35 +63,16 @@ function sendBeaconPayload(payload: Record<string, unknown>) {
 
 export default function SiteAnalyticsBeacon() {
   const pathname = usePathname();
-  const enterTsRef = useRef<number>(Date.now());
-  const lastPathRef = useRef<string>("");
 
   useEffect(() => {
     const path = pathname || "/";
     if (path.startsWith("/admin")) return;
+    if (!shouldSendVisitForPath(path)) return;
 
     const visitorId = getOrCreateVisitorId();
     const device = window.innerWidth < 768 ? "mobile" : "desktop";
-    const now = Date.now();
 
-    // Flush duration of previous route if navigating inside SPA
-    if (lastPathRef.current && lastPathRef.current !== path) {
-      const spent = Math.round((now - enterTsRef.current) / 1000);
-      if (spent >= 2) {
-        sendBeaconPayload({
-          type: "duration",
-          visitorId,
-          path: lastPathRef.current,
-          device,
-          durationSec: spent,
-        });
-      }
-    }
-
-    lastPathRef.current = path;
-    enterTsRef.current = now;
-
-    // Defer visit beacon slightly so Hero & critical resources get 100% of 2G/3G bandwidth first
+    // Defer visit beacon so Hero, CBT, and critical resources get 100% of network bandwidth first
     const visitTimer = window.setTimeout(() => {
       sendBeaconPayload({
         type: "visit",
@@ -72,34 +80,10 @@ export default function SiteAnalyticsBeacon() {
         path,
         device,
       });
-    }, 1100);
-
-    // Flush duration when user leaves tab or closes browser
-    const flushDuration = () => {
-      const spent = Math.round((Date.now() - enterTsRef.current) / 1000);
-      if (spent >= 2) {
-        sendBeaconPayload({
-          type: "duration",
-          visitorId,
-          path,
-          device,
-          durationSec: spent,
-        });
-        enterTsRef.current = Date.now();
-      }
-    };
-
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") flushDuration();
-    };
-
-    window.addEventListener("pagehide", flushDuration);
-    document.addEventListener("visibilitychange", onVisibility);
+    }, 1500);
 
     return () => {
       window.clearTimeout(visitTimer);
-      window.removeEventListener("pagehide", flushDuration);
-      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [pathname]);
 
