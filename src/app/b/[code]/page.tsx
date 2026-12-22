@@ -1,11 +1,20 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import { DEFAULT_BATCHES } from "@/lib/batchesStore";
 import ShortLinkRedirect from "@/components/ShortLinkRedirect";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
+
+const SOCIAL_PREVIEW_BOT_RE =
+  /telegrambot|whatsapp|facebookexternalhit|facebot|twitterbot|linkedinbot|discordbot|slackbot|pinterest|googlebot|bingbot|duckduckbot|applebot|skypeuripreview|viber|line\/|kakaotalk|embedly|quora link preview|redditbot|snapchat/i;
+
+function isSocialPreviewBot(userAgent: string): boolean {
+  return SOCIAL_PREVIEW_BOT_RE.test(userAgent);
+}
 
 async function findBatchByCode(rawCode: string) {
   const code = decodeURIComponent(String(rawCode || "")).trim();
@@ -107,10 +116,21 @@ export default async function ShortBatchLinkPage({
   params: { code: string };
 }) {
   const batch = await findBatchByCode(params?.code || "");
+  const ua = headers().get("user-agent") || "";
+
   if (!batch) {
+    if (!isSocialPreviewBot(ua)) {
+      redirect("/batches");
+    }
     return <ShortLinkRedirect to="/batches" title="Online Batches" />;
   }
+
   const cleanSlug = String(batch.slug || batch.id).trim();
   const destUrl = `/batches?batch=${encodeURIComponent(cleanSlug)}`;
+
+  if (!isSocialPreviewBot(ua)) {
+    redirect(destUrl);
+  }
+
   return <ShortLinkRedirect to={destUrl} title={String(batch.title || "Batch")} />;
 }

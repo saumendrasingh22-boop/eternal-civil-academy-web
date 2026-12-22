@@ -1,10 +1,19 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import ShortLinkRedirect from "@/components/ShortLinkRedirect";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
+
+const SOCIAL_PREVIEW_BOT_RE =
+  /telegrambot|whatsapp|facebookexternalhit|facebot|twitterbot|linkedinbot|discordbot|slackbot|pinterest|googlebot|bingbot|duckduckbot|applebot|skypeuripreview|viber|line\/|kakaotalk|embedly|quora link preview|redditbot|snapchat/i;
+
+function isSocialPreviewBot(userAgent: string): boolean {
+  return SOCIAL_PREVIEW_BOT_RE.test(userAgent);
+}
 
 async function loadPublishedPrograms(): Promise<any[]> {
   try {
@@ -172,8 +181,12 @@ export default async function ShortTestSeriesLinkPage({
   params: { code: string[] };
 }) {
   const { prog, test } = await resolveTestShortCode(params?.code || []);
+  const ua = headers().get("user-agent") || "";
 
   if (!prog) {
+    if (!isSocialPreviewBot(ua)) {
+      redirect("/test-series");
+    }
     return <ShortLinkRedirect to="/test-series" title="Test Series" />;
   }
 
@@ -184,6 +197,10 @@ export default async function ShortTestSeriesLinkPage({
   const label = test
     ? String(test.titleEn || test.titleHi || "Test").trim()
     : String(prog.titleEn || prog.titleHi || "Test Series").trim();
+
+  if (!isSocialPreviewBot(ua)) {
+    redirect(destUrl);
+  }
 
   return <ShortLinkRedirect to={destUrl} title={label} />;
 }
