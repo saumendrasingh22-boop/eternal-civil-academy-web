@@ -142,6 +142,12 @@ export async function POST(req: NextRequest) {
           itemTitle,
           userId: userRes.user.id,
           email: userRes.user.email || "",
+          studentName: String(
+            userRes.user.user_metadata?.full_name ||
+              userRes.user.user_metadata?.name ||
+              ""
+          ).slice(0, 80),
+          studentPhone: String(userRes.user.user_metadata?.phone || "").slice(0, 24),
           ...(appliedCode ? { couponCode: appliedCode } : {}),
         },
       }),

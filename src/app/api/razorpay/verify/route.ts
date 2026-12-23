@@ -13,6 +13,17 @@ function getSupabaseAdmin() {
   return createClient(url, key, { auth: { persistSession: false } });
 }
 
+function safeHexEqual(a: string, b: string): boolean {
+  try {
+    const ba = Buffer.from(a, "hex");
+    const bb = Buffer.from(b, "hex");
+    if (ba.length === 0 || ba.length !== bb.length) return false;
+    return crypto.timingSafeEqual(ba, bb);
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const keySecret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
@@ -39,7 +50,7 @@ export async function POST(req: NextRequest) {
       .update(`${orderId}|${paymentId}`)
       .digest("hex");
 
-    if (expected !== signature) {
+    if (!safeHexEqual(expected, signature)) {
       return NextResponse.json({ error: "Payment signature verification failed" }, { status: 400 });
     }
 
@@ -69,17 +80,27 @@ export async function POST(req: NextRequest) {
     ).trim();
 
     if (sb) {
-      await sb.from("upi_orders").insert({
-        student_name: studentName,
-        student_contact: studentContact,
-        item_type: itemType,
-        item_id: itemId,
-        amount_inr: priceInr,
-        utr_number: paymentId,
-        is_approved: true,
-      });
+      // Idempotency guard: prevent duplicate order rows / double coupon counts if webhook already processed this paymentId
+      const { data: existingOrder } = await sb
+        .from("upi_orders")
+        .select("id")
+        .eq("utr_number", paymentId)
+        .limit(1);
+      const alreadyRecorded = Array.isArray(existingOrder) && existingOrder.length > 0;
 
-      // Permanently bind approved unlock inside student's cloud sync record!
+      if (!alreadyRecorded) {
+        await sb.from("upi_orders").insert({
+          student_name: studentName,
+          student_contact: studentContact,
+          item_type: itemType,
+          item_id: itemId,
+          amount_inr: priceInr,
+          utr_number: paymentId,
+          is_approved: true,
+        });
+      }
+
+      // Permanently bind approved unlock inside student's cloud sync record (idempotent)
       if (authedUser?.id && itemId) {
         const rowKey = `student_sync:${authedUser.id}`;
         const { data: syncRow } = await sb
@@ -91,7 +112,7 @@ export async function POST(req: NextRequest) {
           syncRow?.state_value && typeof syncRow.state_value === "object" ? syncRow.state_value : {};
         const prevOrders = Array.isArray(existingVal.orders) ? existingVal.orders : [];
         const cloudOrder = {
-          id: `ord-rzp-${Date.now()}`,
+          id: `ord-rzp-${paymentId}`,
           itemId,
           itemType,
           itemTitle,
@@ -103,7 +124,10 @@ export async function POST(req: NextRequest) {
           isApproved: true,
           submittedAt: new Date().toISOString(),
         };
-        const nextOrders = [cloudOrder, ...prevOrders.filter((o: any) => o?.itemId !== itemId)];
+        const nextOrders = [
+          cloudOrder,
+          ...prevOrders.filter((o: any) => o?.itemId !== itemId && o?.utrNumber !== paymentId),
+        ];
         await sb.from("site_cms_state").upsert(
           {
             state_key: rowKey,
@@ -122,8 +146,8 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Increment coupon usedCount if a coupon was applied
-      if (couponCode) {
+      // Increment coupon usedCount only once per paymentId
+      if (couponCode && !alreadyRecorded) {
         const { data } = await sb
           .from("site_cms_state")
           .select("state_value")
