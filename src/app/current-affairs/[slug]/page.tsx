@@ -126,11 +126,25 @@ export default async function CurrentAffairDetailPage({ params }: { params: { sl
     mainEntityOfPage: `${siteUrl}/current-affairs/${article.slug}`,
   };
 
+  const breadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: siteUrl },
+      { "@type": "ListItem", position: 2, name: "Current Affairs", item: `${siteUrl}/current-affairs` },
+      { "@type": "ListItem", position: 3, name: article.title, item: `${siteUrl}/current-affairs/${article.slug}` },
+    ],
+  };
+
   return (
     <article className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(newsSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -152,6 +166,36 @@ export default async function CurrentAffairDetailPage({ params }: { params: { sl
 
       {/* Bilingual English / Hindi Reader */}
       <CurrentAffairReader article={article} />
+
+      {/* Daily Practice & PDF Internal Cross-Linking Strip */}
+      <div className="mt-6 bg-slate-50 rounded-2xl border border-slate-200 p-4 sm:p-5 print:hidden">
+        <div className="text-[11px] font-extrabold text-[#0B1B3D] uppercase tracking-wider mb-3">
+          Practice &amp; Revise Today&apos;s Topics
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <Link
+            href="/daily-practice-test"
+            className="bg-white hover:border-[#0B1B3D] border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition flex items-center justify-between"
+          >
+            <span>Free Daily NCERT Quiz</span>
+            <span>→</span>
+          </Link>
+          <Link
+            href="/daily-current-affairs-pdf"
+            className="bg-white hover:border-[#0B1B3D] border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition flex items-center justify-between"
+          >
+            <span>Daily Current Affairs PDF</span>
+            <span>→</span>
+          </Link>
+          <Link
+            href="/test-series"
+            className="bg-white hover:border-[#0B1B3D] border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-extrabold text-[#0B1B3D] hover:text-[#E60000] transition flex items-center justify-between"
+          >
+            <span>UPSC &amp; PCS Test Series</span>
+            <span>→</span>
+          </Link>
+        </div>
+      </div>
 
       {/* Automatic Internal Linking: Related Articles + Recommended Batch */}
       <div className="mt-8 grid grid-cols-1 md:grid-cols-12 gap-5">

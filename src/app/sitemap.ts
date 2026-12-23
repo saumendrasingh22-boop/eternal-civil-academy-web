@@ -5,6 +5,14 @@ import { STUDENT_HUB_TOOLS } from "@/lib/studentHubCatalog";
 
 export const revalidate = 300;
 
+function toSafeDate(val: unknown, fallback: Date): Date {
+  if (!val) return fallback;
+  const s = String(val).trim();
+  if (!s) return fallback;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? fallback : d;
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
   const now = new Date();
@@ -15,6 +23,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/student-hub",
     "/current-affairs",
     "/daily-current-affairs-pdf",
+    "/daily-practice-test",
     "/test-series",
     "/material",
     "/pyq",
@@ -34,14 +43,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url: `${siteUrl}${route}`,
     lastModified: now,
     changeFrequency: route === "" || route === "/current-affairs" || route === "/test-series" ? "hourly" : "daily",
-    priority: ["", "/current-affairs", "/daily-current-affairs-pdf", "/test-series", "/state-special", "/material", "/syllabus"].includes(route) ? 1.0 : 0.7,
+    priority: ["", "/current-affairs", "/daily-current-affairs-pdf", "/daily-practice-test", "/test-series", "/state-special", "/material", "/syllabus"].includes(route) ? 1.0 : 0.7,
   }));
 
-  const caSlugs = new Set<string>();
+  const caMap = new Map<string, Date>();
   const batchSlugs = new Set<string>();
   const testSeriesSlugs = new Set<string>();
   const customPageSlugs = new Set<string>(["about-us"]);
-  const dailyNcertDates = new Set<string>();
+  const dailyNcertMap = new Map<string, Date>();
+  const dailyCaQuizMap = new Map<string, Date>();
 
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     try {
@@ -49,22 +59,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         process.env.NEXT_PUBLIC_SUPABASE_URL,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
       );
-      const [{ data: caRows }, { data: batchRows }, { data: cmsRow }, { data: batchCmsRow }, { data: tsRow }, { data: dailyNcertRow }] =
-        await Promise.all([
-          supabase.from("current_affairs").select("slug").order("created_at", { ascending: false }).limit(200),
-          supabase.from("batches").select("slug").order("created_at", { ascending: false }).limit(50),
-          supabase.from("site_cms_state").select("state_value").eq("state_key", "nocode_cms").single(),
-          supabase.from("site_cms_state").select("state_value").eq("state_key", "batches").single(),
-          supabase.from("site_cms_state").select("state_value").eq("state_key", "test_series_programs_v1").maybeSingle(),
-          supabase.from("site_cms_state").select("state_value").eq("state_key", "daily_practice_tests").maybeSingle(),
-        ]);
+      const [
+        { data: caRows },
+        { data: batchRows },
+        { data: cmsRow },
+        { data: batchCmsRow },
+        { data: tsRow },
+        { data: dailyNcertRow },
+        { data: dailyCaQuizRow },
+      ] = await Promise.all([
+        supabase.from("current_affairs").select("slug, created_at").order("created_at", { ascending: false }).limit(1000),
+        supabase.from("batches").select("slug").order("created_at", { ascending: false }).limit(50),
+        supabase.from("site_cms_state").select("state_value").eq("state_key", "nocode_cms").single(),
+        supabase.from("site_cms_state").select("state_value").eq("state_key", "batches").single(),
+        supabase.from("site_cms_state").select("state_value").eq("state_key", "test_series_programs_v1").maybeSingle(),
+        supabase.from("site_cms_state").select("state_value").eq("state_key", "daily_practice_tests").maybeSingle(),
+        supabase.from("site_cms_state").select("state_value").eq("state_key", "daily_ca_quizzes").maybeSingle(),
+      ]);
       if (Array.isArray(cmsRow?.state_value?.customPages)) {
         cmsRow.state_value.customPages.forEach((p: { slug?: string; active?: boolean }) => {
           if (p.slug && p.active !== false) customPageSlugs.add(p.slug);
         });
       }
-      caRows?.forEach((r: { slug?: string }) => {
-        if (r.slug) caSlugs.add(r.slug);
+      caRows?.forEach((r: { slug?: string; created_at?: string }) => {
+        if (r.slug && !caMap.has(r.slug)) {
+          caMap.set(r.slug, toSafeDate(r.created_at, now));
+        }
       });
       batchRows?.forEach((r: { slug?: string }) => {
         if (r.slug) batchSlugs.add(r.slug);
@@ -85,16 +105,33 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       if (Array.isArray(dailyNcertRow?.state_value)) {
         dailyNcertRow.state_value.forEach((d: { slug?: string; date?: string }) => {
           const key = String(d?.slug || d?.date || "").trim();
-          if (/^[a-z0-9][a-z0-9-]{2,120}$/i.test(key)) dailyNcertDates.add(key);
+          if (/^[a-z0-9][a-z0-9-]{2,120}$/i.test(key) && !dailyNcertMap.has(key)) {
+            dailyNcertMap.set(key, toSafeDate(d?.date, now));
+          }
+        });
+      }
+      if (Array.isArray(dailyCaQuizRow?.state_value)) {
+        dailyCaQuizRow.state_value.forEach((d: { date?: string }) => {
+          const dt = String(d?.date || "").trim();
+          if (/^\d{4}-\d{2}-\d{2}$/.test(dt) && !dailyCaQuizMap.has(dt)) {
+            dailyCaQuizMap.set(dt, toSafeDate(dt, now));
+          }
         });
       }
     } catch {}
   }
 
-  const caEntries: MetadataRoute.Sitemap = Array.from(caSlugs).map((slug) => ({
+  const caEntries: MetadataRoute.Sitemap = Array.from(caMap.entries()).map(([slug, mod]) => ({
     url: `${siteUrl}/current-affairs/${slug}`,
-    lastModified: now,
+    lastModified: mod,
     changeFrequency: "daily",
+    priority: 0.85,
+  }));
+
+  const caQuizEntries: MetadataRoute.Sitemap = Array.from(dailyCaQuizMap.entries()).map(([dt, mod]) => ({
+    url: `${siteUrl}/current-affairs/quiz/${encodeURIComponent(dt)}`,
+    lastModified: mod,
+    changeFrequency: "weekly",
     priority: 0.85,
   }));
 
@@ -129,11 +166,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "daily",
     priority: 0.95,
   }));
-  const dailyNcertEntries: MetadataRoute.Sitemap = Array.from(dailyNcertDates).map((date) => ({
-    url: `${siteUrl}/test-series/free-ncert/${encodeURIComponent(date)}`,
-    lastModified: now,
+  const dailyNcertEntries: MetadataRoute.Sitemap = Array.from(dailyNcertMap.entries()).map(([key, mod]) => ({
+    url: `${siteUrl}/test-series/free-ncert/${encodeURIComponent(key)}`,
+    lastModified: mod,
     changeFrequency: "weekly",
     priority: 0.85,
   }));
-  return [...staticRoutes, ...testSeriesEntries, ...dailyNcertEntries, ...stateEntries, ...toolEntries, ...customPageEntries, ...caEntries, ...batchEntries];
+
+  return [
+    ...staticRoutes,
+    ...testSeriesEntries,
+    ...dailyNcertEntries,
+    ...caQuizEntries,
+    ...stateEntries,
+    ...toolEntries,
+    ...customPageEntries,
+    ...caEntries,
+    ...batchEntries,
+  ];
 }
