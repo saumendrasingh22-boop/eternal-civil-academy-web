@@ -1,3 +1,4 @@
+import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -188,6 +189,36 @@ export async function generateMetadata({
 
 const OPTION_KEYS: Array<"A" | "B" | "C" | "D"> = ["A", "B", "C", "D"];
 
+function stripStars(text: string): string {
+  return String(text || "")
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/(^|\n)\s*\*\s+/g, "$1• ")
+    .replace(/\*/g, "");
+}
+
+function renderFormattedText(text: string): React.ReactNode {
+  const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+  return lines.map((rawLine, lineIdx) => {
+    const cleanedLine = rawLine.replace(/^\s*\*\s+/, "• ");
+    const parts = cleanedLine.split(/(\*\*[^*]+\*\*)/g);
+    return (
+      <React.Fragment key={lineIdx}>
+        {lineIdx > 0 && <br />}
+        {parts.map((part, pIdx) => {
+          if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+            return (
+              <strong key={pIdx} className="font-extrabold text-slate-900">
+                {part.slice(2, -2)}
+              </strong>
+            );
+          }
+          return <React.Fragment key={pIdx}>{part.replace(/\*/g, "")}</React.Fragment>;
+        })}
+      </React.Fragment>
+    );
+  });
+}
+
 export default async function DailyNcertSolutionsPage({
   params,
 }: {
@@ -237,10 +268,10 @@ export default async function DailyNcertSolutionsPage({
       ].filter(Boolean);
       return {
         "@type": "Question",
-        name: `Q${idx + 1}. ${qText}`.slice(0, 500),
+        name: stripStars(`Q${idx + 1}. ${qText}`).slice(0, 500),
         acceptedAnswer: {
           "@type": "Answer",
-          text: ansParts.join("\n\n").slice(0, 2000),
+          text: stripStars(ansParts.join("\n\n")).slice(0, 2000),
         },
       };
     }),
@@ -404,12 +435,12 @@ export default async function DailyNcertSolutionsPage({
 
                 {q.questionEn && (
                   <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-relaxed whitespace-pre-line">
-                    {q.questionEn}
+                    {renderFormattedText(q.questionEn)}
                   </h2>
                 )}
                 {q.questionHi && (
                   <p className="text-sm sm:text-base font-semibold text-slate-700 leading-relaxed whitespace-pre-line mt-2 pt-2 border-t border-slate-100">
-                    {q.questionHi}
+                    {renderFormattedText(q.questionHi)}
                   </p>
                 )}
 
@@ -439,8 +470,8 @@ export default async function DailyNcertSolutionsPage({
                             {key}
                           </span>
                           <div className="space-y-0.5 leading-snug">
-                            {enOpt && <div className="font-semibold">{enOpt}</div>}
-                            {hiOpt && <div className="text-slate-600">{hiOpt}</div>}
+                            {enOpt && <div className="font-semibold">{renderFormattedText(enOpt)}</div>}
+                            {hiOpt && <div className="text-slate-600">{renderFormattedText(hiOpt)}</div>}
                           </div>
                         </div>
                       </div>
@@ -458,12 +489,12 @@ export default async function DailyNcertSolutionsPage({
                     </div>
                     {q.explanationEn && (
                       <div className="text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-line">
-                        {q.explanationEn}
+                        {renderFormattedText(q.explanationEn)}
                       </div>
                     )}
                     {q.explanationHi && (
                       <div className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line mt-2.5 pt-2.5 border-t border-blue-200/70">
-                        {q.explanationHi}
+                        {renderFormattedText(q.explanationHi)}
                       </div>
                     )}
                   </div>
