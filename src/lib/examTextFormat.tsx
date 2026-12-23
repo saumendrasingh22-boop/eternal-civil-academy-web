@@ -53,7 +53,7 @@ export function formatExamLineText(text: string): string {
   }
   s = s.replace(/([:।\.?!])\s+(?=(?:[1-6]\.|[1-6]\)|\([ivxIVX]+\))\s+)/g, "$1\n");
   s = s.replace(/([:।\.?!\w\u0900-\u097F])\s+(?=\([a-d]\)\s+)/g, "$1\n");
-  s = s.replace(/\s+(?=(?:Assertion\s*\(A\)|Reason\s*\(R\)|कथन\s*\(A\)|कारण\s*\(R\)|Codes\s*:|कूट\s*:))/g, "\n");
+  s = s.replace(/([:।\.?!])\s+(?=(?:(?:Assertion\s*\(A\)|Reason\s*\(R\)|कथन\s*\(A\)|कारण\s*\(R\))\s*[:\-–—]|Codes\s*:|कूट\s*:))/g, "$1\n");
   s = s.replace(
     /([।\.?!])\s+(?=(?:उपर्युक्त|उपरोक्त|ऊपर दिए गए|नीचे दिए गए|सही उत्तर|सही कूट|Which of the|Select the correct|How many of the|Choose the correct))/g,
     "$1\n"
