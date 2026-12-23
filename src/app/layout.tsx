@@ -1,4 +1,5 @@
 import dynamic from "next/dynamic";
+import Script from "next/script";
 import type { Metadata, Viewport } from "next";
 import { Inter, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
@@ -16,11 +17,12 @@ import GlobalBackGuard from "@/components/GlobalBackGuard";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 const notoDevanagari = Noto_Sans_Devanagari({ subsets: ["devanagari"], weight: ["400", "500", "600", "700", "800"], variable: "--font-devanagari", display: "swap" });
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
+const gaMeasurementId = (process.env.NEXT_PUBLIC_GA_ID || "G-WC9S0T4JXB").trim();
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "ETERNAL CIVIL ACADEMY | Your Success, Our Commitment",
+    default: "ETERNAL CIVIL ACADEMY — UPSC, UPPSC, BPSC Test Series & Daily Current Affairs PDF",
     template: "%s | ETERNAL CIVIL ACADEMY",
   },
   description:
@@ -44,7 +46,7 @@ export const metadata: Metadata = {
   other: {
     "mobile-web-app-capable": "yes",
   },
-  alternates: { canonical: siteUrl,
+  alternates: {
     types: { "application/rss+xml": `${siteUrl}/rss.xml` },
   },
   icons: {
@@ -61,7 +63,7 @@ export const metadata: Metadata = {
     locale: "en_IN",
     url: siteUrl,
     siteName: "ETERNAL CIVIL ACADEMY",
-    title: "ETERNAL CIVIL ACADEMY | Your Success, Our Commitment",
+    title: "ETERNAL CIVIL ACADEMY — UPSC, UPPSC, BPSC Test Series & Daily Current Affairs PDF",
     description:
       "Daily Structured Current Affairs, New UPSC & State PCS Batches, Free Live Test Series, NCERT Crux & Bilingual PDFs.",
     images: [
@@ -75,7 +77,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "ETERNAL CIVIL ACADEMY | Your Success, Our Commitment",
+    title: "ETERNAL CIVIL ACADEMY — UPSC, UPPSC, BPSC Test Series & Daily Current Affairs PDF",
     description:
       "Daily Structured Current Affairs, New UPSC & State PCS Batches, Free Live Test Series & Bilingual PDFs.",
     images: ["/logo.jpg"],
@@ -129,6 +131,20 @@ export default function RootLayout({
         <link rel="preload" as="image" href="/logo.jpg" />
       </head>
       <body className={`${inter.className} ${notoDevanagari.variable} bg-[#F2F4F7] text-[#162238] antialiased pb-16 lg:pb-0`}>
+        {gaMeasurementId ? (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${gaMeasurementId}`}
+              strategy="afterInteractive"
+            />
+            <Script id="google-analytics-ga4" strategy="afterInteractive">
+              {`window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', '${gaMeasurementId}');`}
+            </Script>
+          </>
+        ) : null}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}
