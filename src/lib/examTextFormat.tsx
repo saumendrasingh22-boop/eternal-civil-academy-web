@@ -61,8 +61,36 @@ export function formatExamLineText(text: string): string {
   return s.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-const EXAM_KEYWORD_RE =
-  /(\b(?:NOT\s+correct|NOT\s+true|not\s+correct|not\s+true|incorrect|INCORRECT|NOT|correct|CORRECT|Assertion\s*\(A\)|Reason\s*\(R\)|Statement\s*(?:I{1,3}|[1-4])|List\s*[-–]?\s*(?:I{1,2}|[12])|Codes?)\b|(?:सही\s+नहीं\s+है|असत्य\s+है|गलत\s+है|नहीं\s+है|सही\s+है|सत्य\s+है|कथन\s*\(A\)|कारण\s*\(R\)|कथन\s*[1-4]|सूची\s*[-–]?\s*(?:I{1,2}|[12])|कूट\s*:?))/g;
+// Selective UPSC/PCS Question-Stem Highlights:
+// ONLY structural labels (कथन (A):, कारण (R):, Statement 1, सूची-I, कूट:) and exam-critical negative/trap keywords
+// (सही नहीं है, असत्य है, गलत है, NOT correct, INCORRECT). Never bolds ordinary words.
+const STEM_SELECTIVE_RE =
+  /((?:Assertion\s*\(A\)|Reason\s*\(R\)|कथन\s*\(A\)|कारण\s*\(R\))\s*[:\-–—]|\b(?:NOT\s+correctly\s+matched|not\s+correctly\s+matched|NOT\s+correct|not\s+correct|NOT\s+true|not\s+true|INCORRECT|incorrect|NOT\s+matched|NOT|EXCEPT|FALSE|Statement\s*(?:I{1,3}|[1-4])\s*[:\-–—]?|List\s*[-–]?\s*(?:I{1,2}|[12])\s*[:\-–—]?|Codes?\s*:)\b|(?:सही\s+सुमेलित\s+नहीं\s+हैं?|सुमेलित\s+नहीं\s+हैं?|सही\s+नहीं\s+हैं?|सत्य\s+नहीं\s+हैं?|असत्य\s+हैं?|गलत\s+हैं?|असंगत\s+हैं?|मेल\s+नहीं\s+खात[ाेी]|कथन\s*[1-4]\s*[:\-–—]?|सूची\s*[-–]?\s*(?:I{1,2}|[12])\s*[:\-–—]?|कूट\s*:))/g;
+
+// Subtle, high-value anchors inside plain-text explanations (when **...** is not used):
+// Statement/Option verdicts + Constitutional Articles/Amendments/Schedules.
+const EXP_ANCHOR_RE =
+  /((?:कथन\s*(?:\(A\)|[1-5])(?:\s*(?:और|तथा|एवं)\s*[1-5])?\s*(?:सही|गलत|सत्य|असत्य)\s*हैं?|कारण\s*\(R\)\s*(?:सही|गलत|सत्य|असत्य)\s*है|विकल्प\s*\(?[A-D]\)?\s*(?:सही|गलत)\s*है|अनुच्छेद\s+\d+[क-हA-Za-z]?|\d+(?:वाँ|वां|वें)\s+(?:संविधान\s+)?संशोधन|(?:\d+(?:वीं|वी)|पहली|दूसरी|तीसरी|चौथी|पाँचवीं|छठी|सातवीं|आठवीं|नौवीं|दसवीं|ग्यारहवीं|बारहवीं)\s+अनुसूची)|\b(?:Statement\s*(?:I{1,3}|[1-5])\s+is\s+(?:correct|incorrect|true|false)|Assertion\s*\(A\)\s+is\s+(?:true|false|correct|incorrect)|Reason\s*\(R\)\s+is\s+(?:true|false|correct|incorrect)|Option\s*\(?[A-D]\)?\s+is\s+(?:correct|incorrect)|Article\s+\d+[A-Za-z]?|\d+(?:st|nd|rd|th)\s+(?:Constitutional\s+)?Amendment(?:\s+Act)?|\d+(?:st|nd|rd|th)\s+Schedule)\b)/g;
+
+// Line-start structural heading / label in explanations (e.g. "मुख्य तथ्य:", "• अनुच्छेद 76:", "Note:", "[Key Fact]")
+const EXP_LINE_LEAD_RE =
+  /^([•▪\-]\s+)?(\[[^\]\n]{2,48}\]|[^\n:।\.?!]{2,48}:)(?=\s|$)/;
+
+function applyRegexBold(text: string, regex: RegExp, keyPrefix: string): React.ReactNode {
+  if (!text) return null;
+  const parts = text.split(regex);
+  if (parts.length <= 1) return text;
+  return parts.map((part, idx) => {
+    if (idx % 2 === 1 && part) {
+      return (
+        <strong key={`${keyPrefix}-${idx}`} className="font-bold">
+          {part}
+        </strong>
+      );
+    }
+    return <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>;
+  });
+}
 
 export function renderInlineBold(text: string, autoKeywords = false): React.ReactNode {
   const s = String(text || "");
@@ -71,27 +99,60 @@ export function renderInlineBold(text: string, autoKeywords = false): React.Reac
     return parts.map((part, idx) => {
       if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
         return (
-          <strong key={idx} className="font-extrabold text-[#0B1B3D]">
+          <strong key={idx} className="font-bold">
             {part.slice(2, -2)}
           </strong>
         );
       }
-      return <React.Fragment key={idx}>{part}</React.Fragment>;
+      return autoKeywords ? (
+        <React.Fragment key={idx}>{applyRegexBold(part, STEM_SELECTIVE_RE, `kw-${idx}`)}</React.Fragment>
+      ) : (
+        <React.Fragment key={idx}>{part}</React.Fragment>
+      );
     });
   }
   if (!autoKeywords) return s;
-  const kParts = s.split(EXAM_KEYWORD_RE);
-  if (kParts.length <= 1) return s;
-  return kParts.map((part, idx) => {
-    if (idx % 2 === 1 && part) {
+  return applyRegexBold(s, STEM_SELECTIVE_RE, "kw");
+}
+
+function renderExplanationLine(line: string, lineIdx: number): React.ReactNode {
+  // Normalize leading markdown bullet "* " -> "• "
+  const cleanLine = line.replace(/^\*\s+/, "• ");
+
+  // 1. If line already has explicit **...** markdown bolding, respect it cleanly (no over-bolding)
+  if (cleanLine.includes("**")) {
+    const mLead = cleanLine.match(EXP_LINE_LEAD_RE);
+    if (mLead && !mLead[0].includes("**")) {
+      const bullet = mLead[1] || "";
+      const label = mLead[2];
+      const rest = cleanLine.slice(mLead[0].length);
       return (
-        <strong key={idx} className="font-bold text-[#0B1B3D]">
-          {part}
-        </strong>
+        <>
+          {bullet}
+          <strong className="font-bold">{label}</strong>
+          {renderInlineBold(rest, false)}
+        </>
       );
     }
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
-  });
+    return renderInlineBold(cleanLine, false);
+  }
+
+  // 2. Plain-text explanation (e.g., Paid Test Series): bold ONLY line-start label + high-value anchors
+  const mLead = cleanLine.match(EXP_LINE_LEAD_RE);
+  if (mLead) {
+    const bullet = mLead[1] || "";
+    const label = mLead[2];
+    const rest = cleanLine.slice(mLead[0].length);
+    return (
+      <>
+        {bullet}
+        <strong className="font-bold">{label}</strong>
+        {applyRegexBold(rest, EXP_ANCHOR_RE, `exp-${lineIdx}`)}
+      </>
+    );
+  }
+
+  return applyRegexBold(cleanLine, EXP_ANCHOR_RE, `exp-${lineIdx}`);
 }
 
 export function renderExamStem(text: string): React.ReactNode {
@@ -179,7 +240,7 @@ export function renderExamStem(text: string): React.ReactNode {
 
   if (!blocks.some((b) => b.type === "table")) {
     const cleanText = blocks.map((b) => (b.type === "text" ? b.lines.join("\n") : "")).join("\n").trim();
-    return <span className="block whitespace-pre-line">{renderInlineBold(cleanText || formatExamLineText(raw))}</span>;
+    return <span className="block whitespace-pre-line">{renderInlineBold(cleanText || formatExamLineText(raw), true)}</span>;
   }
 
   return (
@@ -188,7 +249,7 @@ export function renderExamStem(text: string): React.ReactNode {
         if (blk.type === "text") {
           return (
             <span key={bIdx} className="block whitespace-pre-line">
-              {renderInlineBold(blk.lines.join("\n"))}
+              {renderInlineBold(blk.lines.join("\n"), true)}
             </span>
           );
         }
@@ -250,7 +311,7 @@ export function renderExamExplanation(text: string): React.ReactNode {
     <span className="block space-y-2 text-[15px] sm:text-base leading-[1.75]">
       {lines.map((ln, idx) => (
         <span key={idx} className="block">
-          {renderInlineBold(ln)}
+          {renderExplanationLine(ln, idx)}
         </span>
       ))}
     </span>

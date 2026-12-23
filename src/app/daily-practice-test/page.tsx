@@ -150,6 +150,28 @@ export default function DailyPracticeTestPage() {
   const [markedReview, setMarkedReview] = useState<Record<number, boolean>>({});
   const [questionTimes, setQuestionTimes] = useState<Record<number, number>>({});
   const [savedQuestions, setSavedQuestions] = useState<Record<number, boolean>>({});
+  const [cbtFontScale, setCbtFontScale] = useState<0 | 1 | 2>(1);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("eca_cbt_font_scale_v1");
+      if (saved === "0" || saved === "1" || saved === "2") {
+        setCbtFontScale(Number(saved) as 0 | 1 | 2);
+      }
+    } catch {}
+  }, []);
+
+  const stepFontScale = (delta: -1 | 1) => {
+    setCbtFontScale((prev) => {
+      const next = Math.max(0, Math.min(2, prev + delta)) as 0 | 1 | 2;
+      try {
+        window.localStorage.setItem("eca_cbt_font_scale_v1", String(next));
+      } catch {}
+      return next;
+    });
+  };
+  const fontScaleClass =
+    cbtFontScale === 0 ? "eca-cbt-fs-sm" : cbtFontScale === 2 ? "eca-cbt-fs-xl" : "eca-cbt-fs-md";
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const swipeTouchRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -621,7 +643,7 @@ export default function DailyPracticeTestPage() {
                 </div>
               </div>
             ) : (
-              <div className="eca-cbt-shell fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden">
+              <div className={`eca-cbt-shell ${fontScaleClass} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
                 {/* 1. Compact App Top Bar: HH:MM:SS Timer + Title | Pause, Submit, 3-Dots Palette */}
                 <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-xs">
                   <div className="min-w-0 flex-1">
@@ -642,7 +664,28 @@ export default function DailyPracticeTestPage() {
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+                    <div className="inline-flex items-center rounded-lg border border-white/25 bg-white/10 overflow-hidden" title="Adjust Font Size">
+                      <button
+                        type="button"
+                        disabled={cbtFontScale === 0}
+                        onClick={() => stepFontScale(-1)}
+                        aria-label="Decrease font size"
+                        className="px-1.5 sm:px-2 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-extrabold text-white hover:bg-white/20 disabled:opacity-35 transition"
+                      >
+                        A-
+                      </button>
+                      <span className="w-px h-3.5 bg-white/25" />
+                      <button
+                        type="button"
+                        disabled={cbtFontScale === 2}
+                        onClick={() => stepFontScale(1)}
+                        aria-label="Increase font size"
+                        className="px-1.5 sm:px-2 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-extrabold text-white hover:bg-white/20 disabled:opacity-35 transition"
+                      >
+                        A+
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setConfirmModal("pause")}
@@ -763,7 +806,7 @@ export default function DailyPracticeTestPage() {
                 >
                   {activeQ && (
                     <div className="eca-cbt-card max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-5">
-                      <div className="text-base sm:text-lg font-bold text-slate-900 leading-relaxed">
+                      <div className="eca-q-stem text-base sm:text-lg lg:text-[19px] font-normal text-slate-900 leading-relaxed lg:leading-[1.8]">
                         {renderExamStem(lang === "hi" ? activeQ.questionHi : activeQ.questionEn)}
                       </div>
                       <div className="space-y-2.5 sm:space-y-3">
@@ -799,7 +842,7 @@ export default function DailyPracticeTestPage() {
                               >
                                 {opt}
                               </span>
-                              <span className="leading-snug">{txt}</span>
+                              <span className="eca-q-opt-text text-sm sm:text-base lg:text-[16.5px] leading-snug lg:leading-relaxed">{txt}</span>
                             </button>
                           );
                         })}
@@ -840,7 +883,7 @@ export default function DailyPracticeTestPage() {
                       <button
                         type="button"
                         onClick={() => setCurrentIdx((i) => Math.min(testData.questions.length - 1, i + 1))}
-                        className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] text-xs sm:text-sm font-extrabold hover:bg-slate-50 transition"
+                        className="eca-cbt-btn eca-cbt-btn-primary w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] text-xs sm:text-sm font-extrabold hover:bg-slate-50 transition"
                       >
                         Save &amp; Next
                       </button>
@@ -848,7 +891,7 @@ export default function DailyPracticeTestPage() {
                       <button
                         type="button"
                         onClick={() => setConfirmModal("submit")}
-                        className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] text-xs sm:text-sm font-extrabold hover:bg-slate-50 transition"
+                        className="eca-cbt-btn eca-cbt-btn-primary w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] text-xs sm:text-sm font-extrabold hover:bg-slate-50 transition"
                       >
                         Finish &amp; Submit
                       </button>
@@ -1136,7 +1179,7 @@ export default function DailyPracticeTestPage() {
                               <span className="text-[11px] font-bold text-slate-500">Skipped</span>
                             )}
                           </div>
-                          <div className="text-xs sm:text-sm font-bold text-slate-900">
+                          <div className="text-sm sm:text-base font-normal text-slate-900 leading-relaxed">
                             {renderExamStem(lang === "hi" ? q.questionHi : q.questionEn)}
                           </div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
