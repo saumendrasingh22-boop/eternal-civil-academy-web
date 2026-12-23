@@ -27,12 +27,21 @@ import {
 
 interface DailyTestMeta {
   id: string;
+  slug?: string;
   date: string;
   title: string;
+  subject?: string;
+  subSubject?: string;
+  phase?: string;
   totalQuestions: number;
   jsonUrl: string;
   englishPdfUrl: string;
   hindiPdfUrl: string;
+}
+
+function getTestKey(t: DailyTestMeta): string {
+  const s = String(t.slug || "").trim();
+  return s || t.date;
 }
 
 interface DailyQuestion {
@@ -121,6 +130,7 @@ export default function DailyPracticeTestPage() {
   const [loadingList, setLoadingList] = useState(true);
   const [selectedMeta, setSelectedMeta] = useState<DailyTestMeta | null>(null);
   const [dateFilter, setDateFilter] = useState("");
+  const [subjectFilter, setSubjectFilter] = useState("All");
 
   const [testData, setTestData] = useState<DailyTestPayload | null>(null);
   const [loadingTest, setLoadingTest] = useState(false);
@@ -156,7 +166,7 @@ export default function DailyPracticeTestPage() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/cms-state?key=daily_practice_tests&_t=" + Date.now(), { cache: "no-store" })
+    fetch("/api/cms-state?key=daily_practice_tests")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!active) return;
@@ -165,17 +175,19 @@ export default function DailyPracticeTestPage() {
         setTests(sorted);
         const scores: Record<string, { score: number; total: number }> = {};
         sorted.forEach((t) => {
+          const key = getTestKey(t);
           try {
-            const raw = localStorage.getItem(STORAGE_PREFIX + t.date);
+            const raw = localStorage.getItem(STORAGE_PREFIX + key);
             if (raw) {
               const parsed: SavedAttempt = JSON.parse(raw);
-              if (parsed.submitted) scores[t.date] = { score: parsed.score, total: parsed.total };
+              if (parsed.submitted) scores[key] = { score: parsed.score, total: parsed.total };
             }
           } catch {}
         });
         setSavedScores(scores);
-        const reqDate = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("date") : null;
-        const match = reqDate ? sorted.find((x) => x.date === reqDate) : null;
+        const sp = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+        const reqKey = sp ? (sp.get("test") || sp.get("date")) : null;
+        const match = reqKey ? sorted.find((x) => getTestKey(x) === reqKey || x.date === reqKey) : null;
         if (match) setSelectedMeta(match);
         else if (sorted.length > 0) setSelectedMeta(sorted[0]);
       })
@@ -206,7 +218,7 @@ export default function DailyPracticeTestPage() {
         if (!active || !data || !Array.isArray(data.questions)) return;
         setTestData(data);
         try {
-          const raw = localStorage.getItem(STORAGE_PREFIX + selectedMeta.date);
+          const raw = localStorage.getItem(STORAGE_PREFIX + getTestKey(selectedMeta));
           if (raw) {
             const saved: SavedAttempt = JSON.parse(raw);
             setAnswers(saved.answers || {});
@@ -343,10 +355,10 @@ export default function DailyPracticeTestPage() {
     setAnalysisFilter("all");
     setSavedScores((prev) => ({
       ...prev,
-      [selectedMeta.date]: { score: netScore, total: testData.questions.length },
+      [getTestKey(selectedMeta)]: { score: netScore, total: testData.questions.length },
     }));
     try {
-      localStorage.setItem(STORAGE_PREFIX + selectedMeta.date, JSON.stringify(payload));
+      localStorage.setItem(STORAGE_PREFIX + getTestKey(selectedMeta), JSON.stringify(payload));
     } catch {}
   };
 
@@ -362,7 +374,7 @@ export default function DailyPracticeTestPage() {
         currentIdx,
       };
       try {
-        localStorage.setItem(STORAGE_PREFIX + selectedMeta.date, JSON.stringify(payload));
+        localStorage.setItem(STORAGE_PREFIX + getTestKey(selectedMeta), JSON.stringify(payload));
       } catch {}
       setHasPausedAttempt(true);
     }
@@ -383,7 +395,7 @@ export default function DailyPracticeTestPage() {
     setShowPaletteDrawer(false);
     setIsExamActive(true);
     try {
-      localStorage.removeItem(STORAGE_PREFIX + selectedMeta.date);
+      localStorage.removeItem(STORAGE_PREFIX + getTestKey(selectedMeta));
     } catch {}
   };
 
@@ -427,10 +439,22 @@ export default function DailyPracticeTestPage() {
     });
   }, [testData, answers, analysisFilter]);
 
+  const subjectList = useMemo(() => {
+    const s = new Set<string>();
+    tests.forEach((t) => {
+      const sub = String(t.subject || "").trim();
+      if (sub) s.add(sub);
+    });
+    return Array.from(s);
+  }, [tests]);
+
   const visibleTests = useMemo(() => {
-    if (!dateFilter) return tests;
-    return tests.filter((t) => t.date === dateFilter);
-  }, [tests, dateFilter]);
+    return tests.filter((t) => {
+      if (dateFilter && t.date !== dateFilter) return false;
+      if (subjectFilter !== "All" && String(t.subject || "").trim() !== subjectFilter) return false;
+      return true;
+    });
+  }, [tests, dateFilter, subjectFilter]);
 
   const hrs = String(Math.floor(secondsLeft / 3600)).padStart(2, "0");
   const mins = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, "0");
@@ -493,6 +517,20 @@ export default function DailyPracticeTestPage() {
               onChange={(e) => setDateFilter(e.target.value)}
               className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#0B1B3D]"
             />
+            {subjectList.length > 0 && (
+              <select
+                value={subjectFilter}
+                onChange={(e) => setSubjectFilter(e.target.value)}
+                className="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-white text-[#0B1B3D] focus:outline-none focus:border-[#0B1B3D]"
+              >
+                <option value="All">All Subjects ({tests.length})</option>
+                {subjectList.map((sub) => (
+                  <option key={sub} value={sub}>
+                    {sub}
+                  </option>
+                ))}
+              </select>
+            )}
             {loadingList ? (
               <p className="text-xs text-slate-500 py-4 text-center">Loading daily tests...</p>
             ) : visibleTests.length === 0 ? (
@@ -502,11 +540,12 @@ export default function DailyPracticeTestPage() {
             ) : (
               <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
                 {visibleTests.map((t) => {
-                  const isSel = selectedMeta?.date === t.date;
-                  const done = savedScores[t.date];
+                  const tKey = getTestKey(t);
+                  const isSel = selectedMeta ? getTestKey(selectedMeta) === tKey : false;
+                  const done = savedScores[tKey];
                   return (
                     <button
-                      key={t.date}
+                      key={tKey}
                       type="button"
                       onClick={() => setSelectedMeta(t)}
                       className={`w-full text-left p-3 rounded-xl border transition ${

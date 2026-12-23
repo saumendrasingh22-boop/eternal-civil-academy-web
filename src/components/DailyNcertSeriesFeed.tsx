@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Calendar, Download, PlayCircle } from "lucide-react";
 
 interface DailyTestMeta {
   id: string;
+  slug?: string;
   date: string;
   title: string;
+  subject?: string;
+  subSubject?: string;
+  phase?: string;
   totalQuestions: number;
   jsonUrl: string;
   englishPdfUrl: string;
@@ -15,6 +19,11 @@ interface DailyTestMeta {
 }
 
 const STORAGE_PREFIX = "eca_daily_25mcq_attempt_v1_";
+
+function getTestKey(t: DailyTestMeta): string {
+  const s = String(t.slug || "").trim();
+  return s || t.date;
+}
 
 function fmtDate(iso: string): string {
   try {
@@ -33,10 +42,11 @@ function fmtDate(iso: string): string {
 export default function DailyNcertSeriesFeed() {
   const [tests, setTests] = useState<DailyTestMeta[]>([]);
   const [scores, setScores] = useState<Record<string, { score: number; total: number }>>({});
+  const [subjectFilter, setSubjectFilter] = useState<string>("All");
 
   useEffect(() => {
     let active = true;
-    fetch("/api/cms-state?key=daily_practice_tests&_t=" + Date.now(), { cache: "no-store" })
+    fetch("/api/cms-state?key=daily_practice_tests")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (!active) return;
@@ -45,11 +55,12 @@ export default function DailyNcertSeriesFeed() {
         setTests(sorted);
         const sc: Record<string, { score: number; total: number }> = {};
         sorted.forEach((t) => {
+          const key = getTestKey(t);
           try {
-            const raw = localStorage.getItem(STORAGE_PREFIX + t.date);
+            const raw = localStorage.getItem(STORAGE_PREFIX + key);
             if (raw) {
               const p = JSON.parse(raw);
-              if (p.submitted) sc[t.date] = { score: p.score, total: p.total };
+              if (p.submitted) sc[key] = { score: p.score, total: p.total };
             }
           } catch {}
         });
@@ -60,6 +71,20 @@ export default function DailyNcertSeriesFeed() {
       active = false;
     };
   }, []);
+
+  const subjectCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    tests.forEach((t) => {
+      const sub = String(t.subject || "").trim();
+      if (sub) map.set(sub, (map.get(sub) || 0) + 1);
+    });
+    return Array.from(map.entries());
+  }, [tests]);
+
+  const visibleTests = useMemo(() => {
+    if (subjectFilter === "All") return tests;
+    return tests.filter((t) => String(t.subject || "").trim() === subjectFilter);
+  }, [tests, subjectFilter]);
 
   if (tests.length === 0) return null;
 
@@ -79,16 +104,47 @@ export default function DailyNcertSeriesFeed() {
         </Link>
       </div>
 
+      {subjectCounts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSubjectFilter("All")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
+              subjectFilter === "All"
+                ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            All ({tests.length})
+          </button>
+          {subjectCounts.map(([sub, cnt]) => (
+            <button
+              key={sub}
+              type="button"
+              onClick={() => setSubjectFilter(sub)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
+                subjectFilter === sub
+                  ? "bg-[#E60000] text-white border-[#E60000]"
+                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {sub} ({cnt})
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {tests.map((t) => {
-          const sc = scores[t.date];
+        {visibleTests.map((t) => {
+          const testKey = getTestKey(t);
+          const sc = scores[testKey];
           return (
             <div
-              key={t.date}
+              key={testKey}
               className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-4"
             >
               <div>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 bg-blue-50 text-[#0B1B3D] text-[11px] font-extrabold px-2.5 py-1 rounded-lg">
                     <Calendar className="w-3 h-3 text-[#E60000]" /> {fmtDate(t.date)}
                   </span>
@@ -102,7 +158,21 @@ export default function DailyNcertSeriesFeed() {
                     </span>
                   )}
                 </div>
-                <h3 className="text-sm sm:text-base font-extrabold text-[#0B1B3D] mt-3 leading-snug">
+                {(t.subject || t.phase) && (
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                    {t.subject && (
+                      <span className="bg-slate-100 text-[#0B1B3D] text-[10px] font-extrabold px-2 py-0.5 rounded-md">
+                        {t.subSubject ? `${t.subject} • ${t.subSubject}` : t.subject}
+                      </span>
+                    )}
+                    {t.phase && (
+                      <span className="bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-extrabold px-2 py-0.5 rounded-md">
+                        {t.phase}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <h3 className="text-sm sm:text-base font-extrabold text-[#0B1B3D] mt-2.5 leading-snug">
                   {t.title}
                 </h3>
                 <p className="text-[11px] text-slate-500 mt-1">
@@ -112,7 +182,7 @@ export default function DailyNcertSeriesFeed() {
 
               <div className="space-y-2 pt-2 border-t border-slate-100">
                 <Link
-                  href={`/daily-practice-test?date=${encodeURIComponent(t.date)}`}
+                  href={`/daily-practice-test?test=${encodeURIComponent(testKey)}`}
                   className="w-full inline-flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold py-2.5 px-4 rounded-xl transition"
                 >
                   <PlayCircle className="w-4 h-4" /> {sc ? "Review / Re-Attempt" : "Start Live Test"}
@@ -140,7 +210,7 @@ export default function DailyNcertSeriesFeed() {
                   )}
                 </div>
                 <Link
-                  href={`/test-series/free-ncert/${encodeURIComponent(t.date)}`}
+                  href={`/test-series/free-ncert/${encodeURIComponent(testKey)}`}
                   className="w-full inline-flex items-center justify-center gap-1.5 bg-blue-50/70 hover:bg-blue-100/80 text-[#0B1B3D] border border-blue-200/70 text-[11px] font-extrabold py-1.5 px-3 rounded-lg transition"
                 >
                   <BookOpen className="w-3.5 h-3.5 text-[#E60000]" /> Read Questions &amp; Explanations

@@ -1,4 +1,4 @@
-name: Daily NCERT Quiz (20 MCQs) Sync
+name: Daily NCERT Quiz (2x20 MCQs Subject-Wise) Sync
 
 on:
   workflow_dispatch:
@@ -7,17 +7,28 @@ on:
         description: 'Optional back-date YYYY-MM-DD (leave blank for Today IST)'
         required: false
         default: ''
+      ncert_slot:
+        description: 'Slot to run (both / 1 / 2)'
+        required: false
+        default: 'both'
       rebuild_existing_pdfs:
         description: 'Re-render ALL existing PDFs (0 AI calls)'
         type: boolean
         required: false
         default: false
   schedule:
+    # 03:47 AM IST — Slot 1 (Test #1 of the day)
     - cron: '17 22 * * *'
+    # 04:43 AM IST — Slot 1 Backup (2s SKIP if already live)
     - cron: '13 23 * * *'
-    - cron: '47 23 * * *'
-    - cron: '19 2 * * *'
-    - cron: '23 4 * * *'
+    # 07:17 AM IST — Slot 2 + Auto-Recovery of Slot 1 if missed (3.5h gap, away from 05:47 AM CA Articles)
+    - cron: '47 1 * * *'
+    # 08:47 AM IST — Final Backup for both Slot 1 & Slot 2 (60m before 09:47 AM CA Articles)
+    - cron: '17 3 * * *'
+
+concurrency:
+  group: eca-daily-ncert-quiz
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -40,9 +51,21 @@ jobs:
           sudo apt-get install -y -qq libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libffi-dev shared-mime-info fonts-noto-core fonts-lohit-deva
           pip install -q requests weasyprint
 
-      - name: Run Daily NCERT Quiz (20 MCQs) Sync
+      - name: Determine NCERT Slot (1 for early morning, both for 07:17+ recovery/slot2)
+        id: slot_cfg
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "slot=${{ github.event.inputs.ncert_slot || 'both' }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "17 22 * * *" ] || [ "${{ github.event.schedule }}" = "13 23 * * *" ]; then
+            echo "slot=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "slot=both" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Daily NCERT Quiz (Subject-Wise 20 MCQs) Sync
         env:
           QUIZ_MODE: ncert
+          NCERT_SLOT: ${{ steps.slot_cfg.outputs.slot }}
           QUIZ_GEMINI_API_KEY: ${{ secrets.QUIZ_GEMINI_API_KEY }}
           QUIZ_GROQ_API_KEY: ${{ secrets.QUIZ_GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

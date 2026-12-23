@@ -16,8 +16,12 @@ export const revalidate = 86400;
 
 interface DailyTestMeta {
   id: string;
+  slug?: string;
   date: string;
   title: string;
+  subject?: string;
+  subSubject?: string;
+  phase?: string;
   totalQuestions: number;
   jsonUrl: string;
   englishPdfUrl?: string;
@@ -60,8 +64,13 @@ function isAllowedHost(host: string): boolean {
   );
 }
 
-function isValidIsoDate(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+function isValidTestKey(value: string): boolean {
+  return /^[a-z0-9][a-z0-9-]{2,120}$/i.test(value);
+}
+
+function getTestKey(t: DailyTestMeta): string {
+  const s = String(t.slug || "").trim();
+  return s || String(t.date || "").trim();
 }
 
 function formatDateLabel(iso: string): string {
@@ -91,8 +100,8 @@ async function fetchAllDailyTestsMeta(): Promise<DailyTestMeta[]> {
       .maybeSingle();
     const raw = Array.isArray(data?.state_value) ? (data.state_value as DailyTestMeta[]) : [];
     return raw
-      .filter((t) => t && typeof t.date === "string" && isValidIsoDate(t.date))
-      .sort((a, b) => b.date.localeCompare(a.date));
+      .filter((t) => t && isValidTestKey(getTestKey(t)))
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   } catch {
     return [];
   }
@@ -128,12 +137,12 @@ export async function generateMetadata({
 }: {
   params: { date: string };
 }): Promise<Metadata> {
-  const date = decodeURIComponent(params.date || "").trim();
+  const keyParam = decodeURIComponent(params.date || "").trim();
   const siteUrl = (
     process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com"
   ).replace(/\/$/, "");
 
-  if (!isValidIsoDate(date)) {
+  if (!isValidTestKey(keyParam)) {
     return {
       title: "Daily NCERT Quiz | Eternal Civil Academy",
       robots: { index: false, follow: false },
@@ -141,7 +150,7 @@ export async function generateMetadata({
   }
 
   const allTests = await fetchAllDailyTestsMeta();
-  const meta = allTests.find((t) => t.date === date);
+  const meta = allTests.find((t) => getTestKey(t) === keyParam || t.date === keyParam);
   if (!meta) {
     return {
       title: "Daily NCERT Quiz Not Found | Eternal Civil Academy",
@@ -149,11 +158,13 @@ export async function generateMetadata({
     };
   }
 
+  const testKey = getTestKey(meta);
   const dateLabel = formatDateLabel(meta.date);
   const count = meta.totalQuestions || 20;
-  const pageTitle = `${meta.title} (${dateLabel}) — Questions & Explanations | Eternal Civil Academy`;
-  const pageDesc = `Read all ${count} Daily NCERT Quiz questions for ${dateLabel} with English & Hindi options, correct answers, detailed explanations, live CBT test, and free bilingual PDF for UPSC & State PCS.`;
-  const canonicalUrl = `${siteUrl}/test-series/free-ncert/${meta.date}`;
+  const subLabel = meta.subject ? ` | ${meta.subject}` : "";
+  const pageTitle = `${meta.title} (${dateLabel})${subLabel} — Questions & Explanations | Eternal Civil Academy`;
+  const pageDesc = `Read all ${count} ${meta.phase || "Daily NCERT"} Quiz questions for ${dateLabel} with English & Hindi options, correct answers, detailed explanations, live CBT test, and free bilingual PDF for UPSC & State PCS.`;
+  const canonicalUrl = `${siteUrl}/test-series/free-ncert/${encodeURIComponent(testKey)}`;
 
   return {
     title: pageTitle,
@@ -182,18 +193,19 @@ export default async function DailyNcertSolutionsPage({
 }: {
   params: { date: string };
 }) {
-  const date = decodeURIComponent(params.date || "").trim();
-  if (!isValidIsoDate(date)) {
+  const keyParam = decodeURIComponent(params.date || "").trim();
+  if (!isValidTestKey(keyParam)) {
     notFound();
   }
 
   const allTests = await fetchAllDailyTestsMeta();
-  const currentIdx = allTests.findIndex((t) => t.date === date);
+  const currentIdx = allTests.findIndex((t) => getTestKey(t) === keyParam || t.date === keyParam);
   if (currentIdx === -1) {
     notFound();
   }
 
   const meta = allTests[currentIdx];
+  const testKey = getTestKey(meta);
   const newerTest = currentIdx > 0 ? allTests[currentIdx - 1] : null;
   const olderTest = currentIdx < allTests.length - 1 ? allTests[currentIdx + 1] : null;
   const questions = await fetchQuestionsPayload(meta.jsonUrl);
@@ -244,7 +256,7 @@ export default async function DailyNcertSolutionsPage({
         "@type": "ListItem",
         position: 3,
         name: `${meta.title} (${dateLabel})`,
-        item: `${siteUrl}/test-series/free-ncert/${meta.date}`,
+        item: `${siteUrl}/test-series/free-ncert/${encodeURIComponent(testKey)}`,
       },
     ],
   };
@@ -278,7 +290,9 @@ export default async function DailyNcertSolutionsPage({
           Test Series
         </Link>
         <span>/</span>
-        <span className="text-[#0B1B3D] font-bold">Daily NCERT Quiz ({dateLabel})</span>
+        <span className="text-[#0B1B3D] font-bold">
+          {meta.subject ? `${meta.subject} (${dateLabel})` : `Daily NCERT Quiz (${dateLabel})`}
+        </span>
       </nav>
 
       <header className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm mb-6">
@@ -286,6 +300,16 @@ export default async function DailyNcertSolutionsPage({
           <span className="inline-flex items-center gap-1.5 bg-blue-50 text-[#0B1B3D] text-xs font-extrabold px-3 py-1 rounded-lg">
             <Calendar className="w-3.5 h-3.5 text-[#E60000]" /> {dateLabel}
           </span>
+          {meta.subject && (
+            <span className="bg-[#0B1B3D] text-white text-xs font-extrabold px-3 py-1 rounded-lg">
+              {meta.subSubject ? `${meta.subject} • ${meta.subSubject}` : meta.subject}
+            </span>
+          )}
+          {meta.phase && (
+            <span className="bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold px-3 py-1 rounded-lg">
+              {meta.phase}
+            </span>
+          )}
           <span className="inline-flex items-center gap-1 bg-red-50 text-[#E60000] text-xs font-extrabold px-3 py-1 rounded-lg">
             <BookOpen className="w-3.5 h-3.5" /> {questions.length || meta.totalQuestions || 20} Questions &amp; Explanations
           </span>
@@ -299,7 +323,7 @@ export default async function DailyNcertSolutionsPage({
         </h1>
 
         <p className="text-xs sm:text-sm text-slate-600 mt-2">
-          UPSC CSE &amp; State PCS Daily Live NCERT Practice Questions for {dateLabel} with bilingual options, verified answers, and detailed explanations.
+          UPSC CSE &amp; State PCS Daily Live Practice Questions for {dateLabel} with bilingual options, verified answers, and detailed explanations.
         </p>
 
         {uniqueSubjects.length > 0 && (
@@ -317,7 +341,7 @@ export default async function DailyNcertSolutionsPage({
 
         <div className="flex flex-wrap items-center gap-2.5 mt-5 pt-4 border-t border-slate-100">
           <Link
-            href={`/daily-practice-test?date=${encodeURIComponent(meta.date)}`}
+            href={`/daily-practice-test?test=${encodeURIComponent(testKey)}`}
             className="inline-flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs sm:text-sm font-extrabold py-2.5 px-4 rounded-xl transition"
           >
             <PlayCircle className="w-4 h-4" /> Start Live Test (CBT)
@@ -351,7 +375,7 @@ export default async function DailyNcertSolutionsPage({
             Questions are currently loading from archive. You can attempt the live test or download the bilingual PDF above.
           </p>
           <Link
-            href={`/daily-practice-test?date=${encodeURIComponent(meta.date)}`}
+            href={`/daily-practice-test?test=${encodeURIComponent(testKey)}`}
             className="mt-4 inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl transition"
           >
             <PlayCircle className="w-4 h-4" /> Open Live Test
@@ -456,12 +480,12 @@ export default async function DailyNcertSolutionsPage({
             Want to test your speed with Real Exam Timer &amp; Rank?
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 mt-1">
-            Attempt this Daily NCERT Quiz in interactive CBT mode or explore full UPSC &amp; State PCS Test Series.
+            Attempt this Daily Quiz in interactive CBT mode or explore full UPSC &amp; State PCS Test Series.
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
           <Link
-            href={`/daily-practice-test?date=${encodeURIComponent(meta.date)}`}
+            href={`/daily-practice-test?test=${encodeURIComponent(testKey)}`}
             className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
           >
             <PlayCircle className="w-4 h-4" /> Start Live Test
@@ -478,20 +502,20 @@ export default async function DailyNcertSolutionsPage({
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         {olderTest ? (
           <Link
-            href={`/test-series/free-ncert/${encodeURIComponent(olderTest.date)}`}
+            href={`/test-series/free-ncert/${encodeURIComponent(getTestKey(olderTest))}`}
             className="inline-flex items-center gap-1.5 bg-white border border-slate-200 hover:border-[#0B1B3D] text-[#0B1B3D] text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Previous: {formatDateLabel(olderTest.date)}
+            <ArrowLeft className="w-3.5 h-3.5" /> Previous: {olderTest.subject || formatDateLabel(olderTest.date)}
           </Link>
         ) : (
           <span />
         )}
         {newerTest ? (
           <Link
-            href={`/test-series/free-ncert/${encodeURIComponent(newerTest.date)}`}
+            href={`/test-series/free-ncert/${encodeURIComponent(getTestKey(newerTest))}`}
             className="inline-flex items-center gap-1.5 bg-white border border-slate-200 hover:border-[#0B1B3D] text-[#0B1B3D] text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
           >
-            Next: {formatDateLabel(newerTest.date)} <ArrowRight className="w-3.5 h-3.5" />
+            Next: {newerTest.subject || formatDateLabel(newerTest.date)} <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         ) : (
           <span />

@@ -770,27 +770,41 @@ def sync_daily_ca_quiz(today_ist: str, is_manual: bool, rebuild_only: bool):
         except Exception:
             pass
 
-    ca_spec = f"""- 5 Current Affairs MCQs strictly based on these verified recent news items (subject: "Current Affairs"):
-{ca_ctx or "Latest verified Indian national, economy, polity, environment, science & international news."}"""
+    past_ca_tokens = [_q_tokens(t) for t in ca_avoid if t]
+    seen_ca_prefixes = set()
 
-    ca_qs = generate_verified_batch(
-        today_ist,
-        ca_spec,
-        5,
-        ca_avoid,
-        [_q_tokens(t) for t in ca_avoid if t],
-        set(),
-        "DailyCA-5Q",
-    )
-    if len(ca_qs) < 5:
-        print(f"[WARN CA] Only {len(ca_qs)}/5 CA Qs verified — skipping CA publish.")
+    ca_spec_1 = f"""- 5 Current Affairs MCQs (National, Polity, Schemes, Governance & Economy) strictly based on these verified recent news items (subject: "Current Affairs"):
+{ca_ctx or "Latest verified Indian national, polity, governance & economy news."}"""
+    ca_spec_2 = f"""- 5 DIFFERENT Current Affairs MCQs (International Relations, Environment, Science & Tech, Defence, Places in News) strictly based on these verified recent news items (subject: "Current Affairs"):
+{ca_ctx or "Latest verified international, environment, science, defence & geography-in-news items."}"""
+
+    ca_qs = []
+    ca_qs.extend(generate_verified_batch(today_ist, ca_spec_1, 5, ca_avoid, past_ca_tokens, seen_ca_prefixes, "DailyCA-Batch1"))
+    time.sleep(2)
+    ca_qs.extend(generate_verified_batch(today_ist, ca_spec_2, 5, ca_avoid + [q["questionEn"] for q in ca_qs], past_ca_tokens, seen_ca_prefixes, "DailyCA-Batch2"))
+
+    if len(ca_qs) < 10:
+        missing = 10 - len(ca_qs)
+        extra = generate_verified_batch(
+            today_ist,
+            f"High-yield verified Indian Current Affairs MCQs ({missing} distinct questions, subject: 'Current Affairs')\n{ca_ctx}",
+            missing,
+            ca_avoid + [q["questionEn"] for q in ca_qs],
+            past_ca_tokens,
+            seen_ca_prefixes,
+            "DailyCA-TopUp",
+        )
+        ca_qs.extend(extra)
+
+    if len(ca_qs) < 8:
+        print(f"[WARN CA] Only {len(ca_qs)}/10 CA Qs verified — skipping CA publish.")
         return
 
-    ca_qs = ca_qs[:5]
+    ca_qs = ca_qs[:10]
     for i, q in enumerate(ca_qs, 1):
         q["id"] = i
 
-    title = f"Daily Current Affairs Quiz (5 MCQs) — {today_ist}"
+    title = f"Daily Current Affairs Quiz ({len(ca_qs)} MCQs) — {today_ist}"
     json_p = f"/tmp/ECA_Daily_CA_Quiz_{today_ist}.json"
     en_p = f"/tmp/ECA_Daily_CA_Quiz_English_{today_ist}.pdf"
     hi_p = f"/tmp/ECA_Daily_CA_Quiz_Hindi_{today_ist}.pdf"
@@ -804,63 +818,68 @@ def sync_daily_ca_quiz(today_ist: str, is_manual: bool, rebuild_only: bool):
         "id": f"daily-ca-quiz-{today_ist}",
         "date": today_ist,
         "title": title,
-        "totalQuestions": 5,
+        "totalQuestions": len(ca_qs),
         "jsonUrl": upload_to_release(json_p, "application/json"),
         "englishPdfUrl": upload_to_release(en_p, "application/pdf"),
         "hindiPdfUrl": upload_to_release(hi_p, "application/pdf"),
     }
     updated_ca = sorted([new_entry] + [t for t in existing_ca if isinstance(t, dict) and t.get("date") != today_ist], key=lambda x: x.get("date", ""), reverse=True)
     cms_post("daily_ca_quizzes", updated_ca)
-    print(f"[SUCCESS CA] Published 5/5 Daily Current Affairs Quiz + EN/HI PDFs for {today_ist}")
+    print(f"[SUCCESS CA] Published {len(ca_qs)}/10 Daily Current Affairs Quiz + EN/HI PDFs for {today_ist}")
 
 
-def main():
-    custom_dt = (os.getenv("TARGET_DATE") or "").strip()
-    today_ist = custom_dt if re.fullmatch(r"\d{4}-\d{2}-\d{2}", custom_dt) else datetime.now(IST).strftime("%Y-%m-%d")
-    is_manual = os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
-    quiz_mode = (os.getenv("QUIZ_MODE") or "all").strip().lower()
-    rebuild_only = os.getenv("REBUILD_EXISTING_PDFS", "").lower() == "true"
-    print(f"[ECA Daily Quiz] mode={quiz_mode} date={today_ist} manual={is_manual} rebuild={rebuild_only}")
+def load_ncert_syllabus() -> dict:
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    syl_path = os.path.join(base_dir, "ncert_syllabus_415.json")
+    if not os.path.isfile(syl_path):
+        return {"items": [], "phase2_standard_books": {}}
+    with open(syl_path, "r", encoding="utf-8") as f:
+        return json.load(f)
 
-    if quiz_mode == "ca":
-        sync_daily_ca_quiz(today_ist, is_manual, rebuild_only=rebuild_only)
-        return
 
-    existing_tests = cms_get("daily_practice_tests") or []
-    if not isinstance(existing_tests, list):
-        existing_tests = []
-    if os.getenv("REBUILD_EXISTING_PDFS", "").lower() == "true":
-        print(f"[REBUILD PDFs] Re-rendering {len(existing_tests)} existing test(s) with 0 AI calls...")
-        for entry in existing_tests:
-            if not isinstance(entry, dict) or not entry.get("jsonUrl") or not entry.get("date"):
-                continue
-            dt = entry["date"]
-            jr = requests.get(entry["jsonUrl"], timeout=25)
-            jr.raise_for_status()
-            qs = jr.json().get("questions", [])
-            if not qs:
-                continue
-            en_p = f"/tmp/ECA_Daily_NCERT_Quiz_English_{dt}.pdf"
-            hi_p = f"/tmp/ECA_Daily_NCERT_Quiz_Hindi_{dt}.pdf"
-            render_branded_pdf(qs, dt, "en", en_p)
-            render_branded_pdf(qs, dt, "hi", hi_p)
-            entry["englishPdfUrl"] = upload_to_release(en_p, "application/pdf")
-            entry["hindiPdfUrl"] = upload_to_release(hi_p, "application/pdf")
-            print(f"[REBUILD OK] {dt}")
-        cms_post("daily_practice_tests", existing_tests)
-        if quiz_mode == "all": sync_daily_ca_quiz(today_ist, is_manual, rebuild_only=True)
-        print("[REBUILD COMPLETE] All existing PDFs updated cleanly!")
-        return
+def pick_next_syllabus_item(syllabus_items: list, existing_tests: list, slot_num: int):
+    done_indices = set()
+    done_topic_slugs = set()
+    for t in existing_tests:
+        if not isinstance(t, dict):
+            continue
+        if isinstance(t.get("syllabusIndex"), int):
+            done_indices.add(t["syllabusIndex"])
+        sl = str(t.get("slug") or "")
+        if len(sl) > 11 and sl[10] == "-":
+            done_topic_slugs.add(sl[11:])
 
-    if not is_manual and any(t.get("date") == today_ist for t in existing_tests if isinstance(t, dict)):
-        print(f"[SKIP] Daily NCERT Quiz for {today_ist} already published.")
-        if quiz_mode == "all": sync_daily_ca_quiz(today_ist, is_manual, rebuild_only=False)
-        return
+    remaining = [
+        item for item in syllabus_items
+        if item.get("index") not in done_indices and item.get("topic_slug") not in done_topic_slugs
+    ]
+    if not remaining:
+        return None, 0
 
-    # 60-day history (excluding today on manual re-run)
+    # Prefer the next uncompleted item matching this slot_num; fall back to earliest remaining
+    for item in remaining:
+        if item.get("slot") == slot_num:
+            return item, len(remaining)
+    return remaining[0], len(remaining)
+
+
+def publish_ncert_slot(today_ist: str, slot_num: int, item: dict, existing_tests: list) -> list:
+    subj = item["subject"]
+    sub_subj = item["subSubject"]
+    phase = item.get("phase") or "NCERT"
+    topic_en = item["topic_en"]
+    topic_hi = item["topic_hi"]
+    source = item.get("source") or "NCERT Class 6-12"
+    slug = f"{today_ist}-{item['topic_slug']}"
+
     avoid_topics = []
-    for old in existing_tests[:60]:
-        if not isinstance(old, dict) or old.get("date") == today_ist:
+    for old in existing_tests[:40]:
+        if not isinstance(old, dict):
+            continue
+        old_key = old.get("slug") or old.get("date")
+        if old_key == slug:
+            continue
+        if old.get("subject") and old.get("subject") != subj:
             continue
         try:
             if old.get("jsonUrl"):
@@ -876,56 +895,64 @@ def main():
     seen_prefixes = set()
 
     batches = [
-        ("Batch1-History", 5, """- 3 Modern History — UPSC/UPPSC/BPSC Prelims level: Constitutional Acts, Peasant/Tribal revolts, Socio-religious reforms, Freedom struggle chronology (subject: "Modern History")
-- 1 Ancient History — Advanced level: IVC, Mauryan/Gupta polity & economy, Buddhism/Jainism philosophy, Sangam/Inscriptions (subject: "Ancient History")
-- 1 Medieval History — Advanced level: Delhi Sultanate/Mughal administration, Bhakti-Sufi, Vijayanagara/Maratha terms (subject: "Medieval History")"""),
-        ("Batch2-GeoEnv", 5, """- 2 Indian Geography — Advanced level: Monsoon/Jet Streams, River basins/Drainage, Soils, Himalayan/Peninsular physiography, Minerals (subject: "Indian Geography")
-- 1 World Geography — Advanced level: Ocean currents, Pressure belts, Plate tectonics, Climate zones, Straits/Biomes (subject: "World Geography")
-- 1 Mapping — Advanced India/World Map Prelims Q: North-South/East-West order, border states, tributaries, passes, or global straits (subject: "Mapping")
-- 1 Environment & Ecology — Advanced level: Biogeochemical cycles, Ecological succession, Biodiversity hotspots, Environmental Acts/Conventions (subject: "Environment")"""),
-        ("Batch3-PolityEcon", 5, """- 3 Indian Polity — Advanced UPSC/UPPSC/BPSC level: Constitutional Articles, Amendments, Federalism, Parliament/Committees, Judiciary, FR vs DPSP, Constitutional vs Statutory bodies (subject: "Polity")
-- 2 Economics — Advanced level: RBI Monetary Policy tools, Fiscal deficit/FRBM, BoP/Exchange rate, Inflation indices, National Income/GDP deflator, Banking/WTO concepts (subject: "Economics")"""),
-        ("Batch4-EnvSci", 5, """- 1 Environment & Ecology — Advanced level: Climate protocols, Protected areas/Biosphere reserves, Pollution chemistry, IUCN/WPA schedules (subject: "Environment")
-- 1 Physics — Advanced applied PCS/UPSC level: Optics/Waves, Electromagnetism, Semiconductors, Nuclear/Space physics, Thermodynamics (subject: "Physics")
-- 1 Chemistry — Advanced applied PCS/UPSC level: Metallurgy/Alloys, Acid-Base/Electrochemistry, Isotopes, Industrial & Everyday Chemistry (subject: "Chemistry")
-- 2 Biology — Advanced NCERT/PCS level: Human physiology, Genetics/Biotechnology, Immunology/Diseases, Plant physiology, Cell biology (subject: "Biology")"""),
+        (f"Slot{slot_num}-B1-Core", 5, f"""- 5 UPSC/UPPSC/BPSC Prelims conceptual & statement-based MCQs strictly from {phase} ({source}) on the topic: "{topic_en}" ({topic_hi}).
+- Set subject strictly to "{sub_subj}"."""),
+        (f"Slot{slot_num}-B2-Facts", 5, f"""- 5 DIFFERENT factual, chronology, pairs/match-the-following MCQs strictly from {phase} ({source}) on the topic: "{topic_en}" ({topic_hi}).
+- Set subject strictly to "{sub_subj}"."""),
+        (f"Slot{slot_num}-B3-Analytical", 5, f"""- 5 DIFFERENT analytical, Assertion-Reason, and multi-statement ("How many of the above...") MCQs strictly from {phase} ({source}) on the topic: "{topic_en}" ({topic_hi}).
+- Set subject strictly to "{sub_subj}"."""),
+        (f"Slot{slot_num}-B4-DeepDive", 5, f"""- 5 DIFFERENT high-yield NCERT deep-dive & PYQ-pattern MCQs strictly from {phase} ({source}) on the topic: "{topic_en}" ({topic_hi}).
+- Set subject strictly to "{sub_subj}"."""),
     ]
 
     all_qs = []
     for bname, cnt, spec in batches:
-        qs = generate_verified_batch(today_ist, spec, cnt, avoid_topics, past_token_sets, seen_prefixes, bname)
+        qs = generate_verified_batch(today_ist, spec, cnt, avoid_topics + [q["questionEn"] for q in all_qs], past_token_sets, seen_prefixes, bname)
         all_qs.extend(qs)
         time.sleep(2)
 
-    # Zero-Crash Top-Up: If total < 20 (rare edge case), fill exact deficit from High-Yield GS Backup Batch
     if len(all_qs) < 20:
         missing = 20 - len(all_qs)
-        print(f"[TOP-UP] Filling {missing} remaining Q(s) to guarantee exact 20/20...")
+        print(f"[TOP-UP Slot {slot_num}] Filling {missing} remaining Q(s) for {topic_en}...")
         extra = generate_verified_batch(
             today_ist,
-            "High-yield UPSC/UPPSC/BPSC Prelims NCERT GS mix (Polity, History, Geography, Science, Economy)",
+            f'High-yield {phase} ({source}) Prelims MCQs strictly on "{topic_en}" ({topic_hi}), subject: "{sub_subj}"',
             missing,
             avoid_topics + [q["questionEn"] for q in all_qs],
             past_token_sets,
             seen_prefixes,
-            "Batch5-TopUp",
+            f"Slot{slot_num}-TopUp",
         )
         all_qs.extend(extra)
 
     if len(all_qs) < 15:
-        raise RuntimeError(f"Generated only {len(all_qs)} verified questions — aborting publish.")
+        raise RuntimeError(f"Slot {slot_num}: Generated only {len(all_qs)} verified questions for {topic_en} — aborting publish.")
 
     all_qs = all_qs[:20]
     for idx, q in enumerate(all_qs, 1):
         q["id"] = idx
+        q["subject"] = sub_subj
 
-    title = f"Daily NCERT Quiz (20 MCQs) — {today_ist}"
-    json_path = f"/tmp/ECA_Daily_Test_{today_ist}.json"
-    en_pdf = f"/tmp/ECA_Daily_NCERT_Quiz_English_{today_ist}.pdf"
-    hi_pdf = f"/tmp/ECA_Daily_NCERT_Quiz_Hindi_{today_ist}.pdf"
+    title = f"{sub_subj}: {topic_en} (20 MCQs)"
+    json_path = f"/tmp/ECA_Daily_Test_{slug}.json"
+    en_pdf = f"/tmp/ECA_Daily_NCERT_Quiz_English_{slug}.pdf"
+    hi_pdf = f"/tmp/ECA_Daily_NCERT_Quiz_Hindi_{slug}.pdf"
 
     with open(json_path, "w", encoding="utf-8") as f:
-        json.dump({"date": today_ist, "title": title, "questions": all_qs}, f, ensure_ascii=False, indent=2)
+        json.dump(
+            {
+                "date": today_ist,
+                "slug": slug,
+                "subject": subj,
+                "subSubject": sub_subj,
+                "phase": phase,
+                "title": title,
+                "questions": all_qs,
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
 
     render_branded_pdf(all_qs, today_ist, "en", en_pdf)
     render_branded_pdf(all_qs, today_ist, "hi", hi_pdf)
@@ -935,20 +962,124 @@ def main():
     hi_pdf_url = upload_to_release(hi_pdf, "application/pdf")
 
     new_entry = {
-        "id": f"daily-test-{today_ist}",
+        "id": f"daily-test-{slug}",
+        "slug": slug,
         "date": today_ist,
+        "slot": slot_num,
+        "syllabusIndex": item["index"],
+        "subject": subj,
+        "subSubject": sub_subj,
+        "phase": phase,
+        "topicEn": topic_en,
+        "topicHi": topic_hi,
         "title": title,
         "totalQuestions": len(all_qs),
         "jsonUrl": json_url,
         "englishPdfUrl": en_pdf_url,
         "hindiPdfUrl": hi_pdf_url,
     }
-    updated_tests = sorted([new_entry] + [t for t in existing_tests if isinstance(t, dict) and t.get("date") != today_ist], key=lambda x: x.get("date", ""), reverse=True)
-    if not cms_post("daily_practice_tests", updated_tests):
-        raise RuntimeError("Failed to update daily_practice_tests in CMS")
 
-    print(f"[SUCCESS] Published {len(all_qs)}/20 Verified Daily NCERT Quiz + Branded EN/HI PDFs for {today_ist}")
-    if quiz_mode == "all": sync_daily_ca_quiz(today_ist, is_manual, rebuild_only=False)
+    # Re-read latest CMS right before writing to avoid any race overwrite
+    latest_existing = cms_get("daily_practice_tests") or existing_tests
+    if not isinstance(latest_existing, list):
+        latest_existing = existing_tests
+
+    updated_tests = sorted(
+        [new_entry] + [
+            t for t in latest_existing
+            if isinstance(t, dict) and (t.get("slug") or t.get("date")) != slug
+        ],
+        key=lambda x: (x.get("date", ""), int(x.get("slot") or 0)),
+        reverse=True,
+    )
+    if not cms_post("daily_practice_tests", updated_tests):
+        raise RuntimeError(f"Failed to update daily_practice_tests in CMS for {slug}")
+
+    print(f"[SUCCESS Slot {slot_num}] Published #{item['index']}/415 {title} ({slug})")
+    return updated_tests
+
+
+def main():
+    custom_dt = (os.getenv("TARGET_DATE") or "").strip()
+    today_ist = custom_dt if re.fullmatch(r"\d{4}-\d{2}-\d{2}", custom_dt) else datetime.now(IST).strftime("%Y-%m-%d")
+    is_manual = os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
+    quiz_mode = (os.getenv("QUIZ_MODE") or "all").strip().lower()
+    rebuild_only = os.getenv("REBUILD_EXISTING_PDFS", "").lower() == "true"
+    ncert_slot = (os.getenv("NCERT_SLOT") or "both").strip().lower()
+    print(f"[ECA Daily Quiz] mode={quiz_mode} slot={ncert_slot} date={today_ist} manual={is_manual} rebuild={rebuild_only}")
+
+    if quiz_mode == "ca":
+        sync_daily_ca_quiz(today_ist, is_manual, rebuild_only=rebuild_only)
+        return
+
+    existing_tests = cms_get("daily_practice_tests") or []
+    if not isinstance(existing_tests, list):
+        existing_tests = []
+
+    if rebuild_only:
+        print(f"[REBUILD PDFs] Re-rendering {len(existing_tests)} existing test(s) with 0 AI calls...")
+        for entry in existing_tests:
+            if not isinstance(entry, dict) or not entry.get("jsonUrl") or not entry.get("date"):
+                continue
+            dt = entry["date"]
+            ftag = entry.get("slug") or dt
+            jr = requests.get(entry["jsonUrl"], timeout=25)
+            jr.raise_for_status()
+            qs = jr.json().get("questions", [])
+            if not qs:
+                continue
+            en_p = f"/tmp/ECA_Daily_NCERT_Quiz_English_{ftag}.pdf"
+            hi_p = f"/tmp/ECA_Daily_NCERT_Quiz_Hindi_{ftag}.pdf"
+            render_branded_pdf(qs, dt, "en", en_p)
+            render_branded_pdf(qs, dt, "hi", hi_p)
+            entry["englishPdfUrl"] = upload_to_release(en_p, "application/pdf")
+            entry["hindiPdfUrl"] = upload_to_release(hi_p, "application/pdf")
+            print(f"[REBUILD OK] {ftag}")
+        cms_post("daily_practice_tests", existing_tests)
+        if quiz_mode == "all":
+            sync_daily_ca_quiz(today_ist, is_manual, rebuild_only=True)
+        print("[REBUILD COMPLETE] All existing PDFs updated cleanly!")
+        return
+
+    syllabus_data = load_ncert_syllabus()
+    syllabus_items = syllabus_data.get("items") or []
+
+    slots_to_run = [1] if ncert_slot == "1" else ([2] if ncert_slot == "2" else [1, 2])
+    generated_any = False
+
+    for slot_num in slots_to_run:
+        already_done = any(
+            isinstance(t, dict) and t.get("date") == today_ist and (
+                t.get("slot") == slot_num or (slot_num == 1 and not t.get("slot"))
+            )
+            for t in existing_tests
+        )
+        if already_done and not is_manual:
+            print(f"[SKIP Slot {slot_num}] NCERT Quiz Slot {slot_num} for {today_ist} already published.")
+            continue
+
+        item, remaining = pick_next_syllabus_item(syllabus_items, existing_tests, slot_num)
+        if not item:
+            print("=" * 60)
+            print("[PHASE 1 COMPLETE — 415/415 NCERT TESTS PUBLISHED!]")
+            print("Clean Auto-Stop active. Ready to switch to Phase 2 Standard Reference Books:")
+            for k, v in (syllabus_data.get("phase2_standard_books") or {}).items():
+                print(f"  - {k}: {v}")
+            print("=" * 60)
+            break
+
+        if remaining <= 20:
+            print(f"[PHASE 2 ADVANCE ALERT] Only {remaining} NCERT tests left (~{max(1, remaining // 2)} days)! Prepare Phase 2 Standard Books.")
+
+        if generated_any:
+            print("[COOLDOWN] Waiting 15s between Slot 1 recovery and Slot 2 to keep AI APIs smooth...")
+            time.sleep(15)
+
+        existing_tests = publish_ncert_slot(today_ist, slot_num, item, existing_tests)
+        generated_any = True
+
+    if quiz_mode == "all":
+        sync_daily_ca_quiz(today_ist, is_manual, rebuild_only=False)
 
 
 if __name__ == "__main__":

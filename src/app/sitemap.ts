@@ -83,9 +83,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         });
       }
       if (Array.isArray(dailyNcertRow?.state_value)) {
-        dailyNcertRow.state_value.forEach((d: { date?: string }) => {
-          const dt = String(d?.date || "").trim();
-          if (/^\d{4}-\d{2}-\d{2}$/.test(dt)) dailyNcertDates.add(dt);
+        dailyNcertRow.state_value.forEach((d: { slug?: string; date?: string }) => {
+          const key = String(d?.slug || d?.date || "").trim();
+          if (/^[a-z0-9][a-z0-9-]{2,120}$/i.test(key)) dailyNcertDates.add(key);
         });
       }
     } catch {}

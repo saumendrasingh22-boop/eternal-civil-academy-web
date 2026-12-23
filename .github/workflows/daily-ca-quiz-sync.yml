@@ -1,4 +1,4 @@
-name: Daily CA Quiz (5 MCQs) Sync
+name: Daily CA Quiz (10 MCQs) Sync
 
 on:
   workflow_dispatch:
@@ -13,11 +13,16 @@ on:
         required: false
         default: false
   schedule:
-    - cron: '23 22 * * *'
-    - cron: '19 23 * * *'
-    - cron: '51 23 * * *'
-    - cron: '27 2 * * *'
+    # 06:23 AM IST — Primary run (36 min after 05:47 AM CA Articles sync)
+    - cron: '53 0 * * *'
+    # 07:23 AM IST — Backup #1 (2s SKIP if already live)
+    - cron: '53 1 * * *'
+    # 09:59 AM IST — Backup #2 (12 min after 09:47 AM CA Articles sync)
     - cron: '29 4 * * *'
+
+concurrency:
+  group: eca-daily-ca-quiz
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -40,7 +45,7 @@ jobs:
           sudo apt-get install -y -qq libpango-1.0-0 libpangocairo-1.0-0 libcairo2 libffi-dev shared-mime-info fonts-noto-core fonts-lohit-deva
           pip install -q requests weasyprint
 
-      - name: Run Daily CA Quiz (5 MCQs) Sync
+      - name: Run Daily CA Quiz (10 MCQs) Sync
         env:
           QUIZ_MODE: ca
           QUIZ_GEMINI_API_KEY: ${{ secrets.QUIZ_GEMINI_API_KEY }}
