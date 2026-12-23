@@ -108,7 +108,7 @@ export default function TestSeriesPage({ initialSeriesSlug, initialPrograms }: {
 
         <div className="grid grid-cols-2 sm:inline-flex gap-1 bg-white p-1 rounded-xl border border-slate-200 shadow-xs w-full md:w-auto shrink-0">
           <button
-            onClick={() => setActiveTab("paid")}
+            onClick={() => { setActiveTab("paid"); if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }}
             className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-center whitespace-nowrap ${
               activeTab === "paid"
                 ? "bg-[#E60000] text-white shadow-xs"
@@ -118,7 +118,7 @@ export default function TestSeriesPage({ initialSeriesSlug, initialPrograms }: {
             Paid Test Series
           </button>
           <button
-            onClick={() => setActiveTab("free")}
+            onClick={() => { setActiveTab("free"); if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }}
             className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition text-center whitespace-nowrap ${
               activeTab === "free"
                 ? "bg-[#0B1B3D] text-white shadow-xs"
@@ -134,26 +134,6 @@ export default function TestSeriesPage({ initialSeriesSlug, initialPrograms }: {
       
         {activeTab === "free" ? (
         <div className="space-y-6">
-          <div className="bg-[#0B1B3D] text-white rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-            <div className="flex items-center gap-3">
-              <AlertCircle className="w-6 h-6 text-yellow-400 shrink-0" />
-              <div>
-                <h2 className="text-sm sm:text-base font-extrabold">
-                  Telegram Quiz Mistakes
-                </h2>
-                <p className="text-xs text-slate-300">
-                  Review wrong questions from Telegram Bot quizzes & download Mistakes PDF (English / Hindi)
-                </p>
-              </div>
-            </div>
-            <Link
-              href="/test-series/mistakes"
-              className="bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
-            >
-              See Mistakes →
-            </Link>
-          </div>
-
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {freeLiveTests.map((test, idx) => (
               <div

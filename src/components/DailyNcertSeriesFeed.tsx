@@ -43,6 +43,7 @@ export default function DailyNcertSeriesFeed() {
   const [tests, setTests] = useState<DailyTestMeta[]>([]);
   const [scores, setScores] = useState<Record<string, { score: number; total: number }>>({});
   const [subjectFilter, setSubjectFilter] = useState<string>("All");
+  const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
     let active = true;
@@ -66,7 +67,10 @@ export default function DailyNcertSeriesFeed() {
         });
         setScores(sc);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -86,7 +90,38 @@ export default function DailyNcertSeriesFeed() {
     return tests.filter((t) => String(t.subject || "").trim() === subjectFilter);
   }, [tests, subjectFilter]);
 
-  if (tests.length === 0) return null;
+  if (loading) {
+    return (
+      <div className="mb-8 space-y-4 min-h-[420px]">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div className="h-6 w-56 bg-slate-200 rounded-lg animate-pulse" />
+          <div className="h-4 w-28 bg-slate-200 rounded-lg animate-pulse" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="bg-white rounded-2xl border border-slate-200 p-5 h-52 animate-pulse flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="h-5 w-24 bg-slate-200 rounded-lg" />
+                <div className="h-5 w-full bg-slate-200 rounded-lg" />
+                <div className="h-4 w-3/4 bg-slate-100 rounded-lg" />
+              </div>
+              <div className="h-9 w-full bg-slate-200 rounded-xl" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (tests.length === 0) {
+    return (
+      <div className="mb-8 min-h-[320px] flex items-center justify-center bg-white rounded-2xl border border-slate-200 p-8 text-center">
+        <p className="text-sm font-bold text-slate-600">
+          Daily Live NCERT Quizzes will appear here shortly.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="mb-8 space-y-4">
