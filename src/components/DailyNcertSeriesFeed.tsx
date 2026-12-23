@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Calendar, Download, PlayCircle } from "lucide-react";
+import { BookOpen, Calendar, Download, PlayCircle } from "lucide-react";
 
 interface DailyTestMeta {
   id: string;
@@ -139,6 +139,12 @@ export default function DailyNcertSeriesFeed() {
                     </a>
                   )}
                 </div>
+                <Link
+                  href={`/test-series/free-ncert/${encodeURIComponent(t.date)}`}
+                  className="w-full inline-flex items-center justify-center gap-1.5 bg-blue-50/70 hover:bg-blue-100/80 text-[#0B1B3D] border border-blue-200/70 text-[11px] font-extrabold py-1.5 px-3 rounded-lg transition"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-[#E60000]" /> Read Questions &amp; Explanations
+                </Link>
               </div>
             </div>
           );

@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { STATES_LIST } from "@/lib/siteData";
 import { STUDENT_HUB_TOOLS } from "@/lib/studentHubCatalog";
 
+export const revalidate = 300;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
   const now = new Date();
@@ -12,6 +14,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/batches",
     "/student-hub",
     "/current-affairs",
+    "/daily-current-affairs-pdf",
     "/test-series",
     "/material",
     "/pyq",
@@ -31,13 +34,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url: `${siteUrl}${route}`,
     lastModified: now,
     changeFrequency: route === "" || route === "/current-affairs" || route === "/test-series" ? "hourly" : "daily",
-    priority: ["", "/current-affairs", "/test-series", "/state-special", "/material", "/syllabus"].includes(route) ? 1.0 : 0.7,
+    priority: ["", "/current-affairs", "/daily-current-affairs-pdf", "/test-series", "/state-special", "/material", "/syllabus"].includes(route) ? 1.0 : 0.7,
   }));
 
   const caSlugs = new Set<string>();
   const batchSlugs = new Set<string>();
   const testSeriesSlugs = new Set<string>();
   const customPageSlugs = new Set<string>(["about-us"]);
+  const dailyNcertDates = new Set<string>();
 
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     try {
@@ -45,13 +49,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         process.env.NEXT_PUBLIC_SUPABASE_URL,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
       );
-      const [{ data: caRows }, { data: batchRows }, { data: cmsRow }, { data: batchCmsRow }, { data: tsRow }] =
+      const [{ data: caRows }, { data: batchRows }, { data: cmsRow }, { data: batchCmsRow }, { data: tsRow }, { data: dailyNcertRow }] =
         await Promise.all([
           supabase.from("current_affairs").select("slug").order("created_at", { ascending: false }).limit(200),
           supabase.from("batches").select("slug").order("created_at", { ascending: false }).limit(50),
           supabase.from("site_cms_state").select("state_value").eq("state_key", "nocode_cms").single(),
           supabase.from("site_cms_state").select("state_value").eq("state_key", "batches").single(),
           supabase.from("site_cms_state").select("state_value").eq("state_key", "test_series_programs_v1").maybeSingle(),
+          supabase.from("site_cms_state").select("state_value").eq("state_key", "daily_practice_tests").maybeSingle(),
         ]);
       if (Array.isArray(cmsRow?.state_value?.customPages)) {
         cmsRow.state_value.customPages.forEach((p: { slug?: string; active?: boolean }) => {
@@ -75,6 +80,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             const s = String(p.slug || p.id || "").trim();
             if (s) testSeriesSlugs.add(s);
           }
+        });
+      }
+      if (Array.isArray(dailyNcertRow?.state_value)) {
+        dailyNcertRow.state_value.forEach((d: { date?: string }) => {
+          const dt = String(d?.date || "").trim();
+          if (/^\d{4}-\d{2}-\d{2}$/.test(dt)) dailyNcertDates.add(dt);
         });
       }
     } catch {}
@@ -118,5 +129,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "daily",
     priority: 0.95,
   }));
-  return [...staticRoutes, ...testSeriesEntries, ...stateEntries, ...toolEntries, ...customPageEntries, ...caEntries, ...batchEntries];
+  const dailyNcertEntries: MetadataRoute.Sitemap = Array.from(dailyNcertDates).map((date) => ({
+    url: `${siteUrl}/test-series/free-ncert/${encodeURIComponent(date)}`,
+    lastModified: now,
+    changeFrequency: "weekly",
+    priority: 0.85,
+  }));
+  return [...staticRoutes, ...testSeriesEntries, ...dailyNcertEntries, ...stateEntries, ...toolEntries, ...customPageEntries, ...caEntries, ...batchEntries];
 }
