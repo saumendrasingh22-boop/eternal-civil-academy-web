@@ -30,7 +30,19 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
-export async function GET() {
+const DAILY_PDF_CACHE_TTL_MS = 5 * 60 * 1000;
+let _dailyPdfCache: { expiresAt: number; items: DailyPdfEntry[] } | null = null;
+const DAILY_PDF_CDN_HEADERS = {
+  "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=3600",
+  "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
+  "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
+};
+
+export async function GET(req: NextRequest) {
+  const bypassCache = Boolean(new URL(req.url).searchParams.get("_t"));
+  if (!bypassCache && _dailyPdfCache && _dailyPdfCache.expiresAt > Date.now()) {
+    return NextResponse.json({ items: _dailyPdfCache.items }, { headers: DAILY_PDF_CDN_HEADERS });
+  }
   const sb = getSupabaseAdmin();
   const byDate = new Map<string, DailyPdfEntry>();
 
@@ -84,13 +96,17 @@ export async function GET() {
     b.date.localeCompare(a.date)
   );
 
+  if (items.length > 0) {
+    _dailyPdfCache = { expiresAt: Date.now() + DAILY_PDF_CACHE_TTL_MS, items };
+  }
   return NextResponse.json(
     { items },
-    { headers: { "Cache-Control": "public, s-maxage=45, stale-while-revalidate=300" } }
+    { headers: bypassCache ? { "Cache-Control": "no-store" } : DAILY_PDF_CDN_HEADERS }
   );
 }
 
 export async function POST(req: NextRequest) {
+  _dailyPdfCache = null;
   const auth = req.headers.get("authorization") || "";
   const secret = (process.env.BOT_API_SECRET || "").trim();
   if (!secret || auth !== `Bearer ${secret}`) {

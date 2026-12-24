@@ -90,7 +90,7 @@ export default function SmartQuizzesFeed({
   const isHi = lang === "hi";
 
   useEffect(() => {
-    fetch(`/api/smart-quizzes?target=${targetSection}&_t=${Date.now()}`, { cache: "no-store" })
+    fetch(`/api/smart-quizzes?target=${encodeURIComponent(targetSection)}`)
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d?.quizzes)) setQuizzes(d.quizzes);

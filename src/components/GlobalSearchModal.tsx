@@ -61,14 +61,14 @@ export default function GlobalSearchModal() {
     if (!open || loadedOnce) return;
     setLoadedOnce(true);
 
-    fetch("/api/test-series-programs", { cache: "no-store" })
+    fetch("/api/test-series-programs")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (Array.isArray(d?.programs)) setLiveSeries(d.programs);
       })
       .catch(() => {});
 
-    fetch("/api/batches", { cache: "no-store" })
+    fetch("/api/batches")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         const list = Array.isArray(d?.batches) ? d.batches : Array.isArray(d?.items) ? d.items : [];
@@ -76,7 +76,7 @@ export default function GlobalSearchModal() {
       })
       .catch(() => {});
 
-    fetch("/api/current-affairs?limit=30", { cache: "no-store" })
+    fetch("/api/current-affairs?limit=30")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (Array.isArray(d?.articles)) setLiveArticles(d.articles);

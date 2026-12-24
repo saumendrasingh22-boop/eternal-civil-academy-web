@@ -9,8 +9,25 @@ export const fetchCache = "force-no-store";
 export const preferredRegion = "bom1";
 
 const STATE_KEY = "smart_quizzes_v1";
+const QUIZ_META_INDEX_KEY = "smart_quizzes_meta_index_v1";
 const QUIZ_CACHE_TTL_MS = 3 * 60 * 1000; // 3-minute warm server cache per quiz slug
+const QUIZ_META_LIST_TTL_MS = 10 * 60 * 1000; // 10-minute warm server cache for lightweight metadata index
 const _quizSlugCache = new Map<string, { expiresAt: number; quiz: SmartQuizItem }>();
+let _quizMetaListCache: { expiresAt: number; list: any[] } | null = null;
+
+const META_LIST_CDN_HEADERS = {
+  "Cache-Control": "public, max-age=120, s-maxage=900, stale-while-revalidate=7200",
+  "CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=7200",
+  "Vercel-CDN-Cache-Control": "public, s-maxage=900, stale-while-revalidate=7200",
+};
+
+function toMetaOnly(q: any) {
+  return {
+    ...q,
+    questionCount: Array.isArray(q?.questions) ? q.questions.length : Number(q?.questionCount || 0),
+    questions: [],
+  };
+}
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -206,18 +223,69 @@ export async function GET(req: NextRequest) {
     }
 
     const includeFull = searchParams.get("full") === "1" || searchParams.get("includeQuestions") === "1";
+    const bypassCache = Boolean(searchParams.get("_t"));
+
+    // Fast 0-egress path for public listing (SmartQuizzesFeed): uses RAM + tiny ~5KB metadata index + Edge CDN
+    if (!includeFull && !bypassCache) {
+      if (_quizMetaListCache && _quizMetaListCache.expiresAt > Date.now()) {
+        const list = target
+          ? _quizMetaListCache.list.filter((q) => q.targetSection === target)
+          : _quizMetaListCache.list;
+        return NextResponse.json({ quizzes: list }, { headers: META_LIST_CDN_HEADERS });
+      }
+
+      if (sb) {
+        try {
+          const { data: idxRow } = await sb
+            .from("site_cms_state")
+            .select("state_value")
+            .eq("state_key", QUIZ_META_INDEX_KEY)
+            .maybeSingle();
+          if (Array.isArray(idxRow?.state_value)) {
+            _quizMetaListCache = {
+              expiresAt: Date.now() + QUIZ_META_LIST_TTL_MS,
+              list: idxRow.state_value,
+            };
+            const list = target
+              ? idxRow.state_value.filter((q: any) => q.targetSection === target)
+              : idxRow.state_value;
+            return NextResponse.json({ quizzes: list }, { headers: META_LIST_CDN_HEADERS });
+          }
+        } catch {}
+      }
+    }
+
     const all = sb ? await loadAllMergedQuizzes(sb) : [];
-    const filtered = target ? all.filter((q) => q.targetSection === target) : all;
-    const payload = includeFull
-      ? filtered
-      : filtered.map((q) => ({
-          ...q,
-          questionCount: Array.isArray(q.questions) ? q.questions.length : Number((q as any).questionCount || 0),
-          questions: [],
-        }));
+    const metaList = all.map(toMetaOnly);
+    _quizMetaListCache = {
+      expiresAt: Date.now() + QUIZ_META_LIST_TTL_MS,
+      list: metaList,
+    };
+
+    // Persist tiny ~5KB metadata index in background so future cold starts never download 10+ MB quiz bodies
+    if (sb) {
+      void sb
+        .from("site_cms_state")
+        .upsert(
+          {
+            state_key: QUIZ_META_INDEX_KEY,
+            state_value: metaList,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "state_key" }
+        )
+        .then(() => {}, () => {});
+    }
+
+    const filtered = target ? (includeFull ? all : metaList).filter((q) => q.targetSection === target) : includeFull ? all : metaList;
     return NextResponse.json(
-      { quizzes: payload },
-      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" } }
+      { quizzes: filtered },
+      {
+        headers:
+          includeFull || bypassCache
+            ? { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
+            : META_LIST_CDN_HEADERS,
+      }
     );
   } catch (err: any) {
     return NextResponse.json({ quizzes: [], error: err?.message || "Failed to load" }, { status: 500 });
@@ -226,6 +294,13 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   _quizSlugCache.clear();
+  _quizMetaListCache = null;
+  try {
+    const sbClear = getSupabaseAdmin();
+    if (sbClear) {
+      void sbClear.from("site_cms_state").delete().eq("state_key", QUIZ_META_INDEX_KEY).then(() => {}, () => {});
+    }
+  } catch {}
   const authorized = await verifyAdminRequest(req);
   if (!authorized) {
     return NextResponse.json({ ok: false, error: "Admin login required" }, { status: 401 });

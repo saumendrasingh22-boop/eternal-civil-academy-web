@@ -33,7 +33,7 @@ export default function LiveAdminSectionFeed({
       } catch {}
     };
     load();
-    fetch("/api/cms-state?key=custom_content&_t=" + Date.now(), { cache: "no-store" })
+    fetch("/api/cms-state?key=custom_content")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.synced && Array.isArray(d.value)) {
