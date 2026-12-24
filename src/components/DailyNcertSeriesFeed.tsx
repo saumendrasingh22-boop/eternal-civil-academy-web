@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BookOpen, Calendar, Download, PlayCircle } from "lucide-react";
-import { NCERT_SUB_FILTERS, formatNcertTopicTitle } from "@/lib/ncertDisplay";
+import { BookOpen, Calendar, Download, Filter, PlayCircle, RotateCcw } from "lucide-react";
+import { NCERT_SUB_FILTERS, formatNcertTopicTitle, sortNcertSubjects } from "@/lib/ncertDisplay";
 
 interface DailyTestMeta {
   id: string;
@@ -84,7 +84,8 @@ export default function DailyNcertSeriesFeed() {
       const sub = String(t.subject || "").trim();
       if (sub) map.set(sub, (map.get(sub) || 0) + 1);
     });
-    return Array.from(map.entries());
+    const orderedKeys = sortNcertSubjects(Array.from(map.keys()));
+    return orderedKeys.map((k) => [k, map.get(k) || 0] as [string, number]);
   }, [tests]);
 
   const activeSubOptions = useMemo(() => {
@@ -147,6 +148,8 @@ export default function DailyNcertSeriesFeed() {
     );
   }
 
+  const hasActiveFilter = subjectFilter !== "All" || subSubjectFilter !== "All";
+
   return (
     <div className="mb-8 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
@@ -163,23 +166,48 @@ export default function DailyNcertSeriesFeed() {
         </Link>
       </div>
 
-      {/* Level 1: Main Subject Filters */}
+      {/* Managed 2-Level Filter Bar */}
       {subjectCounts.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4 shadow-xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+              <Filter className="w-3.5 h-3.5 text-[#E60000]" />
+              Subject Filter
+            </span>
+            <div className="flex items-center gap-2.5">
+              <span className="text-[11px] font-bold text-slate-500">
+                Showing {visibleTests.length} {visibleTests.length === 1 ? "test" : "tests"}
+              </span>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubjectFilter("All");
+                    setSubSubjectFilter("All");
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#E60000] hover:underline"
+                >
+                  <RotateCcw className="w-3 h-3" /> Reset
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Level 1: Single-Row Scrollable Subject Strip on Mobile, Clean Wrap on Desktop */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 sm:flex-wrap">
             <button
               type="button"
               onClick={() => {
                 setSubjectFilter("All");
                 setSubSubjectFilter("All");
               }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
+              className={`shrink-0 whitespace-nowrap px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition ${
                 subjectFilter === "All"
-                  ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
-                  : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                  ? "bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-xs"
+                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
               }`}
             >
-              All ({tests.length})
+              All <span className="opacity-75 ml-0.5">({tests.length})</span>
             </button>
             {subjectCounts.map(([sub, cnt]) => (
               <button
@@ -189,30 +217,33 @@ export default function DailyNcertSeriesFeed() {
                   setSubjectFilter(sub);
                   setSubSubjectFilter("All");
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
+                className={`shrink-0 whitespace-nowrap px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition ${
                   subjectFilter === sub
-                    ? "bg-[#E60000] text-white border-[#E60000]"
-                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    ? "bg-[#E60000] text-white border-[#E60000] shadow-xs"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
                 }`}
               >
-                {sub} ({cnt})
+                {sub} <span className="opacity-75 ml-0.5">({cnt})</span>
               </button>
             ))}
           </div>
 
-          {/* Level 2: Sub-Subject Filters (History -> Ancient/Medieval/Modern, Geography -> World/Indian, General Science -> Physics/Chemistry/Biology) */}
+          {/* Level 2: Clean Managed Sub-Subject Bar (History, Geography, General Science) */}
           {activeSubOptions.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pl-1 pt-0.5">
+            <div className="bg-slate-50/90 border border-slate-200/80 rounded-xl px-2.5 py-2 flex items-center gap-1.5 overflow-x-auto sm:flex-wrap">
+              <span className="shrink-0 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 pr-1">
+                {subjectFilter}:
+              </span>
               <button
                 type="button"
                 onClick={() => setSubSubjectFilter("All")}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition ${
+                className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition ${
                   subSubjectFilter === "All"
                     ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
-                    : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                    : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
                 }`}
               >
-                All {subjectFilter}
+                All
               </button>
               {activeSubOptions.map((ss) => {
                 const cnt = subSubjectCounts.get(ss) || 0;
@@ -221,10 +252,10 @@ export default function DailyNcertSeriesFeed() {
                     key={ss}
                     type="button"
                     onClick={() => setSubSubjectFilter(ss)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition ${
+                    className={`shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition ${
                       subSubjectFilter === ss
                         ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
                     }`}
                   >
                     {ss}{cnt > 0 ? ` (${cnt})` : ""}

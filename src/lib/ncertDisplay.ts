@@ -1,3 +1,23 @@
+export const NCERT_SUBJECT_ORDER: string[] = [
+  "History",
+  "Geography",
+  "Polity",
+  "Economics",
+  "Environment",
+  "General Science",
+];
+
+export function sortNcertSubjects(subjects: string[]): string[] {
+  return [...subjects].sort((a, b) => {
+    const ia = NCERT_SUBJECT_ORDER.indexOf(a);
+    const ib = NCERT_SUBJECT_ORDER.indexOf(b);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.localeCompare(b);
+  });
+}
+
 export const NCERT_SUB_FILTERS: Record<string, string[]> = {
   History: ["Ancient History", "Medieval History", "Modern History"],
   Geography: ["World Geography", "Indian Geography"],

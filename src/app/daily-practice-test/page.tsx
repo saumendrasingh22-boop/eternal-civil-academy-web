@@ -1,7 +1,7 @@
 "use client";
 
 import { renderExamStem, renderExamExplanation } from "@/lib/examTextFormat";
-import { NCERT_SUB_FILTERS, formatNcertTopicTitle } from "@/lib/ncertDisplay";
+import { NCERT_SUB_FILTERS, formatNcertTopicTitle, sortNcertSubjects } from "@/lib/ncertDisplay";
 import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
 import DarkModeToggle from "@/components/DarkModeToggle";
 import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
@@ -469,7 +469,7 @@ export default function DailyPracticeTestPage() {
       const sub = String(t.subject || "").trim();
       if (sub) s.add(sub);
     });
-    return Array.from(s);
+    return sortNcertSubjects(Array.from(s));
   }, [tests]);
 
   const activeSubFilters = useMemo(() => NCERT_SUB_FILTERS[subjectFilter] || [], [subjectFilter]);
@@ -532,8 +532,16 @@ export default function DailyPracticeTestPage() {
               <h2 className="text-sm font-extrabold text-[#0B1B3D] flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-[#E60000]" /> All NCERT Quizzes ({tests.length})
               </h2>
-              {dateFilter && (
-                <button type="button" onClick={() => setDateFilter("")} className="text-[11px] font-bold text-[#E60000] hover:underline">
+              {(dateFilter || subjectFilter !== "All" || subSubjectFilter !== "All") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateFilter("");
+                    setSubjectFilter("All");
+                    setSubSubjectFilter("All");
+                  }}
+                  className="text-[11px] font-bold text-[#E60000] hover:underline"
+                >
                   Reset
                 </button>
               )}
@@ -562,7 +570,7 @@ export default function DailyPracticeTestPage() {
                   ))}
                 </select>
                 {activeSubFilters.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-2 flex flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => setSubSubjectFilter("All")}
