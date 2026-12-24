@@ -453,16 +453,17 @@ def _fmt_rich_html(text: str) -> str:
     return "".join(out)
 
 
-def render_branded_pdf(questions: list, date_str: str, lang: str, out_path: str, quiz_kind: str = "ncert"):
+def render_branded_pdf(questions: list, date_str: str, lang: str, out_path: str, quiz_kind: str = "ncert", custom_title: str = ""):
     from weasyprint import HTML
 
     is_hi = lang == "hi"
+    q_cnt = len(questions)
     if quiz_kind == "ca":
         tag_lbl = "दैनिक करंट अफेयर्स क्विज़" if is_hi else "Daily Current Affairs Quiz"
-        title = f"दैनिक करंट अफेयर्स क्विज़ (5 प्रश्न) — {date_str}" if is_hi else f"Daily Current Affairs Quiz (5 Questions) — {date_str}"
+        title = custom_title or (f"दैनिक करंट अफेयर्स क्विज़ ({q_cnt} प्रश्न) — {date_str}" if is_hi else f"Daily Current Affairs Quiz ({q_cnt} Questions) — {date_str}")
     else:
         tag_lbl = "दैनिक NCERT क्विज़" if is_hi else "Daily NCERT Quiz"
-        title = f"दैनिक NCERT क्विज़ (20 प्रश्न) — {date_str}" if is_hi else f"Daily NCERT Quiz (20 Questions) — {date_str}"
+        title = custom_title or (f"दैनिक NCERT क्विज़ ({q_cnt} प्रश्न) — {date_str}" if is_hi else f"Daily NCERT Quiz ({q_cnt} Questions) — {date_str}")
 
     logo_src = "https://www.eternalcivilacademy.com/logo.jpg"
     for cand in ("public/logo.jpg", "public/logo.png", "public/icon-192.png"):
@@ -675,16 +676,18 @@ body, div, p { orphans: 1; widows: 1; }
     HTML(string=doc_html).write_pdf(out_path)
     print(f"[PDF OK] {out_path} ({os.path.getsize(out_path)} bytes)")
 
-def upload_to_release(file_path: str, content_type: str) -> str:
+def upload_to_release(file_path: str, content_type: str, release_tag: str = RELEASE_TAG) -> str:
     if not GITHUB_TOKEN:
         raise RuntimeError("GITHUB_TOKEN missing")
+    tag = (release_tag or RELEASE_TAG).strip()
     hdr = {"Authorization": f"Bearer {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"}
-    rel = requests.get(f"https://api.github.com/repos/{REPO}/releases/tags/{RELEASE_TAG}", headers=hdr, timeout=25)
+    rel = requests.get(f"https://api.github.com/repos/{REPO}/releases/tags/{tag}", headers=hdr, timeout=25)
     if rel.status_code == 404:
+        rel_name = "ECA PDFs & Daily Tests" if tag == RELEASE_TAG else f"ECA Daily NCERT Archive ({tag})"
         rel = requests.post(
             f"https://api.github.com/repos/{REPO}/releases",
             headers=hdr,
-            json={"tag_name": RELEASE_TAG, "name": "ECA PDFs & Daily Tests", "draft": False, "prerelease": False},
+            json={"tag_name": tag, "name": rel_name, "draft": False, "prerelease": False},
             timeout=25,
         )
     rel.raise_for_status()
@@ -933,7 +936,7 @@ def publish_ncert_slot(today_ist: str, slot_num: int, item: dict, existing_tests
         q["id"] = idx
         q["subject"] = sub_subj
 
-    title = f"{sub_subj}: {topic_en} (20 MCQs)"
+    title = f"{topic_hi} ({topic_en})"
     json_path = f"/tmp/ECA_Daily_Test_{slug}.json"
     en_pdf = f"/tmp/ECA_Daily_NCERT_Quiz_English_{slug}.pdf"
     hi_pdf = f"/tmp/ECA_Daily_NCERT_Quiz_Hindi_{slug}.pdf"
@@ -954,12 +957,15 @@ def publish_ncert_slot(today_ist: str, slot_num: int, item: dict, existing_tests
             indent=2,
         )
 
-    render_branded_pdf(all_qs, today_ist, "en", en_pdf)
-    render_branded_pdf(all_qs, today_ist, "hi", hi_pdf)
+    pdf_title_en = f"{sub_subj}: {topic_en} ({len(all_qs)} Questions) — {today_ist}"
+    pdf_title_hi = f"{topic_hi} ({len(all_qs)} प्रश्न) — {today_ist}"
+    render_branded_pdf(all_qs, today_ist, "en", en_pdf, custom_title=pdf_title_en)
+    render_branded_pdf(all_qs, today_ist, "hi", hi_pdf, custom_title=pdf_title_hi)
 
-    json_url = upload_to_release(json_path, "application/json")
-    en_pdf_url = upload_to_release(en_pdf, "application/pdf")
-    hi_pdf_url = upload_to_release(hi_pdf, "application/pdf")
+    ncert_tag = f"NCERT-{today_ist[:7]}"
+    json_url = upload_to_release(json_path, "application/json", release_tag=ncert_tag)
+    en_pdf_url = upload_to_release(en_pdf, "application/pdf", release_tag=ncert_tag)
+    hi_pdf_url = upload_to_release(hi_pdf, "application/pdf", release_tag=ncert_tag)
 
     new_entry = {
         "id": f"daily-test-{slug}",
@@ -970,8 +976,6 @@ def publish_ncert_slot(today_ist: str, slot_num: int, item: dict, existing_tests
         "subject": subj,
         "subSubject": sub_subj,
         "phase": phase,
-        "topicEn": topic_en,
-        "topicHi": topic_hi,
         "title": title,
         "totalQuestions": len(all_qs),
         "jsonUrl": json_url,
@@ -1005,7 +1009,13 @@ def main():
     is_manual = os.getenv("GITHUB_EVENT_NAME") == "workflow_dispatch"
     quiz_mode = (os.getenv("QUIZ_MODE") or "all").strip().lower()
     rebuild_only = os.getenv("REBUILD_EXISTING_PDFS", "").lower() == "true"
-    ncert_slot = (os.getenv("NCERT_SLOT") or "both").strip().lower()
+    raw_slot = (os.getenv("NCERT_SLOT") or "").strip().lower()
+    if raw_slot in ("1", "2", "both"):
+        ncert_slot = raw_slot
+    else:
+        # Protects 3+ hour gap when auto-sync.yml safety-net runs before 7 AM IST
+        ist_hour = datetime.now(IST).hour
+        ncert_slot = "1" if ist_hour < 7 else "both"
     print(f"[ECA Daily Quiz] mode={quiz_mode} slot={ncert_slot} date={today_ist} manual={is_manual} rebuild={rebuild_only}")
 
     if quiz_mode == "ca":
@@ -1032,9 +1042,10 @@ def main():
             hi_p = f"/tmp/ECA_Daily_NCERT_Quiz_Hindi_{ftag}.pdf"
             render_branded_pdf(qs, dt, "en", en_p)
             render_branded_pdf(qs, dt, "hi", hi_p)
-            entry["englishPdfUrl"] = upload_to_release(en_p, "application/pdf")
-            entry["hindiPdfUrl"] = upload_to_release(hi_p, "application/pdf")
-            print(f"[REBUILD OK] {ftag}")
+            r_tag = f"NCERT-{dt[:7]}" if len(dt) >= 7 else RELEASE_TAG
+            entry["englishPdfUrl"] = upload_to_release(en_p, "application/pdf", release_tag=r_tag)
+            entry["hindiPdfUrl"] = upload_to_release(hi_p, "application/pdf", release_tag=r_tag)
+            print(f"[REBUILD OK] {ftag} -> {r_tag}")
         cms_post("daily_practice_tests", existing_tests)
         if quiz_mode == "all":
             sync_daily_ca_quiz(today_ist, is_manual, rebuild_only=True)
@@ -1054,7 +1065,8 @@ def main():
             )
             for t in existing_tests
         )
-        if already_done and not is_manual:
+        force_run = os.getenv("FORCE_RUN", "").lower() == "true"
+        if already_done and not force_run:
             print(f"[SKIP Slot {slot_num}] NCERT Quiz Slot {slot_num} for {today_ist} already published.")
             continue
 

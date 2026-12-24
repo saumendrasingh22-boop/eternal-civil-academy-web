@@ -1,6 +1,7 @@
 "use client";
 
 import { renderExamStem, renderExamExplanation } from "@/lib/examTextFormat";
+import { NCERT_SUB_FILTERS, formatNcertTopicTitle } from "@/lib/ncertDisplay";
 import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
 import DarkModeToggle from "@/components/DarkModeToggle";
 import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
@@ -131,6 +132,7 @@ export default function DailyPracticeTestPage() {
   const [selectedMeta, setSelectedMeta] = useState<DailyTestMeta | null>(null);
   const [dateFilter, setDateFilter] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("All");
+  const [subSubjectFilter, setSubSubjectFilter] = useState("All");
 
   const [testData, setTestData] = useState<DailyTestPayload | null>(null);
   const [loadingTest, setLoadingTest] = useState(false);
@@ -470,13 +472,16 @@ export default function DailyPracticeTestPage() {
     return Array.from(s);
   }, [tests]);
 
+  const activeSubFilters = useMemo(() => NCERT_SUB_FILTERS[subjectFilter] || [], [subjectFilter]);
+
   const visibleTests = useMemo(() => {
     return tests.filter((t) => {
       if (dateFilter && t.date !== dateFilter) return false;
       if (subjectFilter !== "All" && String(t.subject || "").trim() !== subjectFilter) return false;
+      if (subSubjectFilter !== "All" && String(t.subSubject || "").trim() !== subSubjectFilter) return false;
       return true;
     });
-  }, [tests, dateFilter, subjectFilter]);
+  }, [tests, dateFilter, subjectFilter, subSubjectFilter]);
 
   const hrs = String(Math.floor(secondsLeft / 3600)).padStart(2, "0");
   const mins = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, "0");
@@ -521,7 +526,7 @@ export default function DailyPracticeTestPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <aside className="lg:col-span-4 space-y-4">
+        <aside className="order-2 lg:order-1 lg:col-span-4 space-y-4">
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-extrabold text-[#0B1B3D] flex items-center gap-1.5">
@@ -540,18 +545,52 @@ export default function DailyPracticeTestPage() {
               className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-none focus:border-[#0B1B3D]"
             />
             {subjectList.length > 0 && (
-              <select
-                value={subjectFilter}
-                onChange={(e) => setSubjectFilter(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-white text-[#0B1B3D] focus:outline-none focus:border-[#0B1B3D]"
-              >
-                <option value="All">All Subjects ({tests.length})</option>
-                {subjectList.map((sub) => (
-                  <option key={sub} value={sub}>
-                    {sub}
-                  </option>
-                ))}
-              </select>
+              <div className="space-y-2">
+                <select
+                  value={subjectFilter}
+                  onChange={(e) => {
+                    setSubjectFilter(e.target.value);
+                    setSubSubjectFilter("All");
+                  }}
+                  className="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl bg-white text-[#0B1B3D] focus:outline-none focus:border-[#0B1B3D]"
+                >
+                  <option value="All">All Subjects ({tests.length})</option>
+                  {subjectList.map((sub) => (
+                    <option key={sub} value={sub}>
+                      {sub}
+                    </option>
+                  ))}
+                </select>
+                {activeSubFilters.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSubSubjectFilter("All")}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition ${
+                        subSubjectFilter === "All"
+                          ? "bg-[#0B1B3D] text-white border-[#0B1B3D]"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      All {subjectFilter}
+                    </button>
+                    {activeSubFilters.map((ss) => (
+                      <button
+                        key={ss}
+                        type="button"
+                        onClick={() => setSubSubjectFilter(ss)}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border transition ${
+                          subSubjectFilter === ss
+                            ? "bg-[#E60000] text-white border-[#E60000]"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        {ss}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
             {loadingList ? (
               <p className="text-xs text-slate-500 py-4 text-center">Loading daily tests...</p>
@@ -569,7 +608,10 @@ export default function DailyPracticeTestPage() {
                     <button
                       key={tKey}
                       type="button"
-                      onClick={() => setSelectedMeta(t)}
+                      onClick={() => {
+                        setSelectedMeta(t);
+                        if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
                       className={`w-full text-left p-3 rounded-xl border transition ${
                         isSel
                           ? "bg-[#0B1B3D] text-white border-[#0B1B3D] shadow-sm"
@@ -589,7 +631,7 @@ export default function DailyPracticeTestPage() {
                         )}
                       </div>
                       <p className={`text-[11px] mt-1 line-clamp-1 ${isSel ? "text-slate-200" : "text-slate-600"}`}>
-                        {t.title}
+                        {formatNcertTopicTitle(t)}
                       </p>
                     </button>
                   );
@@ -599,7 +641,7 @@ export default function DailyPracticeTestPage() {
           </div>
         </aside>
 
-        <section className="lg:col-span-8 space-y-5">
+        <section className="order-1 lg:order-2 lg:col-span-8 space-y-5">
           {!selectedMeta ? (
             <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
               <p className="text-base font-bold text-[#0B1B3D]">Daily NCERT Quiz Launches at 7:00 AM IST</p>
@@ -617,7 +659,7 @@ export default function DailyPracticeTestPage() {
                 </div>
                 <div className="space-y-1.5">
                   <h2 className="text-xl sm:text-2xl font-extrabold text-[#0B1B3D]">
-                    {selectedMeta.title}
+                    {formatNcertTopicTitle(selectedMeta)}
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-600">
                     {testData.questions.length} MCQs &bull; 20 Minutes &bull; +1 Correct, -1/3 Negative Marking &bull; Bilingual (EN / HI)
