@@ -80,27 +80,54 @@ async function fetchArticleAndRelated(slug: string): Promise<{
   }
 }
 
-const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://eternalcivilacademy.com").replace(/\/$/, "");
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
   const { article } = await fetchArticleAndRelated(params.slug);
   if (!article) {
     return { title: "Current Affairs — ETERNAL CIVIL ACADEMY" };
   }
-  const desc = article.whyInNews.slice(0, 158);
+  const hiTitle = String(article.titleHi || "").trim();
+  const enTitle = String(article.title || "").trim();
+  // Keep Google <title> crisp (~55-65 chars, never bloated or truncated):
+  // If both short titles fit together, show both; otherwise lead with crisp Hindi title + short tag,
+  // and place full English title + summary cleanly in meta description & NewsArticle schema.
+  const shortHi = hiTitle.length > 52 ? `${hiTitle.slice(0, 50).trim()}…` : hiTitle;
+  const shortEn = enTitle.length > 52 ? `${enTitle.slice(0, 50).trim()}…` : enTitle;
+  const seoTitle = hiTitle
+    ? hiTitle.length + enTitle.length <= 58
+      ? `${hiTitle} (${enTitle})`
+      : `${shortHi} | UPSC/PCS Notes`
+    : `${shortEn} | Hindi & EN Notes`;
+
+  const hiSummary = String(article.whyInNewsHi || "").trim();
+  const enSummary = String(article.whyInNews || "").trim();
+  const desc = hiTitle
+    ? `${enTitle}: ${hiSummary || enSummary}`.slice(0, 160)
+    : enSummary.slice(0, 160);
   const url = `${siteUrl}/current-affairs/${article.slug}`;
 
   return {
-    title: `${article.title} — ${article.examRelevance} Current Affairs`,
+    title: seoTitle,
     description: desc,
     alternates: { canonical: url },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+      },
+    },
     openGraph: {
       type: "article",
       url,
-      title: article.title,
+      title: seoTitle,
       description: desc,
       siteName: "ETERNAL CIVIL ACADEMY",
-      images: [{ url: "/logo.jpg", alt: article.title }],
+      images: [{ url: "/logo.jpg", alt: hiTitle || enTitle }],
     },
   };
 }
@@ -115,7 +142,9 @@ export default async function CurrentAffairDetailPage({ params }: { params: { sl
     "@context": "https://schema.org",
     "@type": "NewsArticle",
     headline: article.title,
-    description: article.whyInNews,
+    ...(article.titleHi ? { alternativeHeadline: article.titleHi } : {}),
+    description: article.whyInNewsHi ? `${article.whyInNewsHi} ${article.whyInNews}` : article.whyInNews,
+    inLanguage: article.titleHi ? ["hi", "en"] : "en",
     datePublished: article.date,
     author: { "@type": "Organization", name: "ETERNAL CIVIL ACADEMY" },
     publisher: {
