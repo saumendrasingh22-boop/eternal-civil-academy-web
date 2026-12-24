@@ -15,6 +15,20 @@ interface ToolFaqItem {
 
 function getToolFaqs(tool: StudentToolMeta): ToolFaqItem[] {
   const customFaqs: Record<string, ToolFaqItem[]> = {
+    "cut-off-predictor": [
+      {
+        q: "How does Eternal Civil Academy's AI Cut-Off Predictor calculate category-wise cut-offs? (कट-ऑफ़ कैसे प्रेडिक्ट होती है?)",
+        a: "It blends multi-year official commission cut-offs (General, EWS, OBC, SC, ST, Female), vacancy elasticity, expert + student paper difficulty ratings, and live student score submissions filtered through Tukey IQR outlier removal to block fake scores.",
+      },
+      {
+        q: "Is my mobile number mandatory or shared publicly? (क्या मोबाइल नंबर ज़रूरी है?)",
+        a: "No. Mobile number is completely optional and strictly private—it is never displayed publicly on the website.",
+      },
+      {
+        q: "Which exams are supported in the Live Cut-Off Predictor?",
+        a: "UPSC CSE Prelims, UPPSC PCS Prelims, UPPSC RO/ARO, BPSC CCE Prelims, MPPSC Prelims, plus any newly added Central or State exam activated by Eternal Civil Academy.",
+      },
+    ],
     "salary-calculator": [
       {
         q: "How is IAS, IPS & State PCS in-hand salary calculated under 7th CPC? (7th CPC सैलरी कैसे निकाली जाती है?)",
@@ -230,7 +244,7 @@ export default function StudentToolDetailPage({ params }: { params: { tool: stri
         href="/student-hub"
         className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B1B3D] hover:text-[#E60000] mb-4"
       >
-        <ArrowLeft className="w-4 h-4" /> Back to Student Hub (All 14 Tools)
+        <ArrowLeft className="w-4 h-4" /> Back to Student Hub (All {STUDENT_HUB_TOOLS.length} Tools)
       </Link>
 
       <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-sm">

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import CutOffPredictorTool from "./CutOffPredictorTool";
 import {
   CutOffCalculatorTool,
   ExamMarksCalculatorTool,
@@ -24,6 +25,8 @@ import {
 
 export default function ToolRenderer({ slug }: { slug: string }) {
   switch (slug) {
+    case "cut-off-predictor":
+      return <CutOffPredictorTool />;
     case "cut-off-calculator":
       return <CutOffCalculatorTool />;
     case "exam-marks-calculator":

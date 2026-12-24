@@ -16,6 +16,23 @@ export interface StudentToolMeta {
 
 export const STUDENT_HUB_TOOLS: StudentToolMeta[] = [
   {
+    slug: "cut-off-predictor",
+    title: "AI Crowd-Sourced Cut-Off Predictor",
+    shortTitle: "AI Cut-Off Predictor",
+    category: "Exam Calculators & Predictors",
+    badge: "FLAGSHIP • LIVE AI",
+    description: "Submit your exam marks & category to get real-time AI + Statistical cut-off predictions calibrated with multi-year official cut-offs, vacancies & live student scores.",
+    seoTitle: "UPSC, UPPSC, BPSC & RO/ARO Live AI Cut-Off Predictor 2026 | ETERNAL CIVIL ACADEMY",
+    seoDescription: "Free crowd-sourced AI Cut-Off Predictor for UPSC CSE, UPPSC PCS, RO/ARO, BPSC & MPPSC Prelims. Enter your score & category for instant safe-zone analysis.",
+    keywords: [
+      "UPSC Cut-Off Predictor 2026",
+      "UPPSC PCS Cut-Off Predictor",
+      "BPSC Prelims Cut-Off Predictor",
+      "RO ARO Cut-Off Survey",
+      "Category Wise Cut-Off Predictor",
+    ],
+  },
+  {
     slug: "cut-off-calculator",
     title: "Cut-Off Calculator",
     shortTitle: "Cut-Off Calculator",
