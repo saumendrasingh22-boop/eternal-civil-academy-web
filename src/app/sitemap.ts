@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { createClient } from "@supabase/supabase-js";
 import { STATES_LIST } from "@/lib/siteData";
 import { STUDENT_HUB_TOOLS } from "@/lib/studentHubCatalog";
+import { getAllTrendingTopics } from "@/data/trendingTopics";
 
 export const revalidate = 300;
 
@@ -26,6 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/daily-practice-test",
     "/test-series",
     "/material",
+    "/trending-topics",
     "/pyq",
     "/state-special",
     "/monthly-magazine",
@@ -43,7 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     url: `${siteUrl}${route}`,
     lastModified: now,
     changeFrequency: route === "" || route === "/current-affairs" || route === "/test-series" ? "hourly" : "daily",
-    priority: ["", "/current-affairs", "/daily-current-affairs-pdf", "/daily-practice-test", "/test-series", "/state-special", "/material", "/syllabus"].includes(route) ? 1.0 : 0.7,
+    priority: ["", "/current-affairs", "/daily-current-affairs-pdf", "/daily-practice-test", "/test-series", "/state-special", "/material", "/trending-topics", "/syllabus"].includes(route) ? 1.0 : 0.7,
   }));
 
   const caMap = new Map<string, Date>();
@@ -142,6 +144,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.85,
   }));
 
+  const trendingTopicEntries: MetadataRoute.Sitemap = getAllTrendingTopics().map((t) => ({
+    url: `${siteUrl}/trending-topics/${t.subjectSlug}/${t.slug}`,
+    lastModified: now,
+    changeFrequency: "monthly",
+    priority: 0.9,
+  }));
+
   const toolEntries: MetadataRoute.Sitemap = STUDENT_HUB_TOOLS.map((t) => ({
     url: `${siteUrl}/student-hub/${t.slug}`,
     lastModified: now,
@@ -179,6 +188,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...dailyNcertEntries,
     ...caQuizEntries,
     ...stateEntries,
+    ...trendingTopicEntries,
     ...toolEntries,
     ...customPageEntries,
     ...caEntries,

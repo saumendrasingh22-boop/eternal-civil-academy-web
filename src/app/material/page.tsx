@@ -3,13 +3,14 @@ import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
 import LiveAdminSectionFeed from "@/components/LiveAdminSectionFeed";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { BookCoverItem } from "@/lib/siteData";
 import { getItemUnlockState } from "@/lib/paymentOrdersStore";
 import DualPdfButton from "@/components/DualPdfButton";
 import NcertBooksLibrary from "@/components/NcertBooksLibrary";
 import DailyPdfArchiveSection from "@/components/DailyPdfArchiveSection";
 import UpiUnlockModal from "@/components/UpiUnlockModal";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Flame } from "lucide-react";
 
 export default function MaterialPage() {
   const [subTab, setSubTab] = useState<
@@ -138,10 +139,10 @@ export default function MaterialPage() {
           ))}
         </div>
 
-        <div className="flex items-stretch gap-1.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
           <button
             onClick={() => selectSubTab("essay-editorial")}
-            className={`flex-[1.15] min-w-0 px-1.5 sm:px-3.5 py-2 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition text-center whitespace-nowrap truncate ${
+            className={`min-w-0 px-1.5 sm:px-3.5 py-2 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition text-center whitespace-nowrap truncate ${
               subTab === "essay-editorial"
                 ? "bg-[#E60000] text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-50"
@@ -151,7 +152,7 @@ export default function MaterialPage() {
           </button>
           <button
             onClick={() => selectSubTab("daily-pdf")}
-            className={`flex-1 min-w-0 px-1.5 sm:px-3.5 py-2 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition text-center whitespace-nowrap truncate ${
+            className={`min-w-0 px-1.5 sm:px-3.5 py-2 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition text-center whitespace-nowrap truncate ${
               subTab === "daily-pdf"
                 ? "bg-[#E60000] text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-50"
@@ -159,6 +160,13 @@ export default function MaterialPage() {
           >
             Daily Current Affairs PDF
           </button>
+          <Link
+            href="/trending-topics"
+            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 min-w-0 px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition text-center whitespace-nowrap bg-[#0B1B3D] text-white hover:bg-[#E60000] shadow-xs"
+          >
+            <Flame className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            Trending Topics
+          </Link>
         </div>
       </div>
 
