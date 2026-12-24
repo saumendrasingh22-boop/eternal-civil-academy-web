@@ -1,6 +1,10 @@
 "use client";
 import DeepShareButton from "@/components/DeepShareButton";
 import { readInstantCache, writeInstantCache } from "@/lib/instantCache";
+import { renderExamStem, renderExamExplanation } from "@/lib/examTextFormat";
+import DarkModeToggle from "@/components/DarkModeToggle";
+import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
+import CbtSwipeDeck from "@/components/CbtSwipeDeck";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -15,6 +19,12 @@ import {
   RotateCcw,
   Trophy,
   XCircle,
+  Menu,
+  Flag,
+  Pause,
+  Languages,
+  ChevronDown,
+  Check,
 } from "lucide-react";
 
 interface DailyTestMeta {
@@ -113,6 +123,43 @@ export default function HomeNcertQuizCard() {
   const [filter, setFilter] = useState<"all" | "mistakes">("all");
   const [savedScores, setSavedScores] = useState<Record<string, { score: number; total: number }>>({});
   const [showExitModal, setShowExitModal] = useState(false);
+  const [showPaletteDrawer, setShowPaletteDrawer] = useState(false);
+  const [markedReview, setMarkedReview] = useState<Record<number, boolean>>({});
+  const [showLangMenu, setShowLangMenu] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
+  const [cbtFontScale, setCbtFontScale] = useState<0 | 1 | 2>(1);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("eca_cbt_font_scale_v1");
+      if (saved === "0" || saved === "1" || saved === "2") {
+        setCbtFontScale(Number(saved) as 0 | 1 | 2);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!showLangMenu) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setShowLangMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [showLangMenu]);
+
+  const stepFontScale = (delta: -1 | 1) => {
+    setCbtFontScale((prev) => {
+      const next = Math.max(0, Math.min(2, prev + delta)) as 0 | 1 | 2;
+      try {
+        window.localStorage.setItem("eca_cbt_font_scale_v1", String(next));
+      } catch {}
+      return next;
+    });
+  };
+  const fontScaleClass =
+    cbtFontScale === 0 ? "eca-cbt-fs-sm" : cbtFontScale === 2 ? "eca-cbt-fs-xl" : "eca-cbt-fs-md";
   const [pausedState, setPausedState] = useState<{
     idx: number;
     answers: Record<number, "A" | "B" | "C" | "D">;
@@ -177,6 +224,8 @@ export default function HomeNcertQuizCard() {
     setStarted(false);
     setIsExpanded(false);
     setAnswers({});
+    setMarkedReview({});
+    setShowPaletteDrawer(false);
     setIdx(0);
     setSecondsLeft(questions.length > 0 ? questions.length * 60 : DEFAULT_DURATION_SEC);
     if (typeof window !== "undefined") {
@@ -489,11 +538,412 @@ export default function HomeNcertQuizCard() {
   const totalMins = Math.max(1, questions.length || 20);
   const isLiveExamMode = started && !submitted;
 
+  const hrs = String(Math.floor(secondsLeft / 3600)).padStart(2, "0");
+  const mins = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, "0");
+  const secs = String(secondsLeft % 60).padStart(2, "0");
+
+  if (isExpanded && isLiveExamMode) {
+    return (
+      <div className={`eca-cbt-shell ${fontScaleClass} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
+        {/* 1. Exact Paid CBT Top Bar: Title + Timer | A-/A+, Pause/Exit, Submit, 3-Lines Palette */}
+        <header className="eca-cbt-header bg-[#0B1B3D] text-white border-b border-slate-700/70 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-xs">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xs sm:text-sm font-extrabold text-white truncate leading-tight">
+              {selectedMeta?.title || "Daily NCERT Quiz"} {selectedMeta ? `(${fmtDate(selectedMeta.date)})` : ""}
+            </h2>
+            <button
+              type="button"
+              onClick={handleExitFullscreen}
+              title="Pause Test"
+              aria-label="Pause Test"
+              className="inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-black text-white hover:text-slate-100 tracking-wide tabular-nums mt-0.5 py-0.5 pr-1.5 -ml-0.5 rounded-md hover:bg-white/10 transition"
+            >
+              <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border-2 border-white bg-white/15 shrink-0">
+                <Pause className="w-2.5 h-2.5 fill-white text-white" strokeWidth={3} />
+              </span>
+              <span className={secondsLeft <= 60 ? "font-black text-red-300 animate-pulse" : "font-black text-white"}>
+                {hrs}:{mins}:{secs}
+              </span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <div className="inline-flex items-center rounded-lg border border-white/25 bg-white/10 overflow-hidden" title="Adjust Font Size">
+              <button
+                type="button"
+                disabled={cbtFontScale === 0}
+                onClick={() => stepFontScale(-1)}
+                aria-label="Decrease font size"
+                className="px-1.5 sm:px-2 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-extrabold text-white hover:bg-white/20 disabled:opacity-35 transition"
+              >
+                A-
+              </button>
+              <span className="w-px h-3.5 bg-white/25" />
+              <button
+                type="button"
+                disabled={cbtFontScale === 2}
+                onClick={() => stepFontScale(1)}
+                aria-label="Increase font size"
+                className="px-1.5 sm:px-2 py-1 sm:py-1.5 text-[10px] sm:text-[11px] font-extrabold text-white hover:bg-white/20 disabled:opacity-35 transition"
+              >
+                A+
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={handleExitFullscreen}
+              className="bg-white/10 hover:bg-white/20 border border-white/25 text-white text-[10px] sm:text-xs font-bold px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition whitespace-nowrap"
+            >
+              Pause / Exit
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              className="bg-[#C81E1E] hover:bg-[#B01818] text-white text-[10px] sm:text-xs font-bold px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-lg transition whitespace-nowrap"
+            >
+              Submit
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPaletteDrawer((v) => !v)}
+              aria-label="Open Question Palette"
+              title="Question Palette"
+              className="p-1.5 sm:p-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white transition inline-flex items-center justify-center"
+            >
+              <Menu className="w-4 h-4 sm:w-[18px] sm:h-[18px]" />
+            </button>
+          </div>
+        </header>
+
+        {/* 2. Exact Paid CBT Meta Strip: [Q Circle | Subject] -- [ECA Logo] -- [Lang Icon | Dark/Light] */}
+        <div className="eca-cbt-strip bg-white border-b border-slate-200 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0">
+            <span
+              className={`w-8 h-8 rounded-full flex items-center justify-center text-xs sm:text-sm font-extrabold border-2 transition shrink-0 ${
+                currentQ && answers[currentQ.id]
+                  ? "bg-emerald-600 border-emerald-600 text-white shadow-xs"
+                  : "bg-slate-100 border-slate-300 text-[#0B1B3D]"
+              }`}
+            >
+              {idx + 1}
+            </span>
+            <span className="hidden sm:inline-block text-[11px] font-bold text-slate-600 truncate max-w-[160px]">
+              {currentQ?.subject || ""}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-center min-w-0 px-1">
+            <EcaCbtBrandLogo />
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="relative" ref={langMenuRef}>
+              <button
+                type="button"
+                onClick={() => setShowLangMenu((v) => !v)}
+                aria-label="Change Question Language"
+                title="Change Question Language"
+                className="inline-flex items-center gap-0.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#0B1B3D] px-2 py-1.5 rounded-lg text-xs font-extrabold transition"
+              >
+                <Languages className="w-4 h-4" />
+                <ChevronDown className="w-3 h-3 opacity-75" />
+              </button>
+              {showLangMenu && (
+                <div className="eca-cbt-lang-menu absolute right-0 mt-1.5 w-40 bg-white border border-slate-200 rounded-xl shadow-lg py-1 z-[10002]">
+                  {(
+                    [
+                      { code: "en", label: "English" },
+                      { code: "hi", label: "हिन्दी" },
+                    ] as const
+                  ).map((item) => {
+                    const active = lang === item.code;
+                    return (
+                      <button
+                        key={item.code}
+                        type="button"
+                        onClick={() => {
+                          setLang(item.code);
+                          setShowLangMenu(false);
+                        }}
+                        className={`w-full text-left px-3 py-2 text-xs font-extrabold flex items-center justify-between transition ${
+                          active ? "bg-blue-50 text-[#0B1B3D]" : "text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-[#E60000]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <DarkModeToggle />
+          </div>
+        </div>
+
+        {/* 3. Continuous Book-Page Swipe Deck (Prev + Current + Next rendered live side-by-side) */}
+        {(() => {
+          const renderQuizPage = (targetIdx: number, interactive: boolean) => {
+            const pageQ = questions[targetIdx];
+            if (!pageQ) return null;
+            return (
+              <div className="eca-cbt-card max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-5">
+                <div className="eca-q-stem text-base sm:text-lg lg:text-[19px] font-normal text-slate-900 leading-relaxed lg:leading-[1.8]">
+                  {renderExamStem(lang === "hi" ? pageQ.questionHi : pageQ.questionEn)}
+                </div>
+                <div className="space-y-2.5 sm:space-y-3">
+                  {(["A", "B", "C", "D"] as const).map((opt) => {
+                    const picked = answers[pageQ.id] === opt;
+                    const txt = lang === "hi" ? pageQ.optionsHi?.[opt] : pageQ.optionsEn?.[opt];
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        disabled={!interactive}
+                        onClick={
+                          interactive
+                            ? () =>
+                                setAnswers((prev) => {
+                                  if (prev[pageQ.id] === opt) {
+                                    const cp = { ...prev };
+                                    delete cp[pageQ.id];
+                                    return cp;
+                                  }
+                                  return { ...prev, [pageQ.id]: opt };
+                                })
+                            : undefined
+                        }
+                        className={`w-full text-left p-3.5 rounded-xl border-[1.5px] text-sm sm:text-base transition flex items-start gap-3 ${
+                          picked
+                            ? "eca-cbt-opt-selected border-[#14347A] bg-blue-50/80 font-bold"
+                            : "eca-cbt-opt border-slate-200 hover:border-slate-300 bg-white"
+                        }`}
+                      >
+                        <span
+                          className={`w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 transition ${
+                            picked
+                              ? "eca-cbt-opt-badge-selected bg-[#14347A] text-white"
+                              : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {opt}
+                        </span>
+                        <span className="eca-q-opt-text text-sm sm:text-base lg:text-[16.5px] leading-snug lg:leading-relaxed">{txt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          };
+
+          return (
+            <CbtSwipeDeck
+              currentIndex={idx}
+              totalCount={questions.length}
+              onIndexChange={(nextIdx) => setIdx(nextIdx)}
+              className="flex-1 min-h-0"
+              pageClassName="px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
+              prevPage={idx > 0 ? renderQuizPage(idx - 1, false) : null}
+              nextPage={idx < questions.length - 1 ? renderQuizPage(idx + 1, false) : null}
+            >
+              {renderQuizPage(idx, true)}
+            </CbtSwipeDeck>
+          );
+        })()}
+
+        {/* 4. Exact Paid CBT Bottom Bar: Mark Review | Previous | Save & Next */}
+        <footer className="eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
+          <div className="max-w-4xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 grid grid-cols-3 gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() =>
+                currentQ &&
+                setMarkedReview((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))
+              }
+              className={`w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl text-xs sm:text-sm font-extrabold border-[1.5px] flex items-center justify-center gap-1.5 transition ${
+                currentQ && markedReview[currentQ.id]
+                  ? "eca-cbt-btn-active border-[#0B1B3D] bg-[#0B1B3D] text-white"
+                  : "eca-cbt-btn border-slate-400 bg-white text-[#0B1B3D] hover:bg-slate-50"
+              }`}
+            >
+              <Flag className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Mark Review</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={idx === 0}
+              onClick={() => setIdx((i) => Math.max(0, i - 1))}
+              className="eca-cbt-btn w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl border-[1.5px] border-slate-400 bg-white text-xs sm:text-sm font-extrabold text-[#0B1B3D] hover:bg-slate-50 disabled:opacity-40 transition"
+            >
+              Previous
+            </button>
+
+            {idx < questions.length - 1 ? (
+              <button
+                type="button"
+                onClick={() => setIdx((i) => Math.min(questions.length - 1, i + 1))}
+                className="eca-cbt-btn eca-cbt-btn-primary w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] text-xs sm:text-sm font-extrabold hover:bg-slate-50 transition"
+              >
+                Save &amp; Next
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                className="eca-cbt-btn eca-cbt-btn-primary w-full py-2.5 sm:py-3 px-2 sm:px-4 rounded-xl border-[1.5px] border-[#0B1B3D] bg-white text-[#0B1B3D] text-xs sm:text-sm font-extrabold hover:bg-slate-50 transition"
+              >
+                Finish &amp; Submit
+              </button>
+            )}
+          </div>
+          <div className="eca-cbt-footer-strip bg-slate-100 border-t border-slate-200 h-3 sm:h-3.5 pb-[env(safe-area-inset-bottom)]" />
+        </footer>
+
+        {/* 5. Exact Paid CBT Right-Side Slide-In Question Palette Drawer */}
+        {showPaletteDrawer && (
+          <div
+            className="fixed inset-0 z-[10000] bg-black/15 flex justify-end"
+            onClick={() => setShowPaletteDrawer(false)}
+          >
+            <div
+              className="eca-cbt-drawer w-1/2 min-w-[205px] max-w-[320px] bg-white h-full shadow-2xl flex flex-col border-l border-slate-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="eca-cbt-header bg-[#0B1B3D] text-white px-3.5 py-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="font-extrabold text-xs sm:text-sm truncate">Question Palette</h3>
+                  <div className="text-[10px] sm:text-[11px] text-slate-300 font-semibold mt-0.5">
+                    Ans: {Object.keys(answers).length} &bull; Left: {questions.length - Object.keys(answers).length}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPaletteDrawer(false)}
+                  className="bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold px-2.5 py-1 rounded-lg shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="p-3 overflow-y-auto flex-1">
+                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                  {questions.map((q, qIdx) => {
+                    const answered = Boolean(answers[q.id]);
+                    const rev = Boolean(markedReview[q.id]);
+                    const active = qIdx === idx;
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => {
+                          setIdx(qIdx);
+                          setShowPaletteDrawer(false);
+                        }}
+                        className={`h-9 rounded-lg text-xs font-extrabold border transition ${
+                          active
+                            ? "bg-[#0B1B3D] text-white border-[#0B1B3D] ring-2 ring-blue-300"
+                            : rev
+                              ? "bg-amber-500 text-white border-amber-600"
+                              : answered
+                                ? "bg-emerald-600 text-white border-emerald-700"
+                                : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        {qIdx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="p-3 border-t border-slate-200 bg-slate-50/80 space-y-2">
+                <div className="flex flex-wrap gap-2 text-[10px] font-bold text-slate-600">
+                  <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-emerald-600" /> Answered</span>
+                  <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-amber-500" /> Review</span>
+                  <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-slate-200" /> Left</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPaletteDrawer(false);
+                    handleSubmit();
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-[#C81E1E] hover:bg-[#B01818] text-white text-xs font-extrabold transition"
+                >
+                  Submit Test
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 6. Preserve Existing Exit / Pause Confirmation Modal */}
+        {showExitModal && (
+          <div
+            className="fixed inset-0 z-[10010] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setShowExitModal(false)}
+          >
+            <div
+              className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="space-y-1">
+                <h3 className="text-base font-extrabold text-[#0B1B3D]">
+                  {lang === "hi" ? "टेस्ट से बाहर निकलें?" : "Pause & Exit Quiz?"}
+                </h3>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {lang === "hi"
+                    ? "आपका बचा हुआ समय और उत्तर सुरक्षित रहेंगे। आप बाद में यहीं से जारी रख सकते हैं।"
+                    : "Your remaining time and selected answers will be saved so you can resume anytime."}
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowExitModal(false)}
+                  className="w-full py-2.5 rounded-xl bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold transition"
+                >
+                  {lang === "hi" ? "टेस्ट जारी रखें (Continue)" : "Continue Test"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    savePausedProgress();
+                    setShowExitModal(false);
+                    setStarted(false);
+                    setIsExpanded(false);
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-extrabold transition"
+                >
+                  {lang === "hi" ? "पॉज़ करके बाहर निकलें (Pause & Exit)" : "Pause & Exit"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExitModal(false);
+                    handleSubmit();
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-[#E60000] text-xs font-extrabold transition"
+                >
+                  {lang === "hi" ? "अभी सबमिट करें (Submit Now)" : "Submit Now"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       className={
         isExpanded
-          ? "fixed inset-0 z-[100] h-[100dvh] w-screen bg-slate-100 flex flex-col justify-between overflow-hidden"
+          ? `eca-cbt-shell ${fontScaleClass} fixed inset-0 z-[9999] h-[100dvh] w-screen bg-slate-50 flex flex-col justify-between overflow-hidden`
           : "lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col justify-between"
       }
     >
@@ -820,14 +1270,14 @@ export default function HomeNcertQuizCard() {
                               <span className="text-slate-500 font-bold">Skipped</span>
                             )}
                           </div>
-                          <p className="font-bold text-slate-900 leading-snug whitespace-pre-line">
-                            {renderInlineBold(lang === "hi" ? q.questionHi : q.questionEn)}
-                          </p>
+                          <div className="font-normal text-slate-900 leading-relaxed">
+                            {renderExamStem(lang === "hi" ? q.questionHi : q.questionEn)}
+                          </div>
                           <p className="text-green-800 font-bold">
                             {lang === "hi" ? "सही उत्तर:" : "Answer:"} ({q.correct}) {renderInlineBold(opts?.[q.correct] || "")}
                           </p>
                           <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-slate-700 leading-relaxed">
-                            {renderRichLines(lang === "hi" ? q.explanationHi : q.explanationEn)}
+                            {renderExamExplanation(lang === "hi" ? q.explanationHi : q.explanationEn)}
                           </div>
                         </div>
                       );

@@ -797,59 +797,76 @@ export default function DailyPracticeTestPage() {
                   </div>
                 </div>
 
-                {/* 3. Scrollable Question & Options Area (Swipe + Re-click Option to Deselect) */}
-                <CbtSwipeDeck
-                  currentIndex={currentIdx}
-                  totalCount={testData.questions.length}
-                  onIndexChange={(idx) => setCurrentIdx(idx)}
-                  className="flex-1 overflow-y-auto px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
-                >
-                  {activeQ && (
-                    <div className="eca-cbt-card max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-5">
-                      <div className="eca-q-stem text-base sm:text-lg lg:text-[19px] font-normal text-slate-900 leading-relaxed lg:leading-[1.8]">
-                        {renderExamStem(lang === "hi" ? activeQ.questionHi : activeQ.questionEn)}
-                      </div>
-                      <div className="space-y-2.5 sm:space-y-3">
-                        {(["A", "B", "C", "D"] as const).map((opt) => {
-                          const picked = answers[activeQ.id] === opt;
-                          const txt = lang === "hi" ? activeQ.optionsHi?.[opt] : activeQ.optionsEn?.[opt];
-                          return (
-                            <button
-                              key={opt}
-                              type="button"
-                              onClick={() =>
-                                setAnswers((prev) => {
-                                  if (prev[activeQ.id] === opt) {
-                                    const cp = { ...prev };
-                                    delete cp[activeQ.id];
-                                    return cp;
-                                  }
-                                  return { ...prev, [activeQ.id]: opt };
-                                })
-                              }
-                              className={`w-full text-left p-3.5 rounded-xl border-[1.5px] text-sm sm:text-base transition flex items-start gap-3 ${
-                                picked
-                                  ? "eca-cbt-opt-selected border-[#14347A] bg-blue-50/80 font-bold"
-                                  : "eca-cbt-opt border-slate-200 hover:border-slate-300 bg-white"
-                              }`}
-                            >
-                              <span
-                                className={`w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 transition ${
+                {/* 3. Continuous Book-Page Swipe Question Area (Prev + Current + Next live side-by-side) */}
+                {(() => {
+                  const renderDptPage = (targetIdx: number, interactive: boolean) => {
+                    const pageQ = testData.questions[targetIdx];
+                    if (!pageQ) return null;
+                    return (
+                      <div className="eca-cbt-card max-w-4xl mx-auto bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-5">
+                        <div className="eca-q-stem text-base sm:text-lg lg:text-[19px] font-normal text-slate-900 leading-relaxed lg:leading-[1.8]">
+                          {renderExamStem(lang === "hi" ? pageQ.questionHi : pageQ.questionEn)}
+                        </div>
+                        <div className="space-y-2.5 sm:space-y-3">
+                          {(["A", "B", "C", "D"] as const).map((opt) => {
+                            const picked = answers[pageQ.id] === opt;
+                            const txt = lang === "hi" ? pageQ.optionsHi?.[opt] : pageQ.optionsEn?.[opt];
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                disabled={!interactive}
+                                onClick={
+                                  interactive
+                                    ? () =>
+                                        setAnswers((prev) => {
+                                          if (prev[pageQ.id] === opt) {
+                                            const cp = { ...prev };
+                                            delete cp[pageQ.id];
+                                            return cp;
+                                          }
+                                          return { ...prev, [pageQ.id]: opt };
+                                        })
+                                    : undefined
+                                }
+                                className={`w-full text-left p-3.5 rounded-xl border-[1.5px] text-sm sm:text-base transition flex items-start gap-3 ${
                                   picked
-                                    ? "eca-cbt-opt-badge-selected bg-[#14347A] text-white"
-                                    : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
+                                    ? "eca-cbt-opt-selected border-[#14347A] bg-blue-50/80 font-bold"
+                                    : "eca-cbt-opt border-slate-200 hover:border-slate-300 bg-white"
                                 }`}
                               >
-                                {opt}
-                              </span>
-                              <span className="eca-q-opt-text text-sm sm:text-base lg:text-[16.5px] leading-snug lg:leading-relaxed">{txt}</span>
-                            </button>
-                          );
-                        })}
+                                <span
+                                  className={`w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5 transition ${
+                                    picked
+                                      ? "eca-cbt-opt-badge-selected bg-[#14347A] text-white"
+                                      : "eca-cbt-opt-badge bg-slate-100 text-slate-700"
+                                  }`}
+                                >
+                                  {opt}
+                                </span>
+                                <span className="eca-q-opt-text text-sm sm:text-base lg:text-[16.5px] leading-snug lg:leading-relaxed">{txt}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </CbtSwipeDeck>
+                    );
+                  };
+
+                  return (
+                    <CbtSwipeDeck
+                      currentIndex={currentIdx}
+                      totalCount={testData.questions.length}
+                      onIndexChange={(idx) => setCurrentIdx(idx)}
+                      className="flex-1 min-h-0"
+                      pageClassName="px-3 sm:px-6 pt-2.5 pb-4 sm:pt-3 sm:pb-5"
+                      prevPage={currentIdx > 0 ? renderDptPage(currentIdx - 1, false) : null}
+                      nextPage={currentIdx < testData.questions.length - 1 ? renderDptPage(currentIdx + 1, false) : null}
+                    >
+                      {renderDptPage(currentIdx, true)}
+                    </CbtSwipeDeck>
+                  );
+                })()}
 
                 {/* 4. Single-Row Premium Bottom Bar: ONLY 3 Bold Outlined Buttons (NO Clear Button) */}
                 <footer className="eca-cbt-footer bg-white border-t border-slate-200 shrink-0 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
