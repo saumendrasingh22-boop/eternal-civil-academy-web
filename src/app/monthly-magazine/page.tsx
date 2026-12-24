@@ -17,11 +17,35 @@ interface MonthlyCustomItem {
   id: string;
   section?: string;
   title?: string;
+  subtitle?: string;
   priceInr?: number;
   englishPdfUrl?: string;
   hindiPdfUrl?: string;
   createdAt?: string;
 }
+
+const BUILTIN_MONTHLY_EDITIONS: MonthlyCustomItem[] = [
+  {
+    id: "builtin-monthly-mag-2026-11",
+    section: "Monthly Magazine",
+    title: "November 2026 — Monthly Current Affairs Magazine",
+    subtitle: "Complete Monthly Compilation • Bilingual (Hindi + English)",
+    priceInr: 0,
+    englishPdfUrl: "/pdfs/monthly-magazine/ECA_Monthly_Magazine_English_November_2026.pdf",
+    hindiPdfUrl: "/pdfs/monthly-magazine/ECA_Monthly_Magazine_Hindi_November_2026.pdf",
+    createdAt: "2026-11-30",
+  },
+  {
+    id: "builtin-monthly-mcq-2026-11",
+    section: "Monthly Magazine MCQ",
+    title: "November 2026 — Monthly Current Affairs 150-MCQ Bank",
+    subtitle: "Solved Objective Practice Bank • Bilingual (Hindi + English)",
+    priceInr: 0,
+    englishPdfUrl: "/pdfs/monthly-magazine/ECA_Monthly_150_MCQs_English_November_2026.pdf",
+    hindiPdfUrl: "/pdfs/monthly-magazine/ECA_Monthly_150_MCQs_Hindi_November_2026.pdf",
+    createdAt: "2026-11-30",
+  },
+];
 
 const MONTH_NAMES = [
   "January",
@@ -108,10 +132,25 @@ function extractMonthKey(item: MonthlyCustomItem): { key: string; label: string;
   return { key: "other", label: "Latest Editions", sortVal: 0 };
 }
 
+function mergeWithBuiltinEditions(remoteItems: MonthlyCustomItem[]): MonthlyCustomItem[] {
+  const filteredRemote = remoteItems.filter(isMonthlyRelated);
+  const existingIds = new Set(filteredRemote.map((it) => it.id));
+  const existingMonthSlots = new Set(
+    filteredRemote.map((it) => `${extractMonthKey(it).key}::${isMcqItem(it) ? "mcq" : "mag"}`)
+  );
+
+  const fallbackBuiltins = BUILTIN_MONTHLY_EDITIONS.filter((b) => {
+    const slotKey = `${extractMonthKey(b).key}::${isMcqItem(b) ? "mcq" : "mag"}`;
+    return !existingIds.has(b.id) && !existingMonthSlots.has(slotKey);
+  });
+
+  return [...filteredRemote, ...fallbackBuiltins];
+}
+
 export default function MonthlyMagazinePage() {
   const [subTab, setSubTab] = useState<"magazine" | "mcq">("magazine");
   const [selectedMonth, setSelectedMonth] = useState<string>("all");
-  const [items, setItems] = useState<MonthlyCustomItem[]>([]);
+  const [items, setItems] = useState<MonthlyCustomItem[]>(BUILTIN_MONTHLY_EDITIONS);
   const [loaded, setLoaded] = useState(false);
   const [tick, setTick] = useState(0);
 
@@ -137,7 +176,7 @@ export default function MonthlyMagazinePage() {
     window.addEventListener("popstate", syncTabFromUrl);
 
     const apply = (arr: MonthlyCustomItem[]) => {
-      setItems(arr.filter(isMonthlyRelated));
+      setItems(mergeWithBuiltinEditions(arr));
     };
 
     const loadLocal = () => {
@@ -356,6 +395,9 @@ export default function MonthlyMagazinePage() {
                   <h2 className="text-sm sm:text-base font-extrabold text-[#0B1B3D] mt-1.5 leading-snug">
                     {it.title}
                   </h2>
+                  {it.subtitle && (
+                    <p className="text-xs text-slate-500 mt-1">{it.subtitle}</p>
+                  )}
                 </div>
 
                 {u.status === "approved" ? (
