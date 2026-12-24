@@ -1,0 +1,25 @@
+# Eternal Civil Academy
+
+> Bilingual (English & Hindi) UPSC CSE, UPPSC PCS, BPSC, RPSC, MPPSC, HPSC, JPSC, UKPSC & RO/ARO exam preparation platform offering structured Daily Current Affairs, Free Live CBT Test Series, Daily NCERT Quizzes, Trending Topics GS Notes, Monthly Current Affairs Magazines, and Study Material.
+
+- Website: https://www.eternalcivilacademy.com/
+- Language: Bilingual (Hindi & English)
+- Sitemap: https://www.eternalcivilacademy.com/sitemap.xml
+- News Sitemap: https://www.eternalcivilacademy.com/news-sitemap.xml
+- RSS Feed: https://www.eternalcivilacademy.com/rss.xml
+
+## Core Sections
+- [Daily Current Affairs](https://www.eternalcivilacademy.com/current-affairs): Structured UPSC & State PCS news analysis with Why in News, Key Highlights, Prelims Facts, Mains Perspective, and bilingual PDFs.
+- [Daily Current Affairs PDFs](https://www.eternalcivilacademy.com/daily-current-affairs-pdf): Downloadable daily English & Hindi current affairs compilations.
+- [Monthly Current Affairs Magazine & MCQ Bank](https://www.eternalcivilacademy.com/monthly-magazine): Monthly bilingual compilations and 150-MCQ solved practice banks.
+- [Trending Topics Knowledge Hub](https://www.eternalcivilacademy.com/trending-topics): Subject-wise bilingual GS revision notes (starting with Indian Constitution Articles 1–395 & Parts).
+- [State Special Current Affairs](https://www.eternalcivilacademy.com/state-special): Dedicated state-wise current affairs and State GS for UP, Bihar, Rajasthan, MP, Haryana, Jharkhand, and Uttarakhand.
+- [Free Daily NCERT Live Quiz](https://www.eternalcivilacademy.com/daily-practice-test): Daily bilingual CBT quizzes with scorecard, explanations, and PDF downloads.
+- [Test Series](https://www.eternalcivilacademy.com/test-series): UPSC & State PCS Prelims & Mains mock test series with live CBT interface.
+- [Study Material & NCERT Books](https://www.eternalcivilacademy.com/material): NCERT Books, NCERT Crux, PYQs, Essay Material, and Daily PDFs.
+- [Previous Year Questions (PYQ)](https://www.eternalcivilacademy.com/pyq): UPSC and State PCS topic-wise solved previous year papers.
+- [Government Schemes](https://www.eternalcivilacademy.com/schemes): Central and State government schemes for Prelims & Mains.
+- [UPSC & State PCS Syllabus](https://www.eternalcivilacademy.com/syllabus): Updated Prelims and Mains syllabus in Hindi & English.
+- [Mains Answer Evaluation](https://www.eternalcivilacademy.com/answer-evaluation): Structured UPSC & State PCS Mains answer writing review.
+- [New Batches](https://www.eternalcivilacademy.com/batches): Foundation and target batches for UPSC & State PCS.
+- [Contact Us](https://www.eternalcivilacademy.com/contact-us): Official student support and inquiry channels.

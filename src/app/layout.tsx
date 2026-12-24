@@ -119,6 +119,20 @@ export default function RootLayout({
     ],
   };
 
+  const websiteSchema = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "ETERNAL CIVIL ACADEMY",
+    alternateName: "Eternal Civil Academy — UPSC & State PCS Portal",
+    url: siteUrl,
+    inLanguage: ["en-IN", "hi-IN"],
+    publisher: {
+      "@type": "EducationalOrganization",
+      name: "ETERNAL CIVIL ACADEMY",
+      logo: `${siteUrl}/logo.jpg`,
+    },
+  };
+
   return (
     <html lang="en" className={`${inter.variable} ${notoDevanagari.variable}`} suppressHydrationWarning>
       <head>
@@ -148,6 +162,10 @@ gtag('config', '${gaMeasurementId}');`}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
         />
         <CloudStateHydrator />
         <SiteAnalyticsBeacon />
