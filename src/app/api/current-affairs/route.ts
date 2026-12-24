@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { BilingualCurrentAffairItem } from "@/lib/bilingualCaMap";
 
-const CACHE_TTL_MS = 10 * 60 * 1000; // 3-minute warm server cache
+const CACHE_TTL_MS = 10 * 60 * 1000; // 10-minute warm server cache
 const CA_RETENTION_MS = 365 * 24 * 60 * 60 * 1000; // Rolling 12-month (365-day) retention
 const CA_PRUNE_INTERVAL_MS = 12 * 60 * 60 * 1000;  // Background prune at most once every 12 hours
 let _lastCaPruneAt = 0;
@@ -132,6 +132,7 @@ export async function GET(req: NextRequest) {
         .from("current_affairs")
         .select("*")
         .gte("created_at", cutoffIso)
+        .order("published_date", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(dbFetchLimit);
 
@@ -148,6 +149,7 @@ export async function GET(req: NextRequest) {
           .from("current_affairs")
           .select("*")
           .gte("created_at", cutoffIso)
+          .order("published_date", { ascending: false })
           .order("created_at", { ascending: false })
           .limit(dbFetchLimit);
         if (fb.data && fb.data.length > 0) {
@@ -173,28 +175,31 @@ export async function GET(req: NextRequest) {
           r.prelims_facts_hi.length > 0 &&
           hasHi(r.prelims_facts_hi[0]);
 
-        liveArticles = data.filter(isCleanBilingual).map((row: any) => ({
-          id: row.id,
-          slug: row.slug,
-          sectionType: row.section_type,
-          stateName: row.state_name || undefined,
-          examRelevance: row.exam_relevance || "GS-2",
-          title: row.title,
-          titleHi: row.title_hi || undefined,
-          whyInNews: row.why_in_news,
-          whyInNewsHi: row.why_in_news_hi || undefined,
-          keyHighlights: Array.isArray(row.key_highlights) ? row.key_highlights : [],
-          keyHighlightsHi: Array.isArray(row.key_highlights_hi) ? row.key_highlights_hi : undefined,
-          prelimsFacts: Array.isArray(row.prelims_facts) ? row.prelims_facts : [],
-          prelimsFactsHi: Array.isArray(row.prelims_facts_hi) ? row.prelims_facts_hi : undefined,
-          mainsPerspective: row.mains_perspective || "",
-          mainsPerspectiveHi: row.mains_perspective_hi || undefined,
-          date: row.published_date || new Date().toISOString().slice(0, 10),
-          englishPdfUrl: row.english_pdf_url || "#download-english-ca",
-          hindiPdfUrl: row.hindi_pdf_url || "#download-hindi-ca",
-          uploadedBy: row.uploaded_by || "auto_sync",
-          isLocked: Boolean(row.is_locked),
-        }));
+        liveArticles = data
+          .filter(isCleanBilingual)
+          .map((row: any) => ({
+            id: row.id,
+            slug: row.slug,
+            sectionType: row.section_type,
+            stateName: row.state_name || undefined,
+            examRelevance: row.exam_relevance || "GS-2",
+            title: row.title,
+            titleHi: row.title_hi || undefined,
+            whyInNews: row.why_in_news,
+            whyInNewsHi: row.why_in_news_hi || undefined,
+            keyHighlights: Array.isArray(row.key_highlights) ? row.key_highlights : [],
+            keyHighlightsHi: Array.isArray(row.key_highlights_hi) ? row.key_highlights_hi : undefined,
+            prelimsFacts: Array.isArray(row.prelims_facts) ? row.prelims_facts : [],
+            prelimsFactsHi: Array.isArray(row.prelims_facts_hi) ? row.prelims_facts_hi : undefined,
+            mainsPerspective: row.mains_perspective || "",
+            mainsPerspectiveHi: row.mains_perspective_hi || undefined,
+            date: String(row.published_date || "").slice(0, 10) || String(row.created_at || "").slice(0, 10) || new Date().toISOString().slice(0, 10),
+            englishPdfUrl: row.english_pdf_url || "#download-english-ca",
+            hindiPdfUrl: row.hindi_pdf_url || "#download-hindi-ca",
+            uploadedBy: row.uploaded_by || "auto_sync",
+            isLocked: Boolean(row.is_locked),
+          }))
+          .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
       }
     } catch {}
   }
