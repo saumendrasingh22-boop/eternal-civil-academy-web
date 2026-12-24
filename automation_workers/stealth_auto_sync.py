@@ -310,29 +310,85 @@ def fetch_live_dynamic_context(title: str, desc: str) -> str:
     return ""
 
 
+MEGA_TOPIC_RE = re.compile(
+    r"\b("
+    r"olympics?|paralympics?|asian games|commonwealth games|world cup|"
+    r"g20|g-20|brics|sco summit|shanghai cooperation|quad summit|bimstec|g7|g-7|asean summit|"
+    r"cop\s?\d{2}|unfccc|climate summit|"
+    r"union budget|economic survey|finance commission|census|"
+    r"nobel prize|bharat ratna|padma awards?|padma vibhushan|"
+    r"constitutional amendment|constitution bench|national education policy|viksit bharat"
+    r")\b|अध्यक्षता|presidency|chairmanship|शिखर सम्मेलन|ओलंपिक|बजट",
+    re.I,
+)
+
+DETAILED_TOPIC_RE = re.compile(
+    r"\b("
+    r"amendment bill|parliament|supreme court|high court verdict|act 202\d|"
+    r"isro|gaganyaan|chandrayaan|aditya-l1|drdo|missile|satellite launch|"
+    r"rbi monetary policy|repo rate|gdp|imf|world bank|wto|unesco|ramsar|wetland|"
+    r"index|report|ranking|yojana|mission|scheme|treaty|strategic partnership|summit|"
+    r"cyclone|earthquake|national park|tiger reserve|biosphere"
+    r")\b",
+    re.I,
+)
+
+
+def detect_topic_tier(title: str, desc: str) -> str:
+    blob = f"{title or ''} {desc or ''}"
+    if MEGA_TOPIC_RE.search(blob):
+        return (
+            "TIER 3 — MEGA / FLAGSHIP TOPIC (2–3 FULL PAGES): Write a comprehensive, deep-dive study module: "
+            "key_highlights & key_highlights_hi = 14 to 18 rich, multi-angle points (cover Background & Theme, "
+            "India's Leadership/Role/Medal Tally/Key Outcomes, Major Declarations & Initiatives, Institutional Profile "
+            "[Founding Year, HQ, Members, Past & Next Hosts], Economic/Strategic Impact, Challenges & Way Forward); "
+            "prelims_facts & prelims_facts_hi = 12 to 15 high-yield Prelims facts; "
+            "mains_perspective & mains_perspective_hi = 3 to 4 structured analytical paragraphs separated by \n\n (250–340 words)."
+        )
+    if DETAILED_TOPIC_RE.search(blob):
+        return (
+            "TIER 2 — DETAILED ANALYTICAL TOPIC (1.5–2 PAGES): Write a thorough exam analysis: "
+            "key_highlights & key_highlights_hi = 8 to 12 well-structured points (background, provisions/features, "
+            "institutional/static syllabus linkage, significance & challenges); "
+            "prelims_facts & prelims_facts_hi = 7 to 10 crisp Prelims facts; "
+            "mains_perspective & mains_perspective_hi = 2 to 3 structured paragraphs separated by \n\n (150–220 words)."
+        )
+    return (
+        "TIER 1 — STANDARD TOPIC (~1 PAGE): Keep it crisp and exam-focused (unless the source reveals major national/international depth, "
+        "in which case you may escalate to TIER 2 or TIER 3): "
+        "key_highlights & key_highlights_hi = 4 to 6 natural, topic-specific points; "
+        "prelims_facts & prelims_facts_hi = 4 to 6 crisp Prelims facts; "
+        "mains_perspective & mains_perspective_hi = 1 focused paragraph (65–95 words)."
+    )
+
+
 def build_prompt(title: str, desc: str, full_excerpt: str, live_ctx: str, state_name):
     ctx = f"Target State: {state_name} (Highlight exact district/state specifics where relevant)\n" if state_name else ""
     extra = f"\nSource Article Details:\n{full_excerpt}" if full_excerpt else ""
     ctx_live = f"\nLive Authentic Reference Snippets:\n{live_ctx}" if live_ctx else ""
+    tier_instruction = detect_topic_tier(title, desc)
     return (
         "You are a senior UPSC, UPPSC, BPSC & One-Day Exam editor for ETERNAL CIVIL ACADEMY (Drishti IAS / Vision IAS editorial style).\n\n"
         "STEP 1 — 6-MONTH EXAM TEST:\n"
         "Ask: Can UPSC, UPPSC, BPSC, or SSC ask an exam question on this exact news 6 months from now? If NO, return ONLY: {\"skip\": true}.\n"
         "Strictly skip: stock market holidays, Sensex/Nifty/gold/fuel daily moves, routine portal/registration open-close notices, bank/school holidays, admit cards, corporate IPO/earnings, crime, local politics, protests, transfers, accidents, gossip.\n\n"
-        "STEP 2 — NATURAL, TOPIC-ADAPTIVE WRITING (NO ROBOTIC TEMPLATE!):\n"
-        "NEVER force every article into the same rigid checklist, and NEVER write filler or 'Not applicable'. Write naturally like a top coaching faculty — include ONLY the exam-relevant depth that genuinely fits THIS specific topic:\n"
-        "- If it's a Scheme/Policy: explain objective, nodal ministry, beneficiaries, budget/targets & key features.\n"
-        "- If it's an Economic Indicator (e.g., Eight Core Industries / IIP / RBI): list exact components & weights (e.g., all 8 core industries with % weights, base year 2011-12, DPIIT) & core concept.\n"
-        "- If it's a GI Tag / Ramsar / Park / UNESCO: name the exact product/site + district, India total & leading state (with reference year, never guess), and GI Act 1999 / Ramsar 1971 basics.\n"
-        "- If it's a Geographical Place / Strait / River / Cyclone: explain exact location, what it connects/separates, bordering countries/states, and strategic/historical importance.\n"
-        "- If it's an Institution / Index / Award / Appointment / Exercise / Science / Disease: include the relevant basic concept, institution profile (year, HQ, India's role), or crisp comparison (e.g. A vs B) ONLY when it adds real exam value. Never invent fake PYQ years.\n\n"
+        "STEP 2 — 3-TIER ADAPTIVE LENGTH & DEPTH (NEVER FORCE ONE FIXED LENGTH!):\n"
+        f"{tier_instruction}\n"
+        "Write naturally like a senior UPSC coaching faculty — NEVER add fluff or invent unverified numbers/dates. Include ONLY authentic, high-yield exam depth that genuinely fits this topic:\n"
+        "- Mega Global Events / Summits / India Presidency (Olympics, G20, BRICS, SCO, QUAD, COP, Budget): cover theme, host/venue, India's presidency priorities or medal/rank outcomes, key declarations, institutional profile (founding year, HQ, members, previous & next host), geopolitical/economic impact, and challenges.\n"
+        "- Scheme/Policy/Bill: explain objective, nodal ministry, beneficiaries, budget/targets, constitutional/legal provisions & key features.\n"
+        "- Economic Indicator (Eight Core Industries / IIP / RBI): list exact components & weights, base year, publishing agency & core concept.\n"
+        "- GI Tag / Ramsar / Park / UNESCO: name exact product/site + district/state, relevant Act/Convention basics.\n"
+        "- Geographical Place / Strait / River / Cyclone: exact location, bordering nations/states, strategic/historical importance.\n"
+        "- Institution / Index / Award / Exercise / Science: basic concept, institution profile, India's rank/role, and static linkage.\n\n"
         "RETURN ONLY VALID JSON WITH THESE EXACT KEYS:\n"
-        "title_en, title_hi, why_in_news, why_in_news_hi, key_highlights (array of 4 to 7 natural, topic-specific points), key_highlights_hi (array of 4 to 7 matching Hindi points), "
-        "prelims_facts (array of 4 to 6 crisp Prelims/One-Day facts), prelims_facts_hi (array of 4 to 6 matching Hindi facts), mains_perspective, mains_perspective_hi.\n\n"
+        "title_en, title_hi, why_in_news, why_in_news_hi, key_highlights (array matching the Tier depth above), key_highlights_hi (array of matching Hindi points), "
+        "prelims_facts (array matching the Tier depth above), prelims_facts_hi (array of matching Hindi facts), mains_perspective, mains_perspective_hi.\n\n"
         "RULES:\n"
-        "1. SHORT KEYWORD HEADLINE (3 to 7 words, e.g., 'National Gopal Ratna Award 2026' / 'राष्ट्रीय गोपाल रत्न पुरस्कार 2026').\n"
+        "1. SHORT KEYWORD HEADLINE (3 to 7 words, e.g., 'India BRICS Presidency 2026' / 'भारत की ब्रिक्स अध्यक्षता 2026').\n"
         "2. BOLD SUBHEADINGS & IMPORTANT PRELIMS FACTS: Wrap EVERY bullet's lead-in subheading before ':' AND EVERY important Prelims fact (exact dates, years, numbers, percentages, ranks, winners, ministries, institutions, districts, Constitutional Articles, Acts) in **bold** (e.g., '**Nodal Ministry:** Launched in **2024** by **Ministry of New and Renewable Energy** with **₹78,000** subsidy.'). NEVER use robotic labels like 'Bullet 1'.\n"
-        "3. PURE BILINGUAL: Every *_hi field MUST be natural, pure Devanagari Hindi (keep standard acronyms like RBI/ISRO/GI/IIP in brackets if helpful). Every English field MUST be pure English.\n"
+        "3. PURE BILINGUAL: Every *_hi field MUST be natural, pure Devanagari Hindi (keep standard acronyms like RBI/ISRO/G20/BRICS/GI/IIP in brackets if helpful). Every English field MUST be pure English.\n"
+        "4. PARAGRAPH BREAKS FOR LONG MAINS ANALYSIS: For Tier 2 and Tier 3 topics, separate distinct Mains paragraphs with \n\n so the web reader and PDF look clean and readable.\n"
         f"{ctx}Raw Headline: {title}\nSummary: {desc}{extra}{ctx_live}"
     )
 
@@ -389,7 +445,7 @@ def call_gemini(prompt: str):
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}",
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": 0.2, "maxOutputTokens": 4096, "responseMimeType": "application/json"},
+                    "generationConfig": {"temperature": 0.2, "maxOutputTokens": 8192, "responseMimeType": "application/json"},
                 },
                 timeout=45,
             )
@@ -397,7 +453,7 @@ def call_gemini(prompt: str):
                 time.sleep(4)
                 r = requests.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_KEY}",
-                    json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.2, "maxOutputTokens": 4096, "responseMimeType": "application/json"}},
+                    json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.2, "maxOutputTokens": 8192, "responseMimeType": "application/json"}},
                     timeout=45,
                 )
             if r.status_code == 429:
@@ -431,7 +487,7 @@ def call_groq(prompt: str):
                 json={
                     "model": model,
                     "temperature": 0.2,
-                    "max_tokens": 4096,
+                    "max_tokens": 6500,
                     "response_format": {"type": "json_object"},
                     "messages": [{"role": "user", "content": prompt}],
                 },
