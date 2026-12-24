@@ -266,9 +266,9 @@ export default function StudentProfilePage() {
 
     // Live refresh from Test Series, Smart Quizzes & Batches APIs
     Promise.allSettled([
-      fetch("/api/test-series-programs", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/smart-quizzes", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/batches", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/test-series-programs").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/smart-quizzes").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/batches").then((r) => (r.ok ? r.json() : null)),
     ]).then(([progRes, quizRes, batchRes]) => {
       if (!active) return;
       if (progRes.status === "fulfilled" && Array.isArray(progRes.value?.programs)) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { renderExamStem, renderExamExplanation } from "@/lib/examTextFormat";
-import { NCERT_SUB_FILTERS, formatNcertTopicTitle, sortNcertSubjects } from "@/lib/ncertDisplay";
+import { NCERT_SUBJECT_ORDER, NCERT_SUB_FILTERS, formatNcertTopicTitle, inferNcertSubjectAndSub } from "@/lib/ncertDisplay";
 import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
 import DarkModeToggle from "@/components/DarkModeToggle";
 import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
@@ -236,7 +236,7 @@ export default function DailyPracticeTestPage() {
     setShowPaletteDrawer(false);
     setConfirmModal(null);
 
-    fetch("/api/daily-test-data?url=" + encodeURIComponent(selectedMeta.jsonUrl), { cache: "no-store" })
+    fetch("/api/daily-test-data?url=" + encodeURIComponent(selectedMeta.jsonUrl))
       .then((r) => (r.ok ? r.json() : null))
       .then((data: DailyTestPayload | null) => {
         if (!active || !data || !Array.isArray(data.questions)) return;
@@ -463,22 +463,16 @@ export default function DailyPracticeTestPage() {
     });
   }, [testData, answers, analysisFilter]);
 
-  const subjectList = useMemo(() => {
-    const s = new Set<string>();
-    tests.forEach((t) => {
-      const sub = String(t.subject || "").trim();
-      if (sub) s.add(sub);
-    });
-    return sortNcertSubjects(Array.from(s));
-  }, [tests]);
+  const subjectList = NCERT_SUBJECT_ORDER;
 
   const activeSubFilters = useMemo(() => NCERT_SUB_FILTERS[subjectFilter] || [], [subjectFilter]);
 
   const visibleTests = useMemo(() => {
     return tests.filter((t) => {
+      const { subject, subSubject } = inferNcertSubjectAndSub(t);
       if (dateFilter && t.date !== dateFilter) return false;
-      if (subjectFilter !== "All" && String(t.subject || "").trim() !== subjectFilter) return false;
-      if (subSubjectFilter !== "All" && String(t.subSubject || "").trim() !== subSubjectFilter) return false;
+      if (subjectFilter !== "All" && subject !== subjectFilter) return false;
+      if (subSubjectFilter !== "All" && subSubject !== subSubjectFilter) return false;
       return true;
     });
   }, [tests, dateFilter, subjectFilter, subSubjectFilter]);

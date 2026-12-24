@@ -85,7 +85,7 @@ export default function CutOffPredictorTool() {
     setLoadError("");
     try {
       const qs = slug ? `?exam=${encodeURIComponent(slug)}` : "";
-      const res = await fetch(`/api/cutoff-predictor${qs}`, { cache: "no-store" });
+      const res = await fetch(`/api/cutoff-predictor${qs}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Failed to load data");
       setExams(Array.isArray(data.exams) ? data.exams : []);

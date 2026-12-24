@@ -9,7 +9,7 @@ import { ArrowLeft, GraduationCap } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 import { BilingualCurrentAffairItem } from "@/lib/bilingualCaMap";
 
-export const revalidate = 600;
+export const revalidate = 3600;
 
 function mapRow(data: any): BilingualCurrentAffairItem {
   return {
@@ -59,8 +59,9 @@ async function fetchArticleAndRelated(slug: string): Promise<{
         .limit(1),
       sb
         .from("current_affairs")
-        .select("*")
+        .select("id, slug, section_type, state_name, exam_relevance, title, title_hi, why_in_news, why_in_news_hi, published_date")
         .neq("slug", slug)
+        .order("published_date", { ascending: false })
         .order("created_at", { ascending: false })
         .limit(4),
       sb
