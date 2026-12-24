@@ -54,7 +54,7 @@ export default function TrendingTopicReader({
   return (
     <div className="space-y-6">
       {/* Sticky Controls Bar: Language Toggle + In-Page Search + V Imp Filter */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-xs space-y-3">
+      <div className="bg-white rounded-2xl border border-slate-200 p-3.5 sm:p-4 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl text-xs font-extrabold">
             <button
@@ -62,7 +62,7 @@ export default function TrendingTopicReader({
               onClick={() => setLang("both")}
               className={`px-3 py-1.5 rounded-lg transition ${
                 lang === "both"
-                  ? "bg-[#0B1B3D] text-white shadow-xs"
+                  ? "bg-[#0B1B3D] text-white shadow-sm"
                   : "text-slate-700 hover:bg-white/70"
               }`}
             >
@@ -73,7 +73,7 @@ export default function TrendingTopicReader({
               onClick={() => setLang("hi")}
               className={`px-3 py-1.5 rounded-lg transition ${
                 lang === "hi"
-                  ? "bg-[#E60000] text-white shadow-xs"
+                  ? "bg-[#E60000] text-white shadow-sm"
                   : "text-slate-700 hover:bg-white/70"
               }`}
             >
@@ -84,7 +84,7 @@ export default function TrendingTopicReader({
               onClick={() => setLang("en")}
               className={`px-3 py-1.5 rounded-lg transition ${
                 lang === "en"
-                  ? "bg-[#0B1B3D] text-white shadow-xs"
+                  ? "bg-[#0B1B3D] text-white shadow-sm"
                   : "text-slate-700 hover:bg-white/70"
               }`}
             >
@@ -167,7 +167,7 @@ export default function TrendingTopicReader({
             {filteredEntries.map((entry, idx) => (
               <article
                 key={`${entry.codeEn}-${idx}`}
-                className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs hover:border-slate-300 transition"
+                className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm hover:border-slate-300 transition"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                   <div className="flex flex-wrap items-center gap-2">

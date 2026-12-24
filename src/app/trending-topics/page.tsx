@@ -6,7 +6,7 @@ import { TRENDING_SUBJECTS, getTopicsBySubject } from "@/data/trendingTopics";
 const SITE_URL = "https://www.eternalcivilacademy.com";
 
 export const metadata: Metadata = {
-  title: "Trending Topics — UPSC & State PCS Bilingual GS Notes | Eternal Civil Academy",
+  title: "Trending Topics — UPSC & State PCS Bilingual GS Notes",
   description:
     "UPSC CSE, UPPSC PCS, BPSC, MPPSC एवं RO/ARO के लिए भारतीय संविधान के प्रमुख अनुच्छेद (1–395) तथा हाई-यील्ड Trending Topics द्विभाषी (हिन्दी + English) नोट्स।",
   keywords: [
@@ -35,7 +35,17 @@ export const metadata: Metadata = {
       "भारतीय संविधान के प्रमुख अनुच्छेद (1–395) 21 सटीक द्विभाषी टॉपिक्स में — UPSC, UPPSC, BPSC व RO/ARO के लिए।",
     url: `${SITE_URL}/trending-topics`,
     siteName: "Eternal Civil Academy",
+    locale: "hi_IN",
+    alternateLocale: ["en_IN"],
+    images: [{ url: "/logo.jpg", width: 1200, height: 630, alt: "Trending Topics — Eternal Civil Academy" }],
     type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Trending Topics — Bilingual UPSC & State PCS GS Notes",
+    description:
+      "भारतीय संविधान के प्रमुख अनुच्छेद (1–395) 21 सटीक द्विभाषी टॉपिक्स में — UPSC, UPPSC, BPSC व RO/ARO के लिए।",
+    images: ["/logo.jpg"],
   },
 };
 
@@ -149,7 +159,7 @@ export default function TrendingTopicsHubPage() {
                 <Link
                   key={topic.slug}
                   href={`/trending-topics/${topic.subjectSlug}/${topic.slug}`}
-                  className="group bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs hover:border-[#0B1B3D] hover:shadow-md transition flex flex-col justify-between"
+                  className="group bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:border-[#0B1B3D] hover:shadow-md transition flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2.5">

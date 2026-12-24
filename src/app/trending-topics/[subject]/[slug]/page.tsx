@@ -26,7 +26,7 @@ export function generateMetadata({
   const topic = getTopicBySlug(params.subject, params.slug);
   if (!topic) {
     return {
-      title: "Topic Not Found | Eternal Civil Academy",
+      title: "Topic Not Found",
     };
   }
 
@@ -50,16 +50,20 @@ export function generateMetadata({
       },
     },
     openGraph: {
-      title: topic.seoTitle,
+      title: `${topic.seoTitle} | Eternal Civil Academy`,
       description: topic.seoDescription,
       url: canonicalUrl,
       siteName: "Eternal Civil Academy",
+      locale: "hi_IN",
+      alternateLocale: ["en_IN"],
+      images: [{ url: "/logo.jpg", width: 1200, height: 630, alt: topic.titleHi }],
       type: "article",
     },
     twitter: {
       card: "summary_large_image",
       title: topic.seoTitle,
       description: topic.seoDescription,
+      images: ["/logo.jpg"],
     },
   };
 }
@@ -89,6 +93,11 @@ export default function TrendingTopicDetailPage({
     headline: topic.titleHi,
     alternativeHeadline: topic.titleEn,
     description: topic.seoDescription,
+    image: [`${SITE_URL}/logo.jpg`],
+    datePublished: "2026-12-24",
+    dateModified: "2026-12-24",
+    articleSection: subjectMeta?.shortEn || "Indian Polity",
+    keywords: topic.keywords.join(", "),
     inLanguage: ["hi", "en"],
     mainEntityOfPage: {
       "@type": "WebPage",
@@ -103,6 +112,10 @@ export default function TrendingTopicDetailPage({
       "@type": "Organization",
       name: "Eternal Civil Academy",
       url: SITE_URL,
+      logo: {
+        "@type": "ImageObject",
+        url: `${SITE_URL}/logo.jpg`,
+      },
     },
   };
 

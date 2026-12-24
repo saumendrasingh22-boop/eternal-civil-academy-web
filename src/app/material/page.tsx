@@ -97,7 +97,7 @@ export default function MaterialPage() {
         </h1>
 
         {/* Global Language Filter inside Material Section (English & Hindi only, no translator icon) */}
-        <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-200 shadow-xs text-xs font-extrabold">
+        <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-200 shadow-sm text-xs font-extrabold">
           <button
             onClick={() => setLang("en")}
             className={`px-3 py-1.5 rounded-lg transition ${
@@ -130,7 +130,7 @@ export default function MaterialPage() {
               onClick={() => selectSubTab(tab.id as any)}
               className={`px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition text-center whitespace-nowrap ${
                 subTab === tab.id
-                  ? "bg-[#E60000] text-white shadow-xs"
+                  ? "bg-[#E60000] text-white shadow-sm"
                   : "text-slate-700 hover:bg-slate-50"
               }`}
             >
@@ -144,7 +144,7 @@ export default function MaterialPage() {
             onClick={() => selectSubTab("essay-editorial")}
             className={`min-w-0 px-1.5 sm:px-3.5 py-2 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition text-center whitespace-nowrap truncate ${
               subTab === "essay-editorial"
-                ? "bg-[#E60000] text-white shadow-xs"
+                ? "bg-[#E60000] text-white shadow-sm"
                 : "text-slate-700 hover:bg-slate-50"
             }`}
           >
@@ -154,7 +154,7 @@ export default function MaterialPage() {
             onClick={() => selectSubTab("daily-pdf")}
             className={`min-w-0 px-1.5 sm:px-3.5 py-2 rounded-lg text-[10.5px] sm:text-xs font-extrabold transition text-center whitespace-nowrap truncate ${
               subTab === "daily-pdf"
-                ? "bg-[#E60000] text-white shadow-xs"
+                ? "bg-[#E60000] text-white shadow-sm"
                 : "text-slate-700 hover:bg-slate-50"
             }`}
           >
@@ -162,10 +162,13 @@ export default function MaterialPage() {
           </button>
           <Link
             href="/trending-topics"
-            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 min-w-0 px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition text-center whitespace-nowrap bg-[#0B1B3D] text-white hover:bg-[#E60000] shadow-xs"
+            className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 min-w-0 px-2.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all text-center whitespace-nowrap bg-gradient-to-r from-[#0B1B3D] to-[#173068] text-white hover:from-[#E60000] hover:to-[#C80000] shadow-sm ring-1 ring-[#0B1B3D]/10"
           >
             <Flame className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            Trending Topics
+            <span>Trending Topics</span>
+            <span className="px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide rounded bg-amber-300 text-[#0B1B3D] leading-none">
+              New
+            </span>
           </Link>
         </div>
       </div>
