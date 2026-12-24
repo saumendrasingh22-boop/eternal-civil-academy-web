@@ -103,7 +103,7 @@ export default function AdminSuperCrudPanel() {
               {(showAllCrudContent ? content : content.slice(0, 4)).map((c, idx) => (
                 <div key={c.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                   <div className="flex items-center gap-2">
-                    <input type="text" value={c.section} onChange={(e) => { const n = [...content]; n[idx] = { ...c, section: e.target.value }; setContent(n); }} placeholder="Section" className="w-36 border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+                    <input type="text" value={c.section} onChange={(e) => { const n = [...content]; n[idx] = { ...c, section: e.target.value }; setContent(n); }} list="eca-content-sections" placeholder="Section" className="w-44 border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
                     <input type="text" value={c.title} onChange={(e) => { const n = [...content]; n[idx] = { ...c, title: e.target.value }; setContent(n); }} placeholder="Title" className="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold bg-white" />
                     <button type="button" onClick={() => setContent(content.filter((_, i) => i !== idx))} className="p-1.5 rounded-lg bg-red-50 text-[#E60000] hover:bg-red-100"><Trash2 className="w-4 h-4" /></button>
                   </div>
@@ -114,6 +114,7 @@ export default function AdminSuperCrudPanel() {
                 </div>
               ))}
               <AdminListToggleBar totalCount={content.length} initialCount={4} expanded={showAllCrudContent} onToggle={() => setShowAllCrudContent((v) => !v)} label="custom PDFs" />
+              <datalist id="eca-content-sections"><option value="Monthly Magazine" /><option value="Monthly Magazine MCQ" /><option value="NCERT Crux" /><option value="Essay" /><option value="Editorial" /><option value="PYQ" /><option value="Schemes" /><option value="Toppers Copy" /></datalist>
             </div>
           )}
         </div>
