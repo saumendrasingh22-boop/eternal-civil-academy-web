@@ -2,14 +2,17 @@
 import SmartQuizzesFeed from "@/components/SmartQuizzesFeed";
 import LiveAdminSectionFeed from "@/components/LiveAdminSectionFeed";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { STATES_LIST } from "@/lib/siteData";
 import { BilingualCurrentAffairItem, getLocalizedCa } from "@/lib/bilingualCaMap";
 import RichText from "@/components/RichText";
 import { loadNoCodeCms } from "@/lib/noCodeCmsStore";
 import DualPdfButton from "@/components/DualPdfButton";
-import { Star, Languages } from "lucide-react";
+import { Star, Languages, RefreshCw } from "lucide-react";
+
+const STATE_CACHE_PREFIX = "eca_state_ca_cache_v1_";
+const STATE_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
 export default function StateSpecialPage() {
   const [statesList, setStatesList] = useState<string[]>(STATES_LIST);
@@ -18,6 +21,8 @@ export default function StateSpecialPage() {
   const [sectionTab, setSectionTab] = useState<"state_ca" | "state_gs">("state_ca");
   const [allArticles, setAllArticles] = useState<BilingualCurrentAffairItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
     const syncStates = () => {
@@ -29,24 +34,84 @@ export default function StateSpecialPage() {
     return () => window.removeEventListener("eca-nocode-cms-updated", syncStates);
   }, []);
 
-  useEffect(() => {
-    setLoading(true);
-    fetch(`/api/current-affairs?state=${encodeURIComponent(selectedState)}&_t=${Date.now()}`, {
-      cache: "no-store",
-    })
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d?.articles)) {
-          setAllArticles(d.articles);
-        } else {
-          setAllArticles([]);
-        }
-      })
-      .catch(() => setAllArticles([]))
-      .finally(() => setLoading(false));
-  }, [selectedState]);
+  const loadStateFeed = useCallback((stateName: string, signal: AbortSignal) => {
+    const cacheKey = STATE_CACHE_PREFIX + stateName.toLowerCase().replace(/\s+/g, "_");
+    let hadCached = false;
+    setFetchError(false);
 
-  const stateNews = allArticles.filter((item) => item.stateName === selectedState);
+    try {
+      const raw = window.localStorage.getItem(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          Array.isArray(parsed?.articles) &&
+          parsed.articles.length > 0 &&
+          typeof parsed.ts === "number" &&
+          Date.now() - parsed.ts < STATE_CACHE_MAX_AGE_MS
+        ) {
+          setAllArticles(parsed.articles);
+          setLoading(false);
+          hadCached = true;
+        }
+      }
+    } catch {}
+
+    if (!hadCached) {
+      setAllArticles([]);
+      setLoading(true);
+    }
+
+    const fetchOnce = async () => {
+      const res = await fetch(
+        `/api/current-affairs?state=${encodeURIComponent(stateName)}&limit=30`,
+        { signal }
+      );
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const d = await res.json();
+      if (!Array.isArray(d?.articles)) throw new Error("Invalid payload");
+      return d.articles as BilingualCurrentAffairItem[];
+    };
+
+    (async () => {
+      try {
+        let arts: BilingualCurrentAffairItem[];
+        try {
+          arts = await fetchOnce();
+        } catch (err) {
+          if (signal.aborted) return;
+          arts = await fetchOnce();
+        }
+        if (signal.aborted) return;
+        if (arts.length > 0 || !hadCached) {
+          setAllArticles(arts);
+          if (arts.length > 0) {
+            try {
+              window.localStorage.setItem(
+                cacheKey,
+                JSON.stringify({ ts: Date.now(), articles: arts })
+              );
+            } catch {}
+          }
+        }
+      } catch {
+        if (signal.aborted) return;
+        if (!hadCached) setFetchError(true);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadStateFeed(selectedState, controller.signal);
+    return () => controller.abort();
+  }, [selectedState, retryNonce, loadStateFeed]);
+
+  const normalizedSelected = selectedState.trim().toLowerCase();
+  const stateNews = allArticles.filter(
+    (item) => (item.stateName || "").trim().toLowerCase() === normalizedSelected
+  );
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
@@ -56,7 +121,7 @@ export default function StateSpecialPage() {
           State Special Current Affairs
         </h1>
 
-        <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-200 shadow-xs text-xs font-extrabold">
+        <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-200 shadow-sm text-xs font-extrabold">
           <Languages className="w-3.5 h-3.5 text-[#0B1B3D] mx-1.5" />
           <button
             onClick={() => setLang("en")}
@@ -123,6 +188,22 @@ export default function StateSpecialPage() {
           {loading ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs font-bold text-slate-500">
               {lang === "hi" ? `${selectedState} करंट अफेयर्स लोड हो रहे हैं...` : `Loading ${selectedState} Current Affairs...`}
+            </div>
+          ) : fetchError && stateNews.length === 0 ? (
+            <div className="bg-slate-50 rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+              <p className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
+                {lang === "hi"
+                  ? `${selectedState} करंट अफेयर्स लोड होने में समस्या आई`
+                  : `Could not load ${selectedState} Current Affairs`}
+              </p>
+              <button
+                type="button"
+                onClick={() => setRetryNonce((n) => n + 1)}
+                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-extrabold transition"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{lang === "hi" ? "पुनः प्रयास करें" : "Retry"}</span>
+              </button>
             </div>
           ) : stateNews.length > 0 ? (
             stateNews.map((news) => {

@@ -1,37 +1,102 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { BilingualCurrentAffairItem, getLocalizedCa } from "@/lib/bilingualCaMap";
 import RichText from "@/components/RichText";
 import DualPdfButton from "@/components/DualPdfButton";
 import LiveAdminSectionFeed from "@/components/LiveAdminSectionFeed";
-import { Star, Languages } from "lucide-react";
+import { Star, Languages, RefreshCw } from "lucide-react";
+
+const STATE_CACHE_PREFIX = "eca_state_ca_cache_v1_";
+const STATE_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 
 export default function StateSpecialClientView({ stateName }: { stateName: string }) {
   const [lang, setLang] = useState<"en" | "hi">("en");
   const [sectionTab, setSectionTab] = useState<"state_ca" | "state_gs">("state_ca");
   const [allArticles, setAllArticles] = useState<BilingualCurrentAffairItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
+
+  const loadStateFeed = useCallback((targetState: string, signal: AbortSignal) => {
+    const cacheKey = STATE_CACHE_PREFIX + targetState.toLowerCase().replace(/\s+/g, "_");
+    let hadCached = false;
+    setFetchError(false);
+
+    try {
+      const raw = window.localStorage.getItem(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          Array.isArray(parsed?.articles) &&
+          parsed.articles.length > 0 &&
+          typeof parsed.ts === "number" &&
+          Date.now() - parsed.ts < STATE_CACHE_MAX_AGE_MS
+        ) {
+          setAllArticles(parsed.articles);
+          setLoading(false);
+          hadCached = true;
+        }
+      }
+    } catch {}
+
+    if (!hadCached) {
+      setAllArticles([]);
+      setLoading(true);
+    }
+
+    const fetchOnce = async () => {
+      const res = await fetch(
+        `/api/current-affairs?state=${encodeURIComponent(targetState)}&limit=30`,
+        { signal }
+      );
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const d = await res.json();
+      if (!Array.isArray(d?.articles)) throw new Error("Invalid payload");
+      return d.articles as BilingualCurrentAffairItem[];
+    };
+
+    (async () => {
+      try {
+        let arts: BilingualCurrentAffairItem[];
+        try {
+          arts = await fetchOnce();
+        } catch {
+          if (signal.aborted) return;
+          arts = await fetchOnce();
+        }
+        if (signal.aborted) return;
+        if (arts.length > 0 || !hadCached) {
+          setAllArticles(arts);
+          if (arts.length > 0) {
+            try {
+              window.localStorage.setItem(
+                cacheKey,
+                JSON.stringify({ ts: Date.now(), articles: arts })
+              );
+            } catch {}
+          }
+        }
+      } catch {
+        if (signal.aborted) return;
+        if (!hadCached) setFetchError(true);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    })();
+  }, []);
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`/api/current-affairs?state=${encodeURIComponent(stateName)}&_t=${Date.now()}`, {
-      cache: "no-store",
-    })
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d?.articles)) {
-          setAllArticles(d.articles);
-        } else {
-          setAllArticles([]);
-        }
-      })
-      .catch(() => setAllArticles([]))
-      .finally(() => setLoading(false));
-  }, [stateName]);
+    const controller = new AbortController();
+    loadStateFeed(stateName, controller.signal);
+    return () => controller.abort();
+  }, [stateName, retryNonce, loadStateFeed]);
 
-  const stateNews = allArticles.filter((item) => item.stateName === stateName);
+  const normalizedState = stateName.trim().toLowerCase();
+  const stateNews = allArticles.filter(
+    (item) => (item.stateName || "").trim().toLowerCase() === normalizedState
+  );
 
   return (
     <div>
@@ -59,7 +124,7 @@ export default function StateSpecialClientView({ stateName }: { stateName: strin
           </button>
         </div>
 
-        <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-200 shadow-xs text-xs font-extrabold">
+        <div className="inline-flex items-center bg-white p-1 rounded-xl border border-slate-200 shadow-sm text-xs font-extrabold">
           <Languages className="w-3.5 h-3.5 text-[#0B1B3D] mx-1.5" />
           <button
             onClick={() => setLang("en")}
@@ -85,6 +150,22 @@ export default function StateSpecialClientView({ stateName }: { stateName: strin
           {loading ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs font-bold text-slate-500">
               {lang === "hi" ? `${stateName} करंट अफेयर्स लोड हो रहे हैं...` : `Loading ${stateName} Current Affairs...`}
+            </div>
+          ) : fetchError && stateNews.length === 0 ? (
+            <div className="bg-slate-50 rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+              <p className="text-sm sm:text-base font-extrabold text-[#0B1B3D]">
+                {lang === "hi"
+                  ? `${stateName} करंट अफेयर्स लोड होने में समस्या आई`
+                  : `Could not load ${stateName} Current Affairs`}
+              </p>
+              <button
+                type="button"
+                onClick={() => setRetryNonce((n) => n + 1)}
+                className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0B1B3D] hover:bg-[#E60000] text-white text-xs font-extrabold transition"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{lang === "hi" ? "पुनः प्रयास करें" : "Retry"}</span>
+              </button>
             </div>
           ) : stateNews.length > 0 ? (
             stateNews.map((news) => {
