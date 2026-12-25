@@ -94,14 +94,14 @@ export default function CurrentAffairReader({
         <RichText text={loc.title} />
       </h1>
 
-      {/* Editorial Author Byline (Google News & Discover E-E-A-T Signal) */}
+      {/* Editorial Author Byline (Google News & Discover E-E-A-T Signal — Always English) */}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
         <span className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 px-3 py-1 rounded-full font-bold text-[#0B1B3D]">
           <span className="w-2 h-2 rounded-full bg-[#E60000]" />
-          {isHi ? `लेखक: ${author.nameHi}` : `Written by ${author.nameEn}`}
+          Written by {author.nameEn}
         </span>
         <span className="text-[11px] font-medium text-slate-500">
-          {isHi ? author.roleHi : author.roleEn}
+          {author.roleEn}
         </span>
       </div>
 

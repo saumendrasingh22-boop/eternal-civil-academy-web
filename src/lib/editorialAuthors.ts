@@ -17,9 +17,9 @@ const SITE_URL = (
 export const CHIEF_AUTHOR: EditorialAuthor = {
   slug: "saum-yadav",
   nameEn: "Saum Yadav",
-  nameHi: "सोम यादव",
+  nameHi: "Saum Yadav",
   roleEn: "Founder & Director, Eternal Civil Academy",
-  roleHi: "संस्थापक एवं निदेशक, Eternal Civil Academy",
+  roleHi: "Founder & Director, Eternal Civil Academy",
   isChiefAuthor: true,
   profileUrl: `${SITE_URL}/contact-us`,
 };
@@ -28,54 +28,72 @@ export const CONTRIBUTOR_AUTHORS: EditorialAuthor[] = [
   {
     slug: "vasudev-nandan",
     nameEn: "Vasudev Nandan",
-    nameHi: "वासुदेव नंदन",
+    nameHi: "Vasudev Nandan",
     roleEn: "Academic Editorial Desk, Eternal Civil Academy",
-    roleHi: "शैक्षणिक संपादकीय डेस्क, Eternal Civil Academy",
+    roleHi: "Academic Editorial Desk, Eternal Civil Academy",
     isChiefAuthor: false,
     profileUrl: `${SITE_URL}/contact-us`,
   },
   {
     slug: "shyam-mohan",
     nameEn: "Shyam Mohan",
-    nameHi: "श्याम मोहन",
+    nameHi: "Shyam Mohan",
     roleEn: "Operations & Editorial Desk, Eternal Civil Academy",
-    roleHi: "ऑपरेशंस एवं संपादकीय डेस्क, Eternal Civil Academy",
+    roleHi: "Operations & Editorial Desk, Eternal Civil Academy",
     isChiefAuthor: false,
     profileUrl: `${SITE_URL}/contact-us`,
   },
   {
     slug: "divya-yadav",
     nameEn: "Divya Yadav",
-    nameHi: "दिव्या यादव",
+    nameHi: "Divya Yadav",
     roleEn: "Current Affairs Editorial Desk, Eternal Civil Academy",
-    roleHi: "करेंट अफेयर्स संपादकीय डेस्क, Eternal Civil Academy",
+    roleHi: "Current Affairs Editorial Desk, Eternal Civil Academy",
     isChiefAuthor: false,
     profileUrl: `${SITE_URL}/contact-us`,
   },
   {
     slug: "aarti-soni",
     nameEn: "Aarti Soni",
-    nameHi: "आरती सोनी",
+    nameHi: "Aarti Soni",
     roleEn: "UPSC & State PCS Research Desk, Eternal Civil Academy",
-    roleHi: "UPSC व State PCS रिसर्च डेस्क, Eternal Civil Academy",
+    roleHi: "UPSC & State PCS Research Desk, Eternal Civil Academy",
     isChiefAuthor: false,
     profileUrl: `${SITE_URL}/contact-us`,
   },
   {
     slug: "sonu-nagar",
     nameEn: "Sonu Nagar",
-    nameHi: "सोनू नागर",
+    nameHi: "Sonu Nagar",
     roleEn: "GS & Current Affairs Desk, Eternal Civil Academy",
-    roleHi: "GS एवं करेंट अफेयर्स डेस्क, Eternal Civil Academy",
+    roleHi: "GS & Current Affairs Desk, Eternal Civil Academy",
     isChiefAuthor: false,
     profileUrl: `${SITE_URL}/contact-us`,
   },
   {
     slug: "sumit-rana",
     nameEn: "Sumit Rana",
-    nameHi: "सुमित राणा",
+    nameHi: "Sumit Rana",
     roleEn: "General Studies Research Desk, Eternal Civil Academy",
-    roleHi: "सामान्य अध्ययन रिसर्च डेस्क, Eternal Civil Academy",
+    roleHi: "General Studies Research Desk, Eternal Civil Academy",
+    isChiefAuthor: false,
+    profileUrl: `${SITE_URL}/contact-us`,
+  },
+  {
+    slug: "chandan-mehta",
+    nameEn: "Chandan Mehta",
+    nameHi: "Chandan Mehta",
+    roleEn: "Current Affairs Research Desk, Eternal Civil Academy",
+    roleHi: "Current Affairs Research Desk, Eternal Civil Academy",
+    isChiefAuthor: false,
+    profileUrl: `${SITE_URL}/contact-us`,
+  },
+  {
+    slug: "pankaj-tyagi",
+    nameEn: "Pankaj Tyagi",
+    nameHi: "Pankaj Tyagi",
+    roleEn: "State PCS & GS Editorial Desk, Eternal Civil Academy",
+    roleHi: "State PCS & GS Editorial Desk, Eternal Civil Academy",
     isChiefAuthor: false,
     profileUrl: `${SITE_URL}/contact-us`,
   },
@@ -96,8 +114,8 @@ function stableHash(input: string): number {
 /**
  * Resolves the editorial author for any Current Affairs article:
  * - Large, deep-analysis, or flagship/important articles -> Saum Yadav (Chief Author)
- * - Shorter daily news briefs -> deterministically assigned across the 6 ECA Editorial Desk contributors
- *   (Vasudev Nandan, Shyam Mohan, Divya Yadav, Aarti Soni, Sonu Nagar, Sumit Rana)
+ * - Shorter daily news briefs -> deterministically assigned across the 8 ECA Editorial Desk contributors
+ *   (Vasudev Nandan, Shyam Mohan, Divya Yadav, Aarti Soni, Sonu Nagar, Sumit Rana, Chandan Mehta, Pankaj Tyagi)
  */
 export function resolveArticleAuthor(
   article: Partial<BilingualCurrentAffairItem> & {

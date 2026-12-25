@@ -242,6 +242,15 @@ export default function TrendingTopicDetailPage({
         <p className="text-sm sm:text-base font-bold text-slate-600">
           {topic.titleEn}
         </p>
+        <div className="pt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+          <span className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 px-3 py-1 rounded-full font-bold text-[#0B1B3D]">
+            <span className="w-2 h-2 rounded-full bg-[#E60000]" />
+            Written by {CHIEF_AUTHOR.nameEn}
+          </span>
+          <span className="text-[11px] font-medium text-slate-500">
+            {CHIEF_AUTHOR.roleEn}
+          </span>
+        </div>
       </header>
 
       {/* Interactive Bilingual Reader */}
