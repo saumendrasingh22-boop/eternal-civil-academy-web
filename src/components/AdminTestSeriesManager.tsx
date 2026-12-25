@@ -1989,15 +1989,18 @@ export default function AdminTestSeriesManager() {
                     {isExpanded && (
                       <div className="space-y-3 pt-3 border-t border-slate-100">
                         {Array.isArray(editing.subjectTabs) && editing.subjectTabs.length > 0 && (() => {
-                          const selectedTab = editing.subjectTabs.find((s) => s.id === t.subjectTabId);
-                          const showSubSelect = Boolean(
+                          const selectedTab = editing.subjectTabs.find((s) => s.id === t.subjectTabId) || null;
+                          const hasSubsForSelected = Boolean(
                             selectedTab && selectedTab.hasSubSubjects && Array.isArray(selectedTab.subSubjects) && selectedTab.subSubjects.length > 0
                           );
+                          const anyTabHasSubs = editing.subjectTabs.some(
+                            (s) => s.hasSubSubjects && Array.isArray(s.subSubjects) && s.subSubjects.length > 0
+                          );
                           return (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-sky-50/70 border border-sky-200 rounded-xl p-3">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-sky-50/80 border border-sky-200 rounded-xl p-3">
                               <div>
                                 <label className="block text-[11px] font-extrabold text-[#0B1B3D] mb-1">
-                                  Subject Tab (विषय टैब)
+                                  1. Subject Tab (विषय टैब चुनें)
                                 </label>
                                 <select
                                   value={t.subjectTabId || ""}
@@ -2017,26 +2020,35 @@ export default function AdminTestSeriesManager() {
                                   ))}
                                 </select>
                               </div>
-                              {showSubSelect && selectedTab && (
+                              {anyTabHasSubs && (
                                 <div>
                                   <label className="block text-[11px] font-extrabold text-[#0B1B3D] mb-1">
-                                    Sub-Subject ({selectedTab.name})
+                                    2. Sub-Subject (सब-विषय{selectedTab ? ` — ${selectedTab.name}` : ""})
                                   </label>
                                   <select
-                                    value={t.subSubjectName || ""}
+                                    disabled={!hasSubsForSelected}
+                                    value={hasSubsForSelected ? (t.subSubjectName || "") : ""}
                                     onChange={(e) =>
                                       updateTest(t.id, {
                                         subSubjectName: e.target.value || undefined,
                                       })
                                     }
-                                    className="w-full rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
+                                    className="w-full rounded-lg border border-sky-300 bg-white disabled:bg-slate-100 disabled:text-slate-500 px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
                                   >
-                                    <option value="">-- Select Sub-Subject --</option>
-                                    {selectedTab.subSubjects.map((subName) => (
-                                      <option key={subName} value={subName}>
-                                        {subName}
-                                      </option>
-                                    ))}
+                                    {!selectedTab ? (
+                                      <option value="">-- पहले बाईं ओर Subject Tab चुनें --</option>
+                                    ) : !hasSubsForSelected ? (
+                                      <option value="">-- इस विषय में सब-विषय नहीं हैं --</option>
+                                    ) : (
+                                      <>
+                                        <option value="">-- Select Sub-Subject --</option>
+                                        {selectedTab.subSubjects.map((subName) => (
+                                          <option key={subName} value={subName}>
+                                            {subName}
+                                          </option>
+                                        ))}
+                                      </>
+                                    )}
                                   </select>
                                 </div>
                               )}
