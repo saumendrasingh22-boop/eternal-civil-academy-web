@@ -69,3 +69,59 @@ export function formatNcertTopicTitle(meta: {
 
   return raw;
 }
+
+export function inferNcertSubjectAndSub(meta: {
+  subject?: string;
+  subSubject?: string;
+  title?: string;
+  slug?: string;
+}): { subject: string; subSubject: string } {
+  const directSub = String(meta?.subject || "").trim();
+  const directSubSub = String(meta?.subSubject || "").trim();
+  if (directSub && directSubSub) {
+    return { subject: directSub, subSubject: directSubSub };
+  }
+  const hay = `${meta?.slug || ""} ${meta?.title || ""} ${directSub} ${directSubSub}`.toLowerCase();
+
+  let subject = directSub;
+  let subSubject = directSubSub;
+
+  if (!subSubject) {
+    if (/(ancient|प्राचीन|harappa|indus|vedic|maurya|gupta)/.test(hay)) {
+      subject = subject || "History";
+      subSubject = "Ancient History";
+    } else if (/(medieval|मध्यकालीन|sultanate|mughal|bhakti|vijayanagara)/.test(hay)) {
+      subject = subject || "History";
+      subSubject = "Medieval History";
+    } else if (/(modern|आधुनिक|1857|gandhi|congress|british|freedom|independence)/.test(hay)) {
+      subject = subject || "History";
+      subSubject = "Modern History";
+    } else if (/(world geo|विश्व भूगोल|universe|solar system|earth|atmosphere|ocean|plate tectonic)/.test(hay)) {
+      subject = subject || "Geography";
+      subSubject = "World Geography";
+    } else if (/(indian geo|भारत का भूगोल|भारतीय भूगोल|monsoon|himalaya|peninsular|drainage)/.test(hay)) {
+      subject = subject || "Geography";
+      subSubject = "Indian Geography";
+    } else if (/(physics|भौतिक|optics|electricity|mechanics|sound|light)/.test(hay)) {
+      subject = subject || "General Science";
+      subSubject = "Physics";
+    } else if (/(chemistry|रसायन|acid|base|metal|periodic|carbon)/.test(hay)) {
+      subject = subject || "General Science";
+      subSubject = "Chemistry";
+    } else if (/(biology|जीव विज्ञान|cell|human body|genetics|vitamin|disease|plant)/.test(hay)) {
+      subject = subject || "General Science";
+      subSubject = "Biology";
+    }
+  }
+
+  if (!subject) {
+    if (/(history|इतिहास)/.test(hay)) subject = "History";
+    else if (/(geography|भूगोल)/.test(hay)) subject = "Geography";
+    else if (/(polity|constitution|संविधान|राजव्यवस्था|parliament)/.test(hay)) subject = "Polity";
+    else if (/(econom|अर्थशास्त्र|अर्थव्यवस्था|gdp|rbi|budget|inflation)/.test(hay)) subject = "Economics";
+    else if (/(environment|ecology|climate|पर्यावरण|पारिस्थितिकी|biodiversity)/.test(hay)) subject = "Environment";
+    else if (/(science|विज्ञान)/.test(hay)) subject = "General Science";
+  }
+
+  return { subject, subSubject };
+}

@@ -56,7 +56,7 @@ export default function PullToRefresh() {
 
   useEffect(() => {
     // Never allow pull-to-refresh inside Live CBT exam simulator
-    if (pathname.startsWith("/test-series/live-cbt")) return;
+    if (pathname.startsWith("/test-series/live-cbt") || pathname.startsWith("/daily-practice-test/live-cbt")) return;
 
     const onTouchStart = (e: TouchEvent) => {
       if (refreshingRef.current || e.touches.length !== 1) return;
@@ -66,7 +66,7 @@ export default function PullToRefresh() {
       }
       // Do not trigger inside open fixed dialogs/modals
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[role="dialog"]')) {
+      if (target?.closest('[role="dialog"], .eca-cbt-shell') || document.querySelector(".eca-cbt-shell, [aria-modal='true']")) {
         startRef.current = null;
         return;
       }

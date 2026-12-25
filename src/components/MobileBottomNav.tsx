@@ -129,7 +129,7 @@ export default function MobileBottomNav() {
   // Never transforms <main> and never mutates body overflow -> 0% screen wobble, 100% native vertical scroll!
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (curPath.startsWith("/test-series/live-cbt")) return;
+    if (curPath.startsWith("/test-series/live-cbt") || curPath.startsWith("/daily-practice-test/live-cbt")) return;
     if (routeActiveIdx === -1) return;
 
     let startX = 0;
