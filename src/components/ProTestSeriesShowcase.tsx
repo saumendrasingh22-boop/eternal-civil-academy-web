@@ -923,7 +923,7 @@ export default function ProTestSeriesShowcase({
     const tests = (activeProgram.tests || []).slice().sort((a, b) => a.testNumber - b.testNumber);
 
     return (
-      <div className={`space-y-5 transition-opacity duration-150 ease-out ${returnMaskActive ? "opacity-0" : "opacity-100"}`} data-tick={refreshTick}>
+      <div data-eca-series-detail="1" className={`space-y-5 transition-opacity duration-150 ease-out ${returnMaskActive ? "opacity-0" : "opacity-100"}`} data-tick={refreshTick}>
 
         {/* Smart Enrollment Gate Banner: Shown automatically when a non-enrolled user opens a shared paid test link */}
         {enrollmentGateTest && !isSeriesPaidUnlocked && (
@@ -1648,13 +1648,11 @@ export default function ProTestSeriesShowcase({
             const gridCls =
               totalCols <= 2
                 ? "grid grid-cols-2 gap-2.5"
-                : totalCols === 3
-                ? "grid grid-cols-2 sm:grid-cols-3 gap-2"
-                : "flex flex-wrap gap-2";
+                : "flex items-center gap-2 overflow-x-auto no-scrollbar";
 
             return (
               <div className="space-y-3">
-                {/* Level 1: Custom Subject Tabs */}
+                {/* Level 1: Custom Subject Tabs (Single-line horizontal scroll when 3+) */}
                 <div className={`${gridCls} bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200`}>
                   {unassignedCount > 0 && (
                     <button
@@ -1663,7 +1661,7 @@ export default function ProTestSeriesShowcase({
                         setActiveSubjectTabId("__all__");
                         setActiveSubSubject("ALL");
                       }}
-                      className={`rounded-xl px-3 py-2.5 text-center text-xs sm:text-sm font-extrabold transition ${
+                      className={`rounded-xl px-3.5 py-2.5 text-center text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition ${
                         effectiveSubjId === "__all__"
                           ? "bg-[#14347A] text-white shadow-sm"
                           : "bg-transparent text-[#0B1B3D] hover:bg-white/80"
@@ -1683,7 +1681,7 @@ export default function ProTestSeriesShowcase({
                           setActiveSubjectTabId(tab.id);
                           setActiveSubSubject("ALL");
                         }}
-                        className={`rounded-xl px-3 py-2.5 text-center text-xs sm:text-sm font-extrabold transition ${
+                        className={`rounded-xl px-3.5 py-2.5 text-center text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition ${
                           isAct
                             ? "bg-[#14347A] text-white shadow-sm"
                             : "bg-transparent text-[#0B1B3D] hover:bg-white/80"
@@ -1695,13 +1693,13 @@ export default function ProTestSeriesShowcase({
                   })}
                 </div>
 
-                {/* Level 2: Sub-Subject Pills (Only when enabled for this Subject) */}
+                {/* Level 2: Sub-Subject Pills (Single-line horizontal scroll, never wraps) */}
                 {hasSubs && activeSubjObj && (
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                     <button
                       type="button"
                       onClick={() => setActiveSubSubject("ALL")}
-                      className={`px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${
+                      className={`px-3 py-1.5 rounded-full text-xs font-extrabold border whitespace-nowrap shrink-0 transition ${
                         effectiveSubName === "ALL"
                           ? "bg-[#E60000] text-white border-[#E60000]"
                           : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
@@ -1717,7 +1715,7 @@ export default function ProTestSeriesShowcase({
                           key={subName}
                           type="button"
                           onClick={() => setActiveSubSubject(subName)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${
+                          className={`px-3 py-1.5 rounded-full text-xs font-extrabold border whitespace-nowrap shrink-0 transition ${
                             isSubAct
                               ? "bg-[#E60000] text-white border-[#E60000]"
                               : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
