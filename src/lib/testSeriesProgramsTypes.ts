@@ -2,6 +2,13 @@ export type PdfStorageMode = "private" | "github";
 export type TestManualOverride = "auto" | "force_locked" | "force_unlocked";
 export type TestLanguageMode = "bilingual" | "hi_only" | "en_only";
 
+export interface TestSeriesSubjectTab {
+  id: string;
+  name: string;
+  hasSubSubjects: boolean;
+  subSubjects: string[];
+}
+
 export interface ScheduledSeriesTest {
   id: string;
   testNumber: number;
@@ -22,6 +29,8 @@ export interface ScheduledSeriesTest {
   negativeMarks?: number;
   negativeFraction?: "1/3" | "1/4" | "none";
   testType?: "sectional" | "full";
+  subjectTabId?: string;
+  subSubjectName?: string;
   languageMode?: TestLanguageMode;
   pdfBuildStatus?: "idle" | "queued" | "building" | "ready" | "error";
   pdfBuildMessage?: string;
@@ -57,6 +66,7 @@ export interface TestSeriesProgram {
   purchaseOpenAtIso?: string;
   schedulePdfUrl?: string;
   scheduleStorage?: PdfStorageMode;
+  subjectTabs?: TestSeriesSubjectTab[];
   isPublished: boolean;
   tests: ScheduledSeriesTest[];
   createdAt: string;

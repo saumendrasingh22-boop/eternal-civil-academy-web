@@ -242,7 +242,14 @@ export default function ProTestSeriesShowcase({
     } catch {}
     return "all";
   });
+  const [activeSubjectTabId, setActiveSubjectTabId] = useState<string>("");
+  const [activeSubSubject, setActiveSubSubject] = useState<string>("ALL");
   const [showScheduleModalId, setShowScheduleModalId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setActiveSubjectTabId("");
+    setActiveSubSubject("ALL");
+  }, [selectedId]);
   const [sharedTargetTestId, setSharedTargetTestId] = useState<string | null>(null);
   const [highlightedReturnTestId, setHighlightedReturnTestId] = useState<string | null>(null);
   const [pendingReturnTest, setPendingReturnTest] = useState<{
@@ -318,6 +325,28 @@ export default function ProTestSeriesShowcase({
     let userScrolled = false;
     let glowTimer: number | null = null;
     const settleTimers: number[] = [];
+
+    // Auto-select the returned test's custom Subject Tab & Sub-Subject if configured on this series
+    const curProgForSubj = programsRef.current.find((p) => p.id === selectedId);
+    if (curProgForSubj && Array.isArray(curProgForSubj.subjectTabs) && curProgForSubj.subjectTabs.length > 0) {
+      const matchedForSubj = (curProgForSubj.tests || []).find(
+        (t) =>
+          (t.id || "").toLowerCase() === targetId.toLowerCase() ||
+          (t.linkedSmartQuizSlug || "").toLowerCase() === targetId.toLowerCase()
+      );
+      if (matchedForSubj?.subjectTabId) {
+        const tabExists = curProgForSubj.subjectTabs.some((s) => s.id === matchedForSubj.subjectTabId);
+        if (tabExists && activeSubjectTabId !== matchedForSubj.subjectTabId) {
+          setActiveSubjectTabId(matchedForSubj.subjectTabId);
+          setActiveSubSubject(matchedForSubj.subSubjectName || "ALL");
+          return;
+        }
+        if (matchedForSubj.subSubjectName && activeSubSubject !== matchedForSubj.subSubjectName && activeSubSubject !== "ALL") {
+          setActiveSubSubject(matchedForSubj.subSubjectName);
+          return;
+        }
+      }
+    }
 
     // If the returned test card is hidden by a status filter (e.g. was "unattempted", now "paused"/"attempted"),
     // reset filter to "all" so the exact card is visible and anchored cleanly.
@@ -396,7 +425,7 @@ export default function ProTestSeriesShowcase({
       window.removeEventListener("touchstart", cancelOnUserInput);
       window.removeEventListener("pointerdown", cancelOnUserInput);
     };
-  }, [loading, selectedId, activeSectionTab, roAroSubTab, testStatusFilter, pendingReturnTest]);
+  }, [loading, selectedId, activeSectionTab, roAroSubTab, activeSubjectTabId, activeSubSubject, testStatusFilter, pendingReturnTest]);
 
   // Exact pixel scroll restoration on /test-series front page BEFORE paint when returning from inside a Test Series
   useIsomorphicLayoutEffect(() => {
@@ -1568,6 +1597,155 @@ export default function ProTestSeriesShowcase({
               ? "hindi"
               : roAroSubTab;
 
+          const customSubjectTabs = Array.isArray(activeProgram.subjectTabs)
+            ? activeProgram.subjectTabs.filter((s) => s && s.id && String(s.name || "").trim())
+            : [];
+          const hasCustomSubjectTabs = customSubjectTabs.length > 0;
+          const customTabIdSet = new Set(customSubjectTabs.map((s) => s.id));
+
+          const renderCustomSubjectSection = (sectionTests: ScheduledSeriesTest[], emptyFallback: string) => {
+            const unassignedCount = sectionTests.filter((t) => !t.subjectTabId || !customTabIdSet.has(t.subjectTabId)).length;
+            const countsByTab = new Map<string, number>();
+            for (const tab of customSubjectTabs) {
+              countsByTab.set(tab.id, sectionTests.filter((t) => t.subjectTabId === tab.id).length);
+            }
+            const firstPopulatedTab = customSubjectTabs.find((tab) => (countsByTab.get(tab.id) || 0) > 0);
+            const effectiveSubjId =
+              activeSubjectTabId === "__all__" && unassignedCount > 0
+                ? "__all__"
+                : activeSubjectTabId && customTabIdSet.has(activeSubjectTabId)
+                ? activeSubjectTabId
+                : firstPopulatedTab
+                ? firstPopulatedTab.id
+                : unassignedCount > 0
+                ? "__all__"
+                : customSubjectTabs[0]?.id || "__all__";
+
+            const activeSubjObj = customSubjectTabs.find((s) => s.id === effectiveSubjId) || null;
+            const subjTests =
+              effectiveSubjId === "__all__"
+                ? sectionTests
+                : sectionTests.filter((t) => t.subjectTabId === effectiveSubjId);
+
+            const hasSubs = Boolean(
+              activeSubjObj &&
+                activeSubjObj.hasSubSubjects &&
+                Array.isArray(activeSubjObj.subSubjects) &&
+                activeSubjObj.subSubjects.length > 0
+            );
+            const effectiveSubName =
+              hasSubs && activeSubjObj && activeSubSubject !== "ALL" && activeSubjObj.subSubjects.includes(activeSubSubject)
+                ? activeSubSubject
+                : "ALL";
+
+            const finalTests = (
+              effectiveSubName === "ALL"
+                ? subjTests
+                : subjTests.filter((t) => t.subSubjectName === effectiveSubName)
+            ).filter(matchesStatusFilter);
+
+            const totalCols = customSubjectTabs.length + (unassignedCount > 0 ? 1 : 0);
+            const gridCls =
+              totalCols <= 2
+                ? "grid grid-cols-2 gap-2.5"
+                : totalCols === 3
+                ? "grid grid-cols-2 sm:grid-cols-3 gap-2"
+                : "flex flex-wrap gap-2";
+
+            return (
+              <div className="space-y-3">
+                {/* Level 1: Custom Subject Tabs */}
+                <div className={`${gridCls} bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200`}>
+                  {unassignedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveSubjectTabId("__all__");
+                        setActiveSubSubject("ALL");
+                      }}
+                      className={`rounded-xl px-3 py-2.5 text-center text-xs sm:text-sm font-extrabold transition ${
+                        effectiveSubjId === "__all__"
+                          ? "bg-[#14347A] text-white shadow-sm"
+                          : "bg-transparent text-[#0B1B3D] hover:bg-white/80"
+                      }`}
+                    >
+                      {isHi ? `सभी (${sectionTests.length})` : `All (${sectionTests.length})`}
+                    </button>
+                  )}
+                  {customSubjectTabs.map((tab) => {
+                    const cnt = countsByTab.get(tab.id) || 0;
+                    const isAct = effectiveSubjId === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveSubjectTabId(tab.id);
+                          setActiveSubSubject("ALL");
+                        }}
+                        className={`rounded-xl px-3 py-2.5 text-center text-xs sm:text-sm font-extrabold transition ${
+                          isAct
+                            ? "bg-[#14347A] text-white shadow-sm"
+                            : "bg-transparent text-[#0B1B3D] hover:bg-white/80"
+                        }`}
+                      >
+                        {tab.name} ({cnt})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Level 2: Sub-Subject Pills (Only when enabled for this Subject) */}
+                {hasSubs && activeSubjObj && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSubSubject("ALL")}
+                      className={`px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${
+                        effectiveSubName === "ALL"
+                          ? "bg-[#E60000] text-white border-[#E60000]"
+                          : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
+                      }`}
+                    >
+                      {isHi ? `सभी (${subjTests.length})` : `All (${subjTests.length})`}
+                    </button>
+                    {activeSubjObj.subSubjects.map((subName) => {
+                      const subCnt = subjTests.filter((t) => t.subSubjectName === subName).length;
+                      const isSubAct = effectiveSubName === subName;
+                      return (
+                        <button
+                          key={subName}
+                          type="button"
+                          onClick={() => setActiveSubSubject(subName)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-extrabold border transition ${
+                            isSubAct
+                              ? "bg-[#E60000] text-white border-[#E60000]"
+                              : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"
+                          }`}
+                        >
+                          {subName} ({subCnt})
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Filtered Test Cards */}
+                <div className="space-y-3">
+                  {finalTests.length > 0 ? (
+                    finalTests.map((t, idx) => renderTestCard(t, idx + 1))
+                  ) : (
+                    <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
+                      {activeSubjObj
+                        ? `${activeSubjObj.name}${effectiveSubName !== "ALL" ? ` — ${effectiveSubName}` : ""} ${isHi ? "के टेस्ट जल्द अपलोड होंगे।" : "tests will be uploaded soon."}`
+                        : emptyFallback}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          };
+
           return (
             <div className="space-y-3.5">
               {/* Ultra-slim 1-line Continue Paused strip (appears ONLY when user has a paused test here) */}
@@ -1669,59 +1847,65 @@ export default function ProTestSeriesShowcase({
 
               {activeSectionTab === "sectional" && (sectionalTests.length > 0 || fullLengthTests.length === 0) ? (
                 <div className="space-y-4">
-                  {/* Point 7: RO/ARO Nested Sub-Tabs under Sectional Tests: General Studies (GS) | Hindi */}
-                  {isRoAroSeries && (
-                    <div className="grid grid-cols-2 gap-2.5 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => setRoAroSubTab("gs")}
-                        className={`rounded-xl px-3 py-2.5 text-center text-xs sm:text-sm font-extrabold transition ${
-                          effectiveRoAroSubTab === "gs"
-                            ? "bg-[#14347A] text-white shadow-xs"
-                            : "bg-transparent text-[#0B1B3D] hover:bg-white/80"
-                        }`}
-                      >
-                        {isHi ? `सामान्य अध्ययन (GS) (${roAroGsSectional.length})` : `General Studies (GS) (${roAroGsSectional.length})`}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRoAroSubTab("hindi")}
-                        className={`rounded-xl px-3 py-2.5 text-center text-xs sm:text-sm font-extrabold transition ${
-                          effectiveRoAroSubTab === "hindi"
-                            ? "bg-[#14347A] text-white shadow-xs"
-                            : "bg-transparent text-[#0B1B3D] hover:bg-white/80"
-                        }`}
-                      >
-                        {isHi ? `सामान्य हिंदी (Hindi) (${roAroHindiSectional.length})` : `Hindi (${roAroHindiSectional.length})`}
-                      </button>
-                    </div>
-                  )}
+                  {hasCustomSubjectTabs ? (
+                    renderCustomSubjectSection(sectionalTests, "Sectional Tests will be uploaded soon.")
+                  ) : (
+                    <>
+                      {/* Point 7: RO/ARO Nested Sub-Tabs under Sectional Tests: General Studies (GS) | Hindi */}
+                      {isRoAroSeries && (
+                        <div className="grid grid-cols-2 gap-2.5 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200">
+                          <button
+                            type="button"
+                            onClick={() => setRoAroSubTab("gs")}
+                            className={`rounded-xl px-3 py-2.5 text-center text-xs sm:text-sm font-extrabold transition ${
+                              effectiveRoAroSubTab === "gs"
+                                ? "bg-[#14347A] text-white shadow-sm"
+                                : "bg-transparent text-[#0B1B3D] hover:bg-white/80"
+                            }`}
+                          >
+                            {isHi ? `सामान्य अध्ययन (GS) (${roAroGsSectional.length})` : `General Studies (GS) (${roAroGsSectional.length})`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRoAroSubTab("hindi")}
+                            className={`rounded-xl px-3 py-2.5 text-center text-xs sm:text-sm font-extrabold transition ${
+                              effectiveRoAroSubTab === "hindi"
+                                ? "bg-[#14347A] text-white shadow-sm"
+                                : "bg-transparent text-[#0B1B3D] hover:bg-white/80"
+                            }`}
+                          >
+                            {isHi ? `सामान्य हिंदी (Hindi) (${roAroHindiSectional.length})` : `Hindi (${roAroHindiSectional.length})`}
+                          </button>
+                        </div>
+                      )}
 
-                  <div className="space-y-3">
-                    {isRoAroSeries ? (
-                      effectiveRoAroSubTab === "hindi" ? (
-                        visibleRoAroHindi.length > 0 ? (
-                          visibleRoAroHindi.map((t, idx) => renderTestCard(t, idx + 1))
+                      <div className="space-y-3">
+                        {isRoAroSeries ? (
+                          effectiveRoAroSubTab === "hindi" ? (
+                            visibleRoAroHindi.length > 0 ? (
+                              visibleRoAroHindi.map((t, idx) => renderTestCard(t, idx + 1))
+                            ) : (
+                              <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
+                                {isHi ? "हिंदी सेक्शनल टेस्ट जल्द अपलोड होंगे।" : "Hindi Sectional Tests will be uploaded soon."}
+                              </div>
+                            )
+                          ) : visibleRoAroGs.length > 0 ? (
+                            visibleRoAroGs.map((t, idx) => renderTestCard(t, idx + 1))
+                          ) : (
+                            <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
+                              {isHi ? "सामान्य अध्ययन (GS) सेक्शनल टेस्ट जल्द अपलोड होंगे।" : "General Studies (GS) Sectional Tests will be uploaded soon."}
+                            </div>
+                          )
+                        ) : visibleSectional.length > 0 ? (
+                          visibleSectional.map((t, idx) => renderTestCard(t, idx + 1))
                         ) : (
                           <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
-                            {isHi ? "हिंदी सेक्शनल टेस्ट जल्द अपलोड होंगे।" : "Hindi Sectional Tests will be uploaded soon."}
+                            Sectional Tests will be uploaded soon.
                           </div>
-                        )
-                      ) : visibleRoAroGs.length > 0 ? (
-                        visibleRoAroGs.map((t, idx) => renderTestCard(t, idx + 1))
-                      ) : (
-                        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
-                          {isHi ? "सामान्य अध्ययन (GS) सेक्शनल टेस्ट जल्द अपलोड होंगे।" : "General Studies (GS) Sectional Tests will be uploaded soon."}
-                        </div>
-                      )
-                    ) : visibleSectional.length > 0 ? (
-                      visibleSectional.map((t, idx) => renderTestCard(t, idx + 1))
-                    ) : (
-                      <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center text-xs font-bold text-slate-500">
-                        Sectional Tests will be uploaded soon.
+                        )}
                       </div>
-                    )}
-                  </div>
+                    </>
+                  )}
 
                   {/* Automatically show FULL LENGTH TESTS section below once Sectional Tests finish */}
                   {fullLengthTests.length > 0 && (
@@ -1740,6 +1924,8 @@ export default function ProTestSeriesShowcase({
                     </div>
                   )}
                 </div>
+              ) : hasCustomSubjectTabs && fullLengthTests.some((t) => t.subjectTabId && customTabIdSet.has(t.subjectTabId)) ? (
+                renderCustomSubjectSection(fullLengthTests, "Full Length Tests will be uploaded soon.")
               ) : (
                 <div className="space-y-3">
                   {visibleFull.length > 0 ? (

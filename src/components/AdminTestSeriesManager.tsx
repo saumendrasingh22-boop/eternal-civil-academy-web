@@ -26,6 +26,7 @@ import {
   type ScheduledSeriesTest,
   type TestManualOverride,
   type TestSeriesProgram,
+  type TestSeriesSubjectTab,
 } from "@/lib/testSeriesProgramsTypes";
 import { getFreshAdminAccessToken } from "@/lib/adminTokenHelper";
 import CloudStorageUploadModal from "./CloudStorageUploadModal";
@@ -80,6 +81,15 @@ function inferTestTypeFromTitle(title: string): string {
   return "SECTIONAL TEST";
 }
 
+function makeSubjectTabId(name: string, idx: number): string {
+  const slug = String(name || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 32);
+  return slug || `subject-${idx + 1}`;
+}
+
 function emptyProgram(): TestSeriesProgram {
   return {
     id: "",
@@ -99,6 +109,7 @@ function emptyProgram(): TestSeriesProgram {
     customPaymentUrl: "",
     schedulePdfUrl: "",
     scheduleStorage: "github",
+    subjectTabs: [],
     isPublished: true,
     tests: [],
     createdAt: "",
@@ -218,6 +229,7 @@ export default function AdminTestSeriesManager() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [expandedTestId, setExpandedTestId] = useState<string>("");
   const [openTestTypeId, setOpenTestTypeId] = useState<string>("");
+  const [subSubjectDrafts, setSubSubjectDrafts] = useState<Record<string, string>>({});
   const [showAllSeries, setShowAllSeries] = useState(false);
   const [showAllTests, setShowAllTests] = useState(false);
   const [pdfAuditTarget, setPdfAuditTarget] = useState<{ program: TestSeriesProgram; tests: ScheduledSeriesTest[] } | null>(null);
@@ -308,6 +320,36 @@ export default function AdminTestSeriesManager() {
   const buildPayload = (prog: TestSeriesProgram): TestSeriesProgram => {
     const title = (prog.titleEn || prog.titleHi || "").trim();
     const intro = (prog.introEn || prog.introHi || "").trim();
+    const usedIds = new Set<string>();
+    const cleanedSubjectTabs: TestSeriesSubjectTab[] = (Array.isArray(prog.subjectTabs) ? prog.subjectTabs : [])
+      .map((raw, idx) => {
+        const name = String(raw?.name || "").trim();
+        if (!name) return null;
+        let id = String(raw?.id || "").trim() || makeSubjectTabId(name, idx);
+        while (usedIds.has(id)) {
+          id = `${id}-${idx + 1}`;
+        }
+        usedIds.add(id);
+        const hasSubSubjects = Boolean(raw?.hasSubSubjects);
+        const pendingDraftSubs = String(subSubjectDrafts[raw?.id || ""] || "")
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean);
+        const subSubjects = hasSubSubjects
+          ? Array.from(
+              new Set(
+                [...(Array.isArray(raw?.subSubjects) ? raw.subSubjects : []), ...pendingDraftSubs]
+                  .map((x) => String(x || "").trim())
+                  .filter(Boolean)
+              )
+            )
+          : [];
+        return { id, name, hasSubSubjects, subSubjects };
+      })
+      .filter((x): x is TestSeriesSubjectTab => Boolean(x));
+
+    const tabById = new Map(cleanedSubjectTabs.map((t) => [t.id, t]));
+
     return {
       ...prog,
       titleEn: title,
@@ -315,13 +357,21 @@ export default function AdminTestSeriesManager() {
       introEn: intro,
       introHi: intro,
       bannerUrl: (prog.bannerUrl || "").trim() || "",
+      subjectTabs: cleanedSubjectTabs.length > 0 ? cleanedSubjectTabs : undefined,
       tests: prog.tests.map((item, idx) => {
         const tTitle = (item.titleEn || item.titleHi || `Test ${idx + 1}`).trim();
+        const validTab = item.subjectTabId ? tabById.get(item.subjectTabId) : undefined;
+        const validSub =
+          validTab && validTab.hasSubSubjects && item.subSubjectName && validTab.subSubjects.includes(item.subSubjectName)
+            ? item.subSubjectName
+            : undefined;
         return {
           ...item,
           testNumber: idx + 1,
           titleEn: tTitle,
           titleHi: tTitle,
+          subjectTabId: validTab ? validTab.id : undefined,
+          subSubjectName: validSub,
           storageMode: "github" as const,
         };
       }),
@@ -1266,6 +1316,230 @@ export default function AdminTestSeriesManager() {
               )}
             </div>
 
+            {/* Subjects & Sub-Subjects Configuration (Custom Tabs inside Test Series) */}
+            <div className="md:col-span-2 bg-white border border-slate-200 rounded-xl p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <label className="text-xs font-extrabold text-[#0B1B3D] flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5 text-[#E60000]" />
+                    Test Series Subjects &amp; Sub-Subjects (Tabs)
+                  </label>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    इस टेस्ट सीरीज़ के अंदर कौन-कौन से विषय (जैसे GS, Hindi, CSAT) के अलग टैब बनेंगे और किस विषय के अंदर सब-विषय (Sub-Subjects) होंगे या नहीं, यहाँ तय करें।
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(!editing.subjectTabs || editing.subjectTabs.length === 0) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditing((prev) => ({
+                          ...prev,
+                          subjectTabs: [
+                            { id: "gs", name: "General Studies (GS)", hasSubSubjects: false, subSubjects: [] },
+                            { id: "hindi", name: "Hindi", hasSubSubjects: false, subSubjects: [] },
+                          ],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg transition"
+                    >
+                      + GS &amp; Hindi Preset
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditing((prev) => {
+                        const list = Array.isArray(prev.subjectTabs) ? [...prev.subjectTabs] : [];
+                        const newId = `subj-${Date.now().toString(36)}-${list.length + 1}`;
+                        list.push({ id: newId, name: "", hasSubSubjects: false, subSubjects: [] });
+                        return { ...prev, subjectTabs: list };
+                      })
+                    }
+                    className="inline-flex items-center gap-1 bg-[#0B1B3D] hover:bg-slate-800 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg transition"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Subject
+                  </button>
+                </div>
+              </div>
+
+              {Array.isArray(editing.subjectTabs) && editing.subjectTabs.length > 0 ? (
+                <div className="space-y-2.5">
+                  {editing.subjectTabs.map((subj, sIdx) => {
+                    const draftVal = subSubjectDrafts[subj.id] || "";
+                    const addSubSubjectsFromDraft = () => {
+                      const parts = draftVal
+                        .split(",")
+                        .map((x) => x.trim())
+                        .filter(Boolean);
+                      if (parts.length === 0) return;
+                      setEditing((prev) => {
+                        const list = (prev.subjectTabs || []).map((item) => {
+                          if (item.id !== subj.id) return item;
+                          const merged = Array.from(new Set([...(item.subSubjects || []), ...parts]));
+                          return { ...item, hasSubSubjects: true, subSubjects: merged };
+                        });
+                        return { ...prev, subjectTabs: list };
+                      });
+                      setSubSubjectDrafts((prev) => ({ ...prev, [subj.id]: "" }));
+                    };
+
+                    return (
+                      <div
+                        key={subj.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[#0B1B3D] text-white text-[11px] font-extrabold shrink-0">
+                            {sIdx + 1}
+                          </span>
+                          <input
+                            type="text"
+                            value={subj.name}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setEditing((prev) => ({
+                                ...prev,
+                                subjectTabs: (prev.subjectTabs || []).map((item) =>
+                                  item.id === subj.id ? { ...item, name: val } : item
+                                ),
+                              }));
+                            }}
+                            placeholder="Subject Name (e.g. General Studies (GS), Hindi, History, CSAT)"
+                            className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
+                          />
+
+                          <div className="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2 py-1">
+                            <span className="text-[11px] font-extrabold text-slate-600">Sub-Subjects?</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditing((prev) => ({
+                                  ...prev,
+                                  subjectTabs: (prev.subjectTabs || []).map((item) =>
+                                    item.id === subj.id ? { ...item, hasSubSubjects: false } : item
+                                  ),
+                                }))
+                              }
+                              className={`px-2 py-0.5 rounded text-[11px] font-extrabold transition ${
+                                !subj.hasSubSubjects
+                                  ? "bg-[#0B1B3D] text-white"
+                                  : "text-slate-600 hover:bg-slate-100"
+                              }`}
+                            >
+                              No
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditing((prev) => ({
+                                  ...prev,
+                                  subjectTabs: (prev.subjectTabs || []).map((item) =>
+                                    item.id === subj.id ? { ...item, hasSubSubjects: true } : item
+                                  ),
+                                }))
+                              }
+                              className={`px-2 py-0.5 rounded text-[11px] font-extrabold transition ${
+                                subj.hasSubSubjects
+                                  ? "bg-[#E60000] text-white"
+                                  : "text-slate-600 hover:bg-slate-100"
+                              }`}
+                            >
+                              Yes
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditing((prev) => ({
+                                ...prev,
+                                subjectTabs: (prev.subjectTabs || []).filter((item) => item.id !== subj.id),
+                              }))
+                            }
+                            title="Remove Subject"
+                            className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {subj.hasSubSubjects && (
+                          <div className="pl-0 sm:pl-8 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="text"
+                                value={draftVal}
+                                onChange={(e) =>
+                                  setSubSubjectDrafts((prev) => ({ ...prev, [subj.id]: e.target.value }))
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    addSubSubjectsFromDraft();
+                                  }
+                                }}
+                                placeholder="Sub-subject जोड़ें (e.g. Ancient History, Polity — comma या Enter दबाएं)"
+                                className="flex-1 min-w-[200px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0B1B3D]"
+                              />
+                              <button
+                                type="button"
+                                onClick={addSubSubjectsFromDraft}
+                                className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg transition"
+                              >
+                                <Plus className="w-3 h-3" /> Add Sub-Subject
+                              </button>
+                            </div>
+
+                            {Array.isArray(subj.subSubjects) && subj.subSubjects.length > 0 ? (
+                              <div className="flex flex-wrap gap-1.5">
+                                {subj.subSubjects.map((subName) => (
+                                  <span
+                                    key={subName}
+                                    className="inline-flex items-center gap-1 bg-indigo-50 border border-indigo-200 text-indigo-900 text-[11px] font-bold px-2.5 py-1 rounded-full"
+                                  >
+                                    {subName}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditing((prev) => ({
+                                          ...prev,
+                                          subjectTabs: (prev.subjectTabs || []).map((item) =>
+                                            item.id === subj.id
+                                              ? {
+                                                  ...item,
+                                                  subSubjects: (item.subSubjects || []).filter((x) => x !== subName),
+                                                }
+                                              : item
+                                          ),
+                                        }))
+                                      }
+                                      className="text-indigo-600 hover:text-red-600"
+                                      title="Remove Sub-Subject"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-amber-700 font-semibold">
+                                अभी कोई सब-विषय नहीं जोड़ा गया है — ऊपर नाम लिखकर &quot;Add Sub-Subject&quot; दबाएं।
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-[11px] text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-lg px-3 py-2">
+                  अभी कोई कस्टम विषय टैब नहीं चुना गया है (डिफ़ॉल्ट Sectional / Full Length लेआउट रहेगा)। अलग-अलग विषय टैब बनाने के लिए <strong>+ Add Subject</strong> पर क्लिक करें।
+                </div>
+              )}
+            </div>
+
             {/* Optional Extra Settings collapsed by default */}
             <details className="md:col-span-2 bg-white border border-slate-200 rounded-xl p-3">
               <summary className="cursor-pointer text-xs font-extrabold text-slate-600 hover:text-[#0B1B3D] select-none">
@@ -1612,6 +1886,16 @@ export default function AdminTestSeriesManager() {
                             {t.syllabus}
                           </span>
                         )}
+                        {(() => {
+                          const assignedSubjectTab = (editing.subjectTabs || []).find((s) => s.id === t.subjectTabId);
+                          if (!assignedSubjectTab) return null;
+                          return (
+                            <span className="text-[11px] font-extrabold text-sky-900 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-md">
+                              {assignedSubjectTab.name}
+                              {t.subSubjectName ? ` • ${t.subSubjectName}` : ""}
+                            </span>
+                          );
+                        })()}
                         <span className="text-[11px] font-extrabold text-indigo-900 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
                           {t.totalQuestions || 150} Qs • {t.maxMarks ?? 150} Marks
                         </span>
@@ -1704,6 +1988,61 @@ export default function AdminTestSeriesManager() {
                     {/* Expanded Clean Test Editor */}
                     {isExpanded && (
                       <div className="space-y-3 pt-3 border-t border-slate-100">
+                        {Array.isArray(editing.subjectTabs) && editing.subjectTabs.length > 0 && (() => {
+                          const selectedTab = editing.subjectTabs.find((s) => s.id === t.subjectTabId);
+                          const showSubSelect = Boolean(
+                            selectedTab && selectedTab.hasSubSubjects && Array.isArray(selectedTab.subSubjects) && selectedTab.subSubjects.length > 0
+                          );
+                          return (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 bg-sky-50/70 border border-sky-200 rounded-xl p-3">
+                              <div>
+                                <label className="block text-[11px] font-extrabold text-[#0B1B3D] mb-1">
+                                  Subject Tab (विषय टैब)
+                                </label>
+                                <select
+                                  value={t.subjectTabId || ""}
+                                  onChange={(e) =>
+                                    updateTest(t.id, {
+                                      subjectTabId: e.target.value || undefined,
+                                      subSubjectName: undefined,
+                                    })
+                                  }
+                                  className="w-full rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
+                                >
+                                  <option value="">-- Select Subject Tab --</option>
+                                  {editing.subjectTabs.map((subj) => (
+                                    <option key={subj.id} value={subj.id}>
+                                      {subj.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              {showSubSelect && selectedTab && (
+                                <div>
+                                  <label className="block text-[11px] font-extrabold text-[#0B1B3D] mb-1">
+                                    Sub-Subject ({selectedTab.name})
+                                  </label>
+                                  <select
+                                    value={t.subSubjectName || ""}
+                                    onChange={(e) =>
+                                      updateTest(t.id, {
+                                        subSubjectName: e.target.value || undefined,
+                                      })
+                                    }
+                                    className="w-full rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1B3D]"
+                                  >
+                                    <option value="">-- Select Sub-Subject --</option>
+                                    {selectedTab.subSubjects.map((subName) => (
+                                      <option key={subName} value={subName}>
+                                        {subName}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                           <div>
                             <label className="block text-[11px] font-bold text-slate-700 mb-1">
