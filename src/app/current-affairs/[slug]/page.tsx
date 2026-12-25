@@ -8,6 +8,7 @@ import { ArrowLeft, GraduationCap } from "lucide-react";
 
 import { createClient } from "@supabase/supabase-js";
 import { BilingualCurrentAffairItem } from "@/lib/bilingualCaMap";
+import { resolveArticleAuthor, buildDiscoverOgImageUrl, toIsoIstTimestamp } from "@/lib/editorialAuthors";
 
 export const revalidate = 3600;
 
@@ -107,10 +108,20 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     ? `${enTitle}: ${hiSummary || enSummary}`.slice(0, 160)
     : enSummary.slice(0, 160);
   const url = `${siteUrl}/current-affairs/${article.slug}`;
+  const author = resolveArticleAuthor(article);
+  const isoDate = toIsoIstTimestamp(article.date);
+  const ogImageUrl = buildDiscoverOgImageUrl(siteUrl, {
+    title: enTitle || hiTitle,
+    badge: article.examRelevance ? `UPSC / PCS • ${article.examRelevance}` : "UPSC & STATE PCS ANALYSIS",
+    sub: enSummary || hiSummary,
+    authorName: author.nameEn,
+    date: article.date,
+  });
 
   return {
     title: seoTitle,
     description: desc,
+    authors: [{ name: author.nameEn, url: author.profileUrl }],
     alternates: { canonical: url },
     robots: {
       index: true,
@@ -128,7 +139,16 @@ export async function generateMetadata({ params }: { params: { slug: string } })
       title: seoTitle,
       description: desc,
       siteName: "ETERNAL CIVIL ACADEMY",
-      images: [{ url: "/logo.jpg", alt: hiTitle || enTitle }],
+      publishedTime: isoDate,
+      modifiedTime: isoDate,
+      authors: [author.nameEn],
+      images: [{ url: ogImageUrl, width: 1200, height: 630, alt: hiTitle || enTitle }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: seoTitle,
+      description: desc,
+      images: [ogImageUrl],
     },
   };
 }
@@ -139,21 +159,42 @@ export default async function CurrentAffairDetailPage({ params }: { params: { sl
     notFound();
   }
 
+  const author = resolveArticleAuthor(article);
+  const isoDate = toIsoIstTimestamp(article.date);
+  const ogImageUrl = buildDiscoverOgImageUrl(siteUrl, {
+    title: article.title || article.titleHi || "UPSC & State PCS Current Affairs",
+    badge: article.examRelevance ? `UPSC / PCS • ${article.examRelevance}` : "UPSC & STATE PCS ANALYSIS",
+    sub: article.whyInNews || article.whyInNewsHi || "",
+    authorName: author.nameEn,
+    date: article.date,
+  });
+
   const newsSchema = {
     "@context": "https://schema.org",
     "@type": "NewsArticle",
     headline: article.title,
     ...(article.titleHi ? { alternativeHeadline: article.titleHi } : {}),
     description: article.whyInNewsHi ? `${article.whyInNewsHi} ${article.whyInNews}` : article.whyInNews,
+    image: [{ "@type": "ImageObject", url: ogImageUrl, width: 1200, height: 630 }],
     inLanguage: article.titleHi ? ["hi", "en"] : "en",
-    datePublished: article.date,
-    author: { "@type": "Organization", name: "ETERNAL CIVIL ACADEMY" },
+    datePublished: isoDate,
+    dateModified: isoDate,
+    author: {
+      "@type": "Person",
+      name: author.nameEn,
+      jobTitle: author.roleEn,
+      url: author.profileUrl,
+    },
     publisher: {
       "@type": "Organization",
       name: "ETERNAL CIVIL ACADEMY",
+      url: siteUrl,
       logo: { "@type": "ImageObject", url: `${siteUrl}/logo.jpg` },
     },
-    mainEntityOfPage: `${siteUrl}/current-affairs/${article.slug}`,
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": `${siteUrl}/current-affairs/${article.slug}`,
+    },
   };
 
   const breadcrumbSchema = {
@@ -195,7 +236,7 @@ export default async function CurrentAffairDetailPage({ params }: { params: { sl
       </div>
 
       {/* Bilingual English / Hindi Reader */}
-      <CurrentAffairReader article={article} />
+      <CurrentAffairReader article={article} author={author} coverImageUrl={ogImageUrl} />
 
       {/* Daily Practice & PDF Internal Cross-Linking Strip */}
       <div className="mt-6 bg-slate-50 rounded-2xl border border-slate-200 p-4 sm:p-5 print:hidden">

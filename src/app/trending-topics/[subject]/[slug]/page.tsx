@@ -8,6 +8,7 @@ import {
   getTopicsBySubject,
 } from "@/data/trendingTopics";
 import TrendingTopicReader from "@/components/TrendingTopicReader";
+import { CHIEF_AUTHOR, buildDiscoverOgImageUrl } from "@/lib/editorialAuthors";
 
 const SITE_URL = "https://www.eternalcivilacademy.com";
 
@@ -56,14 +57,37 @@ export function generateMetadata({
       siteName: "Eternal Civil Academy",
       locale: "hi_IN",
       alternateLocale: ["en_IN"],
-      images: [{ url: "/logo.jpg", width: 1200, height: 630, alt: topic.titleHi }],
+      publishedTime: "2026-12-24T07:00:00+05:30",
+      modifiedTime: "2026-12-25T07:00:00+05:30",
+      authors: [CHIEF_AUTHOR.nameEn],
+      images: [
+        {
+          url: buildDiscoverOgImageUrl(SITE_URL, {
+            title: topic.titleEn || topic.titleHi,
+            badge: "TRENDING UPSC TOPIC",
+            sub: topic.seoDescription,
+            authorName: CHIEF_AUTHOR.nameEn,
+          }),
+          width: 1200,
+          height: 630,
+          alt: topic.titleHi,
+        },
+      ],
       type: "article",
     },
+    authors: [{ name: CHIEF_AUTHOR.nameEn, url: CHIEF_AUTHOR.profileUrl }],
     twitter: {
       card: "summary_large_image",
       title: topic.seoTitle,
       description: topic.seoDescription,
-      images: ["/logo.jpg"],
+      images: [
+        buildDiscoverOgImageUrl(SITE_URL, {
+          title: topic.titleEn || topic.titleHi,
+          badge: "TRENDING UPSC TOPIC",
+          sub: topic.seoDescription,
+          authorName: CHIEF_AUTHOR.nameEn,
+        }),
+      ],
     },
   };
 }
@@ -87,15 +111,22 @@ export default function TrendingTopicDetailPage({
 
   const canonicalUrl = `${SITE_URL}/trending-topics/${topic.subjectSlug}/${topic.slug}`;
 
+  const ogImageUrl = buildDiscoverOgImageUrl(SITE_URL, {
+    title: topic.titleEn || topic.titleHi,
+    badge: subjectMeta?.shortEn ? `UPSC • ${subjectMeta.shortEn}` : "TRENDING UPSC TOPIC",
+    sub: topic.seoDescription,
+    authorName: CHIEF_AUTHOR.nameEn,
+  });
+
   const articleJsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
     headline: topic.titleHi,
     alternativeHeadline: topic.titleEn,
     description: topic.seoDescription,
-    image: [`${SITE_URL}/logo.jpg`],
-    datePublished: "2026-12-24",
-    dateModified: "2026-12-24",
+    image: [{ "@type": "ImageObject", url: ogImageUrl, width: 1200, height: 630 }],
+    datePublished: "2026-12-24T07:00:00+05:30",
+    dateModified: "2026-12-25T07:00:00+05:30",
     articleSection: subjectMeta?.shortEn || "Indian Polity",
     keywords: topic.keywords.join(", "),
     inLanguage: ["hi", "en"],
@@ -104,9 +135,10 @@ export default function TrendingTopicDetailPage({
       "@id": canonicalUrl,
     },
     author: {
-      "@type": "Organization",
-      name: "Eternal Civil Academy",
-      url: SITE_URL,
+      "@type": "Person",
+      name: CHIEF_AUTHOR.nameEn,
+      jobTitle: CHIEF_AUTHOR.roleEn,
+      url: CHIEF_AUTHOR.profileUrl,
     },
     publisher: {
       "@type": "Organization",

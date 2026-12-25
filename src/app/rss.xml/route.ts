@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { resolveArticleAuthor, buildDiscoverOgImageUrl, CHIEF_AUTHOR } from "@/lib/editorialAuthors";
 
 function esc(str: string): string {
   return (str || "")
@@ -11,8 +12,16 @@ function esc(str: string): string {
 }
 
 export async function GET() {
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://eternalcivilacademy.com").replace(/\/$/, "");
-  const entries: { title: string; link: string; description: string; pubDate: string; category: string }[] = [];
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
+  const entries: {
+    title: string;
+    link: string;
+    description: string;
+    pubDate: string;
+    category: string;
+    author: string;
+    imageUrl: string;
+  }[] = [];
 
   if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     try {
@@ -23,28 +32,43 @@ export async function GET() {
       const [{ data: caRows }, { data: cmsRow }, { data: batchCmsRow }] = await Promise.all([
         supabase
           .from("current_affairs")
-          .select("slug, title, why_in_news, exam_relevance, created_at")
+          .select("slug, title, title_hi, why_in_news, why_in_news_hi, exam_relevance, published_date, created_at")
           .order("created_at", { ascending: false })
           .limit(35),
         supabase
           .from("site_cms_state")
           .select("state_value")
           .eq("state_key", "nocode_cms")
-          .single(),
+          .maybeSingle(),
         supabase
           .from("site_cms_state")
           .select("state_value")
           .eq("state_key", "batches")
-          .single(),
+          .maybeSingle(),
       ]);
 
       caRows?.forEach((r: any) => {
-        entries.push({
+        const author = resolveArticleAuthor({
+          slug: r.slug,
           title: r.title,
+          titleHi: r.title_hi,
+          whyInNews: r.why_in_news,
+          whyInNewsHi: r.why_in_news_hi,
+          examRelevance: r.exam_relevance,
+        });
+        entries.push({
+          title: r.title_hi || r.title,
           link: `${siteUrl}/current-affairs/${r.slug}`,
-          description: r.why_in_news || r.title,
+          description: r.why_in_news_hi || r.why_in_news || r.title,
           pubDate: new Date(r.created_at || Date.now()).toUTCString(),
           category: r.exam_relevance || "Current Affairs",
+          author: author.nameEn,
+          imageUrl: buildDiscoverOgImageUrl(siteUrl, {
+            title: r.title || r.title_hi || "UPSC Current Affairs",
+            badge: r.exam_relevance ? `UPSC / PCS • ${r.exam_relevance}` : "UPSC & STATE PCS ANALYSIS",
+            authorName: author.nameEn,
+            date: r.published_date || undefined,
+          }),
         });
       });
 
@@ -60,6 +84,12 @@ export async function GET() {
               description: (p.subtitle || p.content || p.title).slice(0, 240),
               pubDate: new Date().toUTCString(),
               category: p.category || "ECA Update",
+              author: CHIEF_AUTHOR.nameEn,
+              imageUrl: buildDiscoverOgImageUrl(siteUrl, {
+                title: p.title,
+                badge: p.category || "ECA UPDATE",
+                authorName: CHIEF_AUTHOR.nameEn,
+              }),
             });
           });
       }
@@ -71,11 +101,17 @@ export async function GET() {
           .slice(0, 6)
           .forEach((b: any) => {
             entries.push({
-              title: `Batch: ${b.title}`,
+              title: b.title,
               link: `${siteUrl}/batches/${b.slug}`,
-              description: b.description || b.title,
+              description: (b.subtitle || b.description || b.title).slice(0, 240),
               pubDate: new Date().toUTCString(),
-              category: `${b.examTag || "ECA"} Batch`,
+              category: "Online Batch",
+              author: CHIEF_AUTHOR.nameEn,
+              imageUrl: buildDiscoverOgImageUrl(siteUrl, {
+                title: b.title,
+                badge: "ONLINE BATCH",
+                authorName: CHIEF_AUTHOR.nameEn,
+              }),
             });
           });
       }
@@ -84,40 +120,38 @@ export async function GET() {
 
   const itemsXml = entries
     .map(
-      (item) => `    <item>
-      <title>${esc(item.title)}</title>
-      <link>${esc(item.link)}</link>
-      <guid isPermaLink="true">${esc(item.link)}</guid>
-      <description>${esc(item.description)}</description>
-      <category>${esc(item.category)}</category>
-      <pubDate>${esc(item.pubDate)}</pubDate>
-      <enclosure url="${esc(`${siteUrl}/logo.jpg`)}" type="image/jpeg" />
+      (e) => `    <item>
+      <title>${esc(e.title)}</title>
+      <link>${esc(e.link)}</link>
+      <guid isPermaLink="true">${esc(e.link)}</guid>
+      <description>${esc(e.description)}</description>
+      <pubDate>${esc(e.pubDate)}</pubDate>
+      <category>${esc(e.category)}</category>
+      <dc:creator>${esc(e.author)}</dc:creator>
+      <media:content url="${esc(e.imageUrl)}" medium="image" width="1200" height="630" />
     </item>`
     )
     .join("\n");
 
-  const rssXml = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  const rss = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:atom="http://www.w3.org/2005/Atom"
+     xmlns:dc="http://purl.org/dc/elements/1.1/"
+     xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
-    <title>ETERNAL CIVIL ACADEMY — Daily Current Affairs, Batches &amp; Exam Updates</title>
+    <title>ETERNAL CIVIL ACADEMY — UPSC &amp; State PCS Current Affairs</title>
     <link>${esc(siteUrl)}</link>
-    <description>Your Success, Our Commitment — Structured UPSC &amp; State PCS Current Affairs, Live Test Series, New Batches &amp; Free Student Tools.</description>
-    <language>en-in</language>
-    <atom:link href="${esc(`${siteUrl}/rss.xml`)}" rel="self" type="application/rss+xml" />
-    <image>
-      <url>${esc(`${siteUrl}/logo.jpg`)}</url>
-      <title>ETERNAL CIVIL ACADEMY</title>
-      <link>${esc(siteUrl)}</link>
-    </image>
+    <description>Daily Bilingual UPSC, UPPCS, BPSC, MPPSC &amp; RO/ARO Current Affairs, Editorial Analysis, Free NCERT Live Quizzes &amp; Exam Updates by Saum Yadav &amp; Team ECA.</description>
+    <language>hi-IN</language>
+    <atom:link href="${esc(siteUrl)}/rss.xml" rel="self" type="application/rss+xml" />
 ${itemsXml}
   </channel>
 </rss>`;
 
-  return new NextResponse(rssXml, {
-    status: 200,
+  return new NextResponse(rss, {
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
-      "Cache-Control": "public, s-maxage=900, stale-while-revalidate=1800",
+      "Cache-Control": "public, max-age=300, s-maxage=900, stale-while-revalidate=1800",
     },
   });
 }

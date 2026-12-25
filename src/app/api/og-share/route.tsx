@@ -15,7 +15,9 @@ export async function GET(req: NextRequest) {
   const type = clean(searchParams.get("type"), 16).toLowerCase() || "series";
   const badge =
     clean(searchParams.get("badge"), 44) ||
-    (type === "test"
+    (type === "article"
+      ? "UPSC & STATE PCS ANALYSIS"
+      : type === "test"
       ? "LIVE CBT MOCK TEST"
       : type === "batch"
       ? "ONLINE BATCH"
@@ -35,19 +37,25 @@ export async function GET(req: NextRequest) {
         .map((s) => s.trim())
         .filter(Boolean)
         .slice(0, 4)
+    : type === "article"
+    ? ["UPSC & State PCS", "Bilingual (EN + HI)", "Prelims + Mains Analysis"]
     : type === "test"
     ? ["Bilingual (EN + HI)", "Instant Solutions", "Scorecard & PDFs"]
     : type === "batch"
     ? ["Structured Classes", "PDF Notes", "Expert Guidance"]
     : ["Bilingual CBT", "Instant Rank", "Solutions & PDFs"];
+  const author = clean(searchParams.get("author"), 48);
+  const dateLabel = clean(searchParams.get("date"), 24);
   const cta =
     clean(searchParams.get("cta"), 36) ||
-    (type === "test"
+    (type === "article"
+      ? "Read Full Analysis →"
+      : type === "test"
       ? "Click Here to Attempt Test →"
       : type === "batch"
       ? "Click Here to Visit Batch →"
       : "Click Here to Visit Series →");
-  const price = clean(searchParams.get("price"), 20);
+  const price = clean(searchParams.get("price"), 20) || (type === "article" ? dateLabel : "");
 
   return new ImageResponse(
     (
@@ -234,11 +242,11 @@ export async function GET(req: NextRequest) {
               style={{
                 display: "flex",
                 fontSize: "17px",
-                fontWeight: 500,
-                color: "#94A3B8",
+                fontWeight: 600,
+                color: author ? "#FDE68A" : "#94A3B8",
               }}
             >
-              www.eternalcivilacademy.com
+              {author ? `Written by ${author} • www.eternalcivilacademy.com` : "www.eternalcivilacademy.com"}
             </div>
           </div>
 
@@ -264,6 +272,9 @@ export async function GET(req: NextRequest) {
     {
       width: 1200,
       height: 630,
+      headers: {
+        "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
+      },
     }
   );
 }
