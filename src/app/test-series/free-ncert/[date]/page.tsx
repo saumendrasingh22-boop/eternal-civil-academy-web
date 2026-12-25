@@ -372,7 +372,7 @@ export default async function DailyNcertSolutionsPage({
 
         <div className="flex flex-wrap items-center gap-2.5 mt-5 pt-4 border-t border-slate-100">
           <Link
-            href={`/daily-practice-test?test=${encodeURIComponent(testKey)}`}
+            href={`/daily-practice-test/live-cbt?dailyTest=${encodeURIComponent(testKey)}`}
             className="inline-flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs sm:text-sm font-extrabold py-2.5 px-4 rounded-xl transition"
           >
             <PlayCircle className="w-4 h-4" /> Start Live Test (CBT)
@@ -406,7 +406,7 @@ export default async function DailyNcertSolutionsPage({
             Questions are currently loading from archive. You can attempt the live test or download the bilingual PDF above.
           </p>
           <Link
-            href={`/daily-practice-test?test=${encodeURIComponent(testKey)}`}
+            href={`/daily-practice-test/live-cbt?dailyTest=${encodeURIComponent(testKey)}`}
             className="mt-4 inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl transition"
           >
             <PlayCircle className="w-4 h-4" /> Open Live Test
@@ -516,7 +516,7 @@ export default async function DailyNcertSolutionsPage({
         </div>
         <div className="flex flex-wrap gap-2.5">
           <Link
-            href={`/daily-practice-test?test=${encodeURIComponent(testKey)}`}
+            href={`/daily-practice-test/live-cbt?dailyTest=${encodeURIComponent(testKey)}`}
             className="inline-flex items-center gap-1.5 bg-[#E60000] hover:bg-red-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition"
           >
             <PlayCircle className="w-4 h-4" /> Start Live Test

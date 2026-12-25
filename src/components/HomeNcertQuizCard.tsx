@@ -7,6 +7,7 @@ import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
 import CbtSwipeDeck from "@/components/CbtSwipeDeck";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Calendar,
   CheckCircle2,
@@ -107,6 +108,7 @@ function renderRichLines(text: string) {
 }
 
 export default function HomeNcertQuizCard() {
+  const router = useRouter();
   const [tests, setTests] = useState<DailyTestMeta[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [selectedDate, setSelectedDate] = useState("");
@@ -340,7 +342,24 @@ export default function HomeNcertQuizCard() {
         const sorted = [...arr].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
         setTests(sorted);
         const sc: Record<string, { score: number; total: number }> = {};
+        try {
+          window.sessionStorage.setItem("eca_daily_ncert_list_v1", JSON.stringify(sorted));
+        } catch {}
+        let cbtAtts: Record<string, any> = {};
+        try {
+          const rawCbt = localStorage.getItem("eca_cbt_attempts_v1");
+          if (rawCbt) cbtAtts = JSON.parse(rawCbt) || {};
+        } catch {}
         sorted.forEach((t) => {
+          const tKey = String((t as any).slug || "").trim() || t.date;
+          const cbtRec = cbtAtts?.[tKey] || cbtAtts?.[t.date];
+          if (cbtRec && Number(cbtRec.attempts) > 0) {
+            sc[t.date] = {
+              score: Number(cbtRec.firstScore ?? 0),
+              total: Number(cbtRec.firstMax || t.totalQuestions || 20),
+            };
+            return;
+          }
           try {
             const raw = localStorage.getItem(STORAGE_PREFIX + t.date);
             if (raw) {
@@ -489,41 +508,37 @@ export default function HomeNcertQuizCard() {
     return () => clearInterval(t);
   }, [started, submitted, showExitModal, questions.length, secondsLeft, handleSubmit]);
 
+  const launchDittoNcertCbt = (extraQuery = "") => {
+    if (!selectedMeta) return;
+    const tKey = String((selectedMeta as any).slug || "").trim() || selectedMeta.date;
+    try {
+      if (questions.length > 0) {
+        window.sessionStorage.setItem(`eca_daily_ncert_q_v1_${tKey}`, JSON.stringify(questions));
+      }
+      window.sessionStorage.setItem("eca_cbt_explicit_entry_v1", String(Date.now()));
+    } catch {}
+    router.push(`/daily-practice-test/live-cbt?dailyTest=${encodeURIComponent(tKey)}&from=home${extraQuery}`);
+  };
+
   const handleStartTest = () => {
-    if (questions.length === 0) return;
+    if (!selectedMeta) return;
     clearPausedProgress();
-    setAnswers({});
-    setIdx(0);
-    setSecondsLeft(questions.length * 60);
-    setStarted(true);
-    setIsExpanded(true);
+    launchDittoNcertCbt("&fresh=1");
   };
 
   const handleResumeTest = () => {
-    if (questions.length === 0) return;
-    if (pausedState) {
-      setAnswers(pausedState.answers || {});
-      setIdx(Math.min(Math.max(0, pausedState.idx || 0), questions.length - 1));
-      setSecondsLeft(pausedState.secondsLeft > 0 ? pausedState.secondsLeft : questions.length * 60);
-    }
-    setStarted(true);
-    setIsExpanded(true);
+    if (!selectedMeta) return;
+    launchDittoNcertCbt("");
   };
 
   const handleReattempt = () => {
     if (!selectedMeta) return;
-    setAnswers({});
-    setSubmitted(false);
-    setIdx(0);
-    setFilter("all");
-    setSecondsLeft(questions.length > 0 ? questions.length * 60 : DEFAULT_DURATION_SEC);
-    setStarted(true);
-    setIsExpanded(true);
     try {
       localStorage.removeItem(STORAGE_PREFIX + selectedMeta.date);
       localStorage.removeItem(STORAGE_PREFIX + "paused_" + selectedMeta.date);
       setPausedState(null);
     } catch {}
+    launchDittoNcertCbt("&fresh=1");
   };
 
   const currentQ = questions[idx];

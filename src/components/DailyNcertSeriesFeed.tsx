@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Calendar, Download, Filter, PlayCircle, RotateCcw } from "lucide-react";
-import { NCERT_SUB_FILTERS, formatNcertTopicTitle, sortNcertSubjects } from "@/lib/ncertDisplay";
+import { NCERT_SUBJECT_ORDER, NCERT_SUB_FILTERS, formatNcertTopicTitle, inferNcertSubjectAndSub } from "@/lib/ncertDisplay";
 
 interface DailyTestMeta {
   id: string;
@@ -56,9 +56,25 @@ export default function DailyNcertSeriesFeed() {
         const arr: DailyTestMeta[] = Array.isArray(d?.value) ? d.value : [];
         const sorted = [...arr].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
         setTests(sorted);
+        try {
+          window.sessionStorage.setItem("eca_daily_ncert_list_v1", JSON.stringify(sorted));
+        } catch {}
         const sc: Record<string, { score: number; total: number }> = {};
+        let cbtAttempts: Record<string, any> = {};
+        try {
+          const rawCbt = localStorage.getItem("eca_cbt_attempts_v1");
+          if (rawCbt) cbtAttempts = JSON.parse(rawCbt) || {};
+        } catch {}
         sorted.forEach((t) => {
           const key = getTestKey(t);
+          const cbtRec = cbtAttempts?.[key];
+          if (cbtRec && Number(cbtRec.attempts) > 0) {
+            sc[key] = {
+              score: Number(cbtRec.firstScore ?? 0),
+              total: Number(cbtRec.firstMax || t.totalQuestions || 20),
+            };
+            return;
+          }
           try {
             const raw = localStorage.getItem(STORAGE_PREFIX + key);
             if (raw) {
@@ -80,12 +96,12 @@ export default function DailyNcertSeriesFeed() {
 
   const subjectCounts = useMemo(() => {
     const map = new Map<string, number>();
+    NCERT_SUBJECT_ORDER.forEach((s) => map.set(s, 0));
     tests.forEach((t) => {
-      const sub = String(t.subject || "").trim();
-      if (sub) map.set(sub, (map.get(sub) || 0) + 1);
+      const { subject } = inferNcertSubjectAndSub(t);
+      if (subject) map.set(subject, (map.get(subject) || 0) + 1);
     });
-    const orderedKeys = sortNcertSubjects(Array.from(map.keys()));
-    return orderedKeys.map((k) => [k, map.get(k) || 0] as [string, number]);
+    return Array.from(map.entries());
   }, [tests]);
 
   const activeSubOptions = useMemo(() => {
@@ -95,9 +111,9 @@ export default function DailyNcertSeriesFeed() {
   const subSubjectCounts = useMemo(() => {
     const map = new Map<string, number>();
     tests.forEach((t) => {
-      if (String(t.subject || "").trim() === subjectFilter) {
-        const ss = String(t.subSubject || "").trim();
-        if (ss) map.set(ss, (map.get(ss) || 0) + 1);
+      const { subject, subSubject } = inferNcertSubjectAndSub(t);
+      if (subject === subjectFilter && subSubject) {
+        map.set(subSubject, (map.get(subSubject) || 0) + 1);
       }
     });
     return map;
@@ -105,10 +121,11 @@ export default function DailyNcertSeriesFeed() {
 
   const visibleTests = useMemo(() => {
     return tests.filter((t) => {
-      if (subjectFilter !== "All" && String(t.subject || "").trim() !== subjectFilter) {
+      const { subject, subSubject } = inferNcertSubjectAndSub(t);
+      if (subjectFilter !== "All" && subject !== subjectFilter) {
         return false;
       }
-      if (subSubjectFilter !== "All" && String(t.subSubject || "").trim() !== subSubjectFilter) {
+      if (subSubjectFilter !== "All" && subSubject !== subSubjectFilter) {
         return false;
       }
       return true;
@@ -223,7 +240,7 @@ export default function DailyNcertSeriesFeed() {
                     : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
                 }`}
               >
-                {sub} <span className="opacity-75 ml-0.5">({cnt})</span>
+                {sub}{cnt > 0 ? <span className="opacity-75 ml-1">({cnt})</span> : null}
               </button>
             ))}
           </div>
@@ -307,10 +324,19 @@ export default function DailyNcertSeriesFeed() {
 
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <Link
-                    href={`/daily-practice-test?test=${encodeURIComponent(testKey)}`}
+                    href={
+                      sc
+                        ? `/daily-practice-test/live-cbt?dailyTest=${encodeURIComponent(testKey)}&mode=scorecard&from=test-series`
+                        : `/daily-practice-test/live-cbt?dailyTest=${encodeURIComponent(testKey)}&from=test-series`
+                    }
+                    onClick={() => {
+                      try {
+                        window.sessionStorage.setItem("eca_cbt_explicit_entry_v1", String(Date.now()));
+                      } catch {}
+                    }}
                     className="w-full inline-flex items-center justify-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold py-2.5 px-4 rounded-xl transition"
                   >
-                    <PlayCircle className="w-4 h-4" /> {sc ? "Review / Re-Attempt" : "Start Live Test"}
+                    <PlayCircle className="w-4 h-4" /> {sc ? "View Scorecard / Solutions" : "Start Live Test"}
                   </Link>
                   <div className="flex items-center gap-2">
                     {t.englishPdfUrl && (

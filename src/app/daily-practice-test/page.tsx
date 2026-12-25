@@ -8,6 +8,7 @@ import EcaCbtBrandLogo from "@/components/EcaCbtBrandLogo";
 import CbtSwipeDeck from "@/components/CbtSwipeDeck";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Calendar,
   CheckCircle2,
@@ -127,6 +128,7 @@ function formatCbtSubjectTitle(rawTitle: string, lang: "en" | "hi"): string {
 }
 
 export default function DailyPracticeTestPage() {
+  const router = useRouter();
   const [tests, setTests] = useState<DailyTestMeta[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [selectedMeta, setSelectedMeta] = useState<DailyTestMeta | null>(null);
@@ -197,9 +199,25 @@ export default function DailyPracticeTestPage() {
         const arr: DailyTestMeta[] = Array.isArray(d?.value) ? d.value : [];
         const sorted = [...arr].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
         setTests(sorted);
+        try {
+          window.sessionStorage.setItem("eca_daily_ncert_list_v1", JSON.stringify(sorted));
+        } catch {}
         const scores: Record<string, { score: number; total: number }> = {};
+        let cbtAttempts: Record<string, any> = {};
+        try {
+          const rawCbt = localStorage.getItem("eca_cbt_attempts_v1");
+          if (rawCbt) cbtAttempts = JSON.parse(rawCbt) || {};
+        } catch {}
         sorted.forEach((t) => {
           const key = getTestKey(t);
+          const cbtRec = cbtAttempts?.[key];
+          if (cbtRec && Number(cbtRec.attempts) > 0) {
+            scores[key] = {
+              score: Number(cbtRec.firstScore ?? 0),
+              total: Number(cbtRec.firstMax || t.totalQuestions || 20),
+            };
+            return;
+          }
           try {
             const raw = localStorage.getItem(STORAGE_PREFIX + key);
             if (raw) {
@@ -241,8 +259,31 @@ export default function DailyPracticeTestPage() {
       .then((data: DailyTestPayload | null) => {
         if (!active || !data || !Array.isArray(data.questions)) return;
         setTestData(data);
+        const selKey = getTestKey(selectedMeta);
         try {
-          const raw = localStorage.getItem(STORAGE_PREFIX + getTestKey(selectedMeta));
+          window.sessionStorage.setItem(`eca_daily_ncert_q_v1_${selKey}`, JSON.stringify(data.questions));
+        } catch {}
+        try {
+          const rawPaused = localStorage.getItem("eca_cbt_paused_v1");
+          const pz = rawPaused ? JSON.parse(rawPaused)?.[selKey] : null;
+          if (pz && !pz._clearedAt && typeof pz.timeLeft === "number" && pz.timeLeft > 0) {
+            setHasPausedAttempt(true);
+            setSubmitted(false);
+            return;
+          }
+        } catch {}
+        try {
+          const rawCbt = localStorage.getItem("eca_cbt_attempts_v1");
+          const attRec = rawCbt ? JSON.parse(rawCbt)?.[selKey] : null;
+          if (attRec && Number(attRec.attempts) > 0) {
+            setAnswers(attRec.lastAnswers || {});
+            setSubmitted(true);
+            setHasPausedAttempt(false);
+            return;
+          }
+        } catch {}
+        try {
+          const raw = localStorage.getItem(STORAGE_PREFIX + selKey);
           if (raw) {
             const saved: SavedAttempt = JSON.parse(raw);
             setAnswers(saved.answers || {});
@@ -670,21 +711,57 @@ export default function DailyPracticeTestPage() {
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => setIsExamActive(true)}
+                    onClick={() => {
+                      const tKey = getTestKey(selectedMeta);
+                      try {
+                        window.sessionStorage.setItem("eca_cbt_explicit_entry_v1", String(Date.now()));
+                      } catch {}
+                      router.push(`/daily-practice-test/live-cbt?dailyTest=${encodeURIComponent(tKey)}`);
+                    }}
                     className="bg-[#E60000] hover:bg-red-700 text-white text-sm font-extrabold px-7 py-3 rounded-xl shadow-sm transition"
                   >
-{hasPausedAttempt ? "Resume Test" : "Start Test Now"}
+                    {hasPausedAttempt ? "Resume Live CBT Test" : "Start Live CBT Test"}
                   </button>
                   {hasPausedAttempt && (
                     <button
                       type="button"
-                      onClick={handleReattempt}
+                      onClick={() => {
+                        const tKey = getTestKey(selectedMeta);
+                        try {
+                          window.sessionStorage.setItem("eca_cbt_explicit_entry_v1", String(Date.now()));
+                        } catch {}
+                        router.push(`/daily-practice-test/live-cbt?dailyTest=${encodeURIComponent(tKey)}&fresh=1`);
+                      }}
                       className="bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] text-xs font-extrabold px-4 py-3 rounded-xl transition"
                     >
                       Restart Fresh
                     </button>
                   )}
                 </div>
+                {(selectedMeta.englishPdfUrl || selectedMeta.hindiPdfUrl) && (
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                    {selectedMeta.englishPdfUrl && (
+                      <a
+                        href={`/api/download-pdf?url=${encodeURIComponent(selectedMeta.englishPdfUrl)}`}
+                        download
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition"
+                      >
+                        <Download className="w-3.5 h-3.5" /> English PDF
+                      </a>
+                    )}
+                    {selectedMeta.hindiPdfUrl && (
+                      <a
+                        href={`/api/download-pdf?url=${encodeURIComponent(selectedMeta.hindiPdfUrl)}`}
+                        download
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-[#0B1B3D] border border-slate-200 text-xs font-extrabold px-4 py-2 rounded-xl transition"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Hindi PDF
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               <div className={`eca-cbt-shell ${fontScaleClass} fixed inset-0 z-[9999] bg-slate-50 flex flex-col h-[100dvh] w-full overflow-hidden`}>
@@ -1118,13 +1195,34 @@ export default function DailyPracticeTestPage() {
                       <p className="text-xs text-slate-500">{formatDateLabel(selectedMeta.date)}</p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleReattempt}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" /> Re-Attempt
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tKey = getTestKey(selectedMeta);
+                        try {
+                          window.sessionStorage.setItem("eca_cbt_explicit_entry_v1", String(Date.now()));
+                        } catch {}
+                        router.push(`/daily-practice-test/live-cbt?dailyTest=${encodeURIComponent(tKey)}&mode=scorecard`);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0B1B3D] hover:bg-slate-800 text-white text-xs font-extrabold transition"
+                    >
+                      <Trophy className="w-3.5 h-3.5" /> Full Scorecard &amp; Solutions
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tKey = getTestKey(selectedMeta);
+                        try {
+                          window.sessionStorage.setItem("eca_cbt_explicit_entry_v1", String(Date.now()));
+                        } catch {}
+                        router.push(`/daily-practice-test/live-cbt?dailyTest=${encodeURIComponent(tKey)}&fresh=1`);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" /> Re-Attempt
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

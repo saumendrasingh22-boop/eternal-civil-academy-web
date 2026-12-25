@@ -46,6 +46,13 @@ function getBreadcrumbChain(pathname: string, search: string): string[] {
     return ["/", "/test-series"];
   }
 
+  if (pathname === "/daily-practice-test/live-cbt") {
+    const from = (sp.get("from") || "").trim().toLowerCase();
+    if (from === "test-series") return ["/", "/test-series"];
+    if (from === "home") return ["/"];
+    return ["/", "/daily-practice-test"];
+  }
+
   if (pathname.startsWith("/test-series/")) {
     return ["/", "/test-series"];
   }
@@ -90,7 +97,7 @@ export default function GlobalBackGuard() {
       try {
         window.sessionStorage.setItem("eca_session_alive_v1", "1");
       } catch {}
-      if (!pathname.startsWith("/test-series/live-cbt") && pathname !== "/") {
+      if (!pathname.startsWith("/test-series/live-cbt") && !pathname.startsWith("/daily-practice-test/live-cbt") && pathname !== "/") {
         try {
           window.localStorage.removeItem("eca_active_cbt_session_v1");
         } catch {}
@@ -108,7 +115,7 @@ export default function GlobalBackGuard() {
   // On a true cold re-open (browser/PWA killed & reopened), layout.tsx redirects non-CBT tabs to Home ("/").
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (pathname === "/" || pathname.startsWith("/test-series/live-cbt") || pathname.startsWith("/admin")) {
+    if (pathname === "/" || pathname.startsWith("/test-series/live-cbt") || pathname.startsWith("/daily-practice-test/live-cbt") || pathname.startsWith("/admin")) {
       return;
     }
 
@@ -275,10 +282,19 @@ export default function GlobalBackGuard() {
     const onPopState = (ev: PopStateEvent) => {
       if (window.__ecaTestActive) return;
       // Live CBT owns its own clean SPA return to /test-series; never hijack its exit popstate
-      if (renderedPathRef.current.startsWith("/test-series/live-cbt")) return;
+      if (renderedPathRef.current.startsWith("/test-series/live-cbt") || renderedPathRef.current.startsWith("/daily-practice-test/live-cbt")) return;
 
       const nowPath = window.location.pathname || "/";
       const nowSearch = window.location.search || "";
+
+      // Failsafe: Phone Back from /daily-practice-test must NEVER re-enter an exited /daily-practice-test/live-cbt test
+      if (nowPath === "/daily-practice-test/live-cbt") {
+        const fromPath = renderedPathRef.current || "";
+        if (fromPath === "/daily-practice-test" || fromPath === "/test-series") {
+          router.replace("/");
+          return;
+        }
+      }
 
       // Failsafe: Phone Back from /test-series or /test-series/<slug> must NEVER re-enter an exited /test-series/live-cbt test
       if (nowPath === "/test-series/live-cbt") {
@@ -345,7 +361,7 @@ export default function GlobalBackGuard() {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (window.__ecaTestActive) return;
       // Live CBT owns its own Backspace handling across Instructions, Live Attempt, Solutions, and Scorecard
-      if (renderedPathRef.current.startsWith("/test-series/live-cbt")) return;
+      if (renderedPathRef.current.startsWith("/test-series/live-cbt") || renderedPathRef.current.startsWith("/daily-practice-test/live-cbt")) return;
       // Never hijack Backspace when any modal/dialog overlay is open
       if (document.querySelector('[role="dialog"][aria-modal="true"], [data-eca-modal="true"]')) return;
 
