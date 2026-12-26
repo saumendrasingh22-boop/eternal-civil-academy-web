@@ -554,11 +554,18 @@ export default function ProTestSeriesShowcase({
       if (isOpen && isTestTimeReached(t)) {
         prioritySlugs.push(sk);
       }
-      if (prioritySlugs.length >= 9) break;
+      if (prioritySlugs.length >= 2) break;
     }
 
     if (prioritySlugs.length === 0) return;
-    return prewarmSmartQuizBatch(prioritySlugs, 8);
+    let cancelBatch: (() => void) | null = null;
+    const idleTimer = window.setTimeout(() => {
+      cancelBatch = prewarmSmartQuizBatch(prioritySlugs, 2);
+    }, 800);
+    return () => {
+      window.clearTimeout(idleTimer);
+      if (cancelBatch) cancelBatch();
+    };
   }, [selectedId, programs, activeSectionTab, pausedStats, refreshTick]);
 
   useEffect(() => {
@@ -2171,7 +2178,7 @@ export default function ProTestSeriesShowcase({
 
       {/* Quick Schedule Modal (Shows exact dates & syllabus before clicking into tests) */}
       {schedulePreviewProg && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
               <div>
