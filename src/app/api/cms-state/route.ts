@@ -7,9 +7,9 @@ export const fetchCache = "force-no-store";
 const NO_CACHE = { headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" } };
 const PUBLIC_CDN_CACHE = {
   headers: {
-    "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
-    "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
-    "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
+    "Cache-Control": "public, max-age=120, s-maxage=600, stale-while-revalidate=3600",
+    "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
+    "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
   },
 };
 
@@ -17,7 +17,7 @@ const ALLOWED_KEYS = new Set(["nocode_cms", "batches", "cover_slides", "live_tes
 const HYDRATOR_SHELL_KEYS = ["nocode_cms", "batches", "cover_slides", "live_tests", "site_settings", "premium_books", "custom_content"];
 const CMS_RAM_TTL_MS = 5 * 60 * 1000;
 const _cmsRamCache = new Map<string, { expiresAt: number; payload: any }>();
-const MAX_PAYLOAD_BYTES = 512 * 1024; // 500 KB max payload limit
+const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024; // 2 MB max payload limit (supports 2,000+ daily quiz entries)
 
 function getSupabaseAdmin() {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
     _cmsRamCache.clear();
     const rawBody = await req.text();
     if (rawBody.length > MAX_PAYLOAD_BYTES) {
-      return NextResponse.json({ error: "Payload too large (max 500KB)" }, { status: 413 });
+      return NextResponse.json({ error: "Payload too large (max 2MB)" }, { status: 413 });
     }
 
     // 2. Server-Side Admin Authentication (Supabase JWT OR BOT_API_SECRET)

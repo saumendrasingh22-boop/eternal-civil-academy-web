@@ -107,9 +107,13 @@ export async function GET(req: NextRequest) {
       ? all
       : all.filter((b) => b.isPublished !== false).map(sanitizeBatchForPublic);
 
-    const headers = includeDrafts
+    const headers: Record<string, string> = includeDrafts
       ? { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
-      : { "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120" };
+      : {
+          "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+          "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
+          "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
+        };
 
     if (slug) {
       const found = visible.find(

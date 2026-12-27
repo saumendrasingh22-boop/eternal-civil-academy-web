@@ -190,6 +190,10 @@ async function streamUrlThroughVercel(
     if (cl) headers.set("Content-Length", cl);
     if (disposition) headers.set("Content-Disposition", disposition);
     headers.set("Cache-Control", cacheControl);
+    if (cacheControl.startsWith("public")) {
+      headers.set("CDN-Cache-Control", cacheControl);
+      headers.set("Vercel-CDN-Cache-Control", cacheControl);
+    }
     return new Response(up.body, { status: 200, headers });
   } catch {
     return null;
@@ -240,7 +244,7 @@ export async function GET(req: NextRequest) {
         resolvedBanner,
         isPdfMedia ? "application/pdf" : "image/jpeg",
         isPdfMedia ? 'inline; filename="ECA_Document.pdf"' : undefined,
-        "public, max-age=300"
+        "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
       );
       if (streamedBanner) return streamedBanner;
       const bRes = NextResponse.redirect(resolvedBanner, 302);
@@ -438,39 +442,30 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Proxy-stream PDFs <= 4.2 MB directly from eternalcivilacademy.com so Indian mobile networks
-    // (Jio/Airtel 5G+ IPv6 where github.com can return ERR_ADDRESS_UNREACHABLE) NEVER touch github.com!
-    // Automatically falls back to 302 redirect only for rare oversized (> 4.2 MB) files.
-    const MAX_PROXY_BYTES = 4_200_000;
-    try {
-      const upstream = await fetch(resolvedUrl, {
-        headers: { "User-Agent": "ECA-PDF-Downloader/2.0" },
-        redirect: "follow",
-        cache: "no-store",
-      });
-      if (upstream.ok && upstream.body) {
-        const lenHeader = Number(upstream.headers.get("content-length") || "0");
-        if (lenHeader > 0 && lenHeader <= MAX_PROXY_BYTES) {
-          const safeFilename = downloadName.replace(/[^A-Za-z0-9._-]/g, "_");
-          return new NextResponse(upstream.body, {
-            status: 200,
-            headers: {
-              "Content-Type": "application/pdf",
-              "Content-Disposition": `attachment; filename="${safeFilename}"`,
-              "Content-Length": String(lenHeader),
-              "Cache-Control": "private, no-store",
-              "X-Content-Type-Options": "nosniff",
-            },
-          });
-        }
+    // Zero-Origin-Transfer Direct Download:
+    // Resolve github.com/releases/download/... via a 0-byte manual-redirect GET so student browsers
+    // download directly from release-assets.githubusercontent.com (AWS S3/Fastly CDN), bypassing
+    // github.com IPv6 issues on Indian mobile networks while using 0 KB of Vercel Fast Origin Transfer!
+    let finalDownloadUrl = resolvedUrl;
+    if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//i.test(resolvedUrl)) {
+      try {
+        const probe = await fetch(resolvedUrl, {
+          method: "GET",
+          headers: { "User-Agent": "ECA-PDF-Downloader/2.0" },
+          redirect: "manual",
+          cache: "no-store",
+        });
+        const loc = probe.headers.get("location");
         try {
-          await upstream.body.cancel();
+          await probe.body?.cancel();
         } catch {}
-      }
-    } catch {}
+        if (loc && /^https:\/\//i.test(loc)) {
+          finalDownloadUrl = loc;
+        }
+      } catch {}
+    }
 
-    // Fallback 302 redirect for rare oversized (> 4.2 MB) files or unexpected upstream stream errors
-    const res = NextResponse.redirect(resolvedUrl, 302);
+    const res = NextResponse.redirect(finalDownloadUrl, 302);
     res.headers.set("Cache-Control", "private, no-store");
     return res;
   } catch (e: any) {

@@ -178,7 +178,16 @@ export async function GET() {
       }
     }
 
-    return NextResponse.json({ books });
+    return NextResponse.json(
+      { books },
+      {
+        headers: {
+          "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+          "CDN-Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+          "Vercel-CDN-Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+        },
+      }
+    );
   } catch {
     return NextResponse.json({ books: [] });
   }

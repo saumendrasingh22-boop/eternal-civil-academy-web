@@ -17,6 +17,30 @@ function isAllowedHost(host: string): boolean {
   return ALLOWED_HOSTS.includes(h) || h.endsWith(".githubusercontent.com") || h.endsWith(".supabase.co");
 }
 
+async function resolveDirectAssetUrl(rawUrl: string): Promise<string> {
+  // For GitHub Release URLs, resolve the 302 Location (release-assets.githubusercontent.com)
+  // via a 0-byte manual-redirect GET so student mobile networks (Jio/Airtel IPv6) bypass github.com
+  // AND 0 KB of PDF bytes pass through Vercel Fast Origin Transfer!
+  if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//i.test(rawUrl)) {
+    try {
+      const probe = await fetch(rawUrl, {
+        method: "GET",
+        redirect: "manual",
+        cache: "no-store",
+        headers: { "User-Agent": "Mozilla/5.0 (ECA-PDF-Download)" },
+      });
+      const loc = probe.headers.get("location");
+      try {
+        await probe.body?.cancel();
+      } catch {}
+      if (loc && /^https:\/\//i.test(loc)) {
+        return loc;
+      }
+    } catch {}
+  }
+  return rawUrl;
+}
+
 export async function GET(req: NextRequest) {
   const rawUrl = req.nextUrl.searchParams.get("url") || "";
   if (!rawUrl) return NextResponse.json({ error: "Missing url" }, { status: 400 });
@@ -33,39 +57,18 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const upstream = await fetch(parsed.toString(), {
-      redirect: "follow",
-      cache: "no-store",
-      headers: { "User-Agent": "Mozilla/5.0 (ECA-PDF-Download)" },
-    });
-    if (!upstream.ok) {
-      return NextResponse.json({ error: "Upstream fetch failed" }, { status: upstream.status });
+    const directUrl = await resolveDirectAssetUrl(parsed.toString());
+    const isSigned = /[?&](?:X-Amz-Signature|Signature|token|sig)=/i.test(directUrl);
+    const res = NextResponse.redirect(directUrl, 302);
+    if (isSigned) {
+      res.headers.set("Cache-Control", "private, no-store");
+    } else {
+      res.headers.set("Cache-Control", "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800");
+      res.headers.set("CDN-Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+      res.headers.set("Vercel-CDN-Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
     }
-
-    const contentLen = Number(upstream.headers.get("content-length") || 0);
-    if (contentLen > 4_000_000) {
-      return NextResponse.redirect(parsed.toString(), 302);
-    }
-
-    const buf = await upstream.arrayBuffer();
-    if (buf.byteLength > 4_200_000) {
-      return NextResponse.redirect(parsed.toString(), 302);
-    }
-    const rawName = decodeURIComponent(parsed.pathname.split("/").pop() || "ECA_Current_Affairs.pdf");
-    const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, "_") || "ECA_Current_Affairs.pdf";
-    const fileName = safeName.toLowerCase().endsWith(".pdf") ? safeName : safeName + ".pdf";
-
-    return new NextResponse(buf, {
-      status: 200,
-      headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${fileName}"`,
-        "Content-Length": String(buf.byteLength),
-        "Cache-Control": "public, max-age=3600",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    return res;
   } catch {
-    return NextResponse.json({ error: "Download failed" }, { status: 502 });
+    return NextResponse.redirect(parsed.toString(), 302);
   }
 }

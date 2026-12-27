@@ -12,7 +12,11 @@ export default function AnnouncementAndPopup() {
   useEffect(() => {
     const sync = () => setCms(loadNoCodeCms());
     sync();
-    if (typeof window !== "undefined" && window.sessionStorage.getItem("eca_popup_closed") === "1") {
+    let wasClosed = false;
+    try {
+      wasClosed = typeof window !== "undefined" && window.sessionStorage.getItem("eca_popup_closed") === "1";
+    } catch {}
+    if (wasClosed) {
       setPopupDismissed(true);
     }
     window.addEventListener("eca-nocode-cms-updated", sync);

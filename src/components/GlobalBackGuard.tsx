@@ -238,7 +238,10 @@ export default function GlobalBackGuard() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const hasInternalNav = Boolean(window.sessionStorage.getItem("eca_internal_nav_v1"));
+    let hasInternalNav = false;
+    try {
+      hasInternalNav = Boolean(window.sessionStorage.getItem("eca_internal_nav_v1"));
+    } catch {}
     const isExternalEntry =
       !hasInternalNav &&
       (!document.referrer || !document.referrer.startsWith(window.location.origin));

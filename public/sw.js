@@ -1,5 +1,5 @@
-const STATIC_CACHE = "eca-static-v35";
-const PAGE_CACHE = "eca-pages-v35";
+const STATIC_CACHE = "eca-static-v36";
+const PAGE_CACHE = "eca-pages-v36";
 const PRECACHE_URLS = [
   "/logo.jpg",
   "/logo-cbt.png",
