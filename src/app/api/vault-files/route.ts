@@ -1,11 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|svg)$/i;
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const bypassCache = req.nextUrl.searchParams.get("nocache") === "1" || req.nextUrl.searchParams.get("fresh") === "1";
   const repo =
     process.env.GITHUB_REPO || "saumendrasingh22-boop/eternal-civil-academy-web";
   const githubUploadUrl = `https://github.com/${repo}/releases`;
@@ -110,11 +111,22 @@ export async function GET() {
     } catch {}
   }
 
-  return NextResponse.json({
-    githubUploadUrl,
-    supabaseUploadUrl,
-    githubFiles,
-    supabasePrivateFiles,
-    supabasePublicFiles,
-  });
+  return NextResponse.json(
+    {
+      githubUploadUrl,
+      supabaseUploadUrl,
+      githubFiles,
+      supabasePrivateFiles,
+      supabasePublicFiles,
+    },
+    {
+      headers: bypassCache
+        ? { "Cache-Control": "no-store, max-age=0" }
+        : {
+            "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=3600",
+            "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
+            "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
+          },
+    }
+  );
 }

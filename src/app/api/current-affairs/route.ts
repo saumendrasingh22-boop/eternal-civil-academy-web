@@ -89,9 +89,9 @@ export async function GET(req: NextRequest) {
         },
         {
           headers: {
-            "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=3600",
-            "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
-            "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600",
+            "Cache-Control": "public, max-age=60, s-maxage=1800, stale-while-revalidate=86400",
+            "CDN-Cache-Control": "public, s-maxage=1800, stale-while-revalidate=86400",
+            "Vercel-CDN-Cache-Control": "public, s-maxage=1800, stale-while-revalidate=86400",
           },
         }
       );
@@ -231,7 +231,7 @@ export async function GET(req: NextRequest) {
       headers:
         bypassCache || pageSlice.length === 0
           ? { "Cache-Control": "no-store" }
-          : { "Cache-Control": "public, max-age=60, s-maxage=600, stale-while-revalidate=3600", "CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600", "Vercel-CDN-Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600" },
+          : { "Cache-Control": "public, max-age=60, s-maxage=1800, stale-while-revalidate=86400", "CDN-Cache-Control": "public, s-maxage=1800, stale-while-revalidate=86400", "Vercel-CDN-Cache-Control": "public, s-maxage=1800, stale-while-revalidate=86400" },
     }
   );
 }

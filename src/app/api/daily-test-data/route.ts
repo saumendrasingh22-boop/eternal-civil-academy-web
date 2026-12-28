@@ -43,7 +43,11 @@ export async function GET(req: NextRequest) {
     const data = await upstream.json();
     return NextResponse.json(data, {
       status: 200,
-      headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" },
+      headers: {
+        "Cache-Control": "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800",
+        "CDN-Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800",
+      },
     });
   } catch {
     return NextResponse.json({ error: "Test load error" }, { status: 502 });

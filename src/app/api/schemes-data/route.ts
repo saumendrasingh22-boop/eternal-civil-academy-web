@@ -4,7 +4,9 @@ import { STATE_SCHEMES_DATA } from "@/lib/stateSchemesData";
 
 const EDGE_CACHE = {
   headers: {
-    "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+    "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+    "CDN-Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800",
+    "Vercel-CDN-Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800",
   },
 };
 

@@ -110,9 +110,9 @@ export async function GET(req: NextRequest) {
     const headers: Record<string, string> = includeDrafts
       ? { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0" }
       : {
-          "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
-          "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
-          "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
+          "Cache-Control": "public, max-age=60, s-maxage=1800, stale-while-revalidate=86400",
+          "CDN-Cache-Control": "public, s-maxage=1800, stale-while-revalidate=86400",
+          "Vercel-CDN-Cache-Control": "public, s-maxage=1800, stale-while-revalidate=86400",
         };
 
     if (slug) {
