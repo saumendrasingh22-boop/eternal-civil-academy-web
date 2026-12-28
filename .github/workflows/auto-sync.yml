@@ -2,7 +2,9 @@ name: ECA 24x7 Free National & State Current Affairs Auto-Sync
 
 on:
   schedule:
-    # Runs automatically every 4 hours forever (100% Free & Unlimited on public GitHub Actions)
+    # Morning priority slots (beats GitHub 00:00 UTC jam) + every 4 hours 24x7 (100% Free & Unlimited on public GitHub Actions)
+    - cron: "43 23 * * *"
+    - cron: "29 1 * * *"
     - cron: "17 */4 * * *"
   workflow_dispatch:
 
@@ -27,6 +29,7 @@ jobs:
 
       - name: Run Multi-Source National & State Current Affairs Auto-Sync
         env:
+          TZ: Asia/Kolkata
           ECA_WEBSITE_API_URL: ${{ secrets.ECA_WEBSITE_API_URL }}
           BOT_API_SECRET: ${{ secrets.BOT_API_SECRET }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
