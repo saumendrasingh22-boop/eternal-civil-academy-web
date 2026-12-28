@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import Link from "next/link";
 import { RefreshCw, Home, AlertTriangle } from "lucide-react";
 
@@ -11,6 +11,27 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    try {
+      const msg = String(error?.message || error?.name || "");
+      const isChunkError =
+        msg.includes("ChunkLoadError") ||
+        msg.includes("Loading chunk") ||
+        msg.includes("Failed to fetch dynamically imported module") ||
+        msg.includes("Importing a module script failed");
+
+      if (isChunkError && typeof window !== "undefined") {
+        const key = "eca_route_chunk_reload_v1";
+        const last = Number(window.sessionStorage.getItem(key) || "0");
+        const now = Date.now();
+        if (!last || now - last > 15000) {
+          window.sessionStorage.setItem(key, String(now));
+          window.location.reload();
+        }
+      }
+    } catch {}
+  }, [error]);
+
   return (
     <div className="min-h-[60vh] flex items-center justify-center px-4 py-12">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm max-w-md w-full p-7 text-center">

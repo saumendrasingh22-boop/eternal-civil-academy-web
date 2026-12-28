@@ -1,5 +1,5 @@
-const STATIC_CACHE = "eca-static-v36";
-const PAGE_CACHE = "eca-pages-v36";
+const STATIC_CACHE = "eca-static-v37";
+const PAGE_CACHE = "eca-pages-v37";
 const PRECACHE_URLS = [
   "/logo.jpg",
   "/logo-cbt.png",
@@ -60,7 +60,8 @@ self.addEventListener("fetch", (event) => {
     url.pathname.startsWith("/api/payment") ||
     url.pathname.startsWith("/api/trigger-sync") ||
     url.pathname.startsWith("/admin") ||
-    url.pathname.startsWith("/test-series/live-cbt")
+    url.pathname.startsWith("/test-series/live-cbt") ||
+    url.searchParams.has("_rsc")
   ) {
     return;
   }

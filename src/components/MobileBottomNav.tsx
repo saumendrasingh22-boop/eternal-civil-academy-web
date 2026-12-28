@@ -50,6 +50,30 @@ export default function MobileBottomNav() {
   const pillTrackRef = useRef<HTMLDivElement | null>(null);
   const shouldSoftFadeRef = useRef(false);
   const [optimisticIdx, setOptimisticIdx] = useState<number | null>(null);
+  const navFallbackTimerRef = useRef<number | null>(null);
+
+  const clearNavFallback = () => {
+    if (navFallbackTimerRef.current) {
+      window.clearTimeout(navFallbackTimerRef.current);
+      navFallbackTimerRef.current = null;
+    }
+  };
+
+  const armNavFallback = (href: string) => {
+    if (typeof window === "undefined") return;
+    clearNavFallback();
+    const targetPath = (href.split("?")[0] || "/").replace(/\/+$/, "") || "/";
+    navFallbackTimerRef.current = window.setTimeout(() => {
+      navFallbackTimerRef.current = null;
+      const nowPath = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
+      const arrived =
+        nowPath === targetPath || (targetPath !== "/" && nowPath.startsWith(targetPath + "/"));
+      if (!arrived) {
+        setOptimisticIdx(null);
+        window.location.assign(href);
+      }
+    }, 3200);
+  };
 
   const curPath = (pathname || "/").replace(/\/+$/, "") || "/";
   const routeActiveIdx = NAV_ITEMS.findIndex((item) =>
@@ -57,10 +81,21 @@ export default function MobileBottomNav() {
   );
   const displayActiveIdx = optimisticIdx !== null ? optimisticIdx : routeActiveIdx;
 
-  // Clear optimistic highlight once target route arrives
+  // Clear optimistic highlight & fallback timer once target route arrives (or on bfcache restore)
   useEffect(() => {
+    clearNavFallback();
     setOptimisticIdx(null);
   }, [pathname]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPageShow = () => {
+      clearNavFallback();
+      setOptimisticIdx(null);
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   // Smoothly slide active indicator pill inside the bottom nav (never moves <main>!)
   useIsomorphicLayoutEffect(() => {
@@ -243,6 +278,7 @@ export default function MobileBottomNav() {
       triggerTabPress(targetHref);
       setOptimisticIdx(nextIdx);
       shouldSoftFadeRef.current = true;
+      armNavFallback(targetHref);
 
       try {
         window.dispatchEvent(new CustomEvent("eca-tab-reset", { detail: { href: targetHref } }));
@@ -277,6 +313,7 @@ export default function MobileBottomNav() {
   useEffect(() => {
     return () => {
       if (pressTimerRef.current) window.clearTimeout(pressTimerRef.current);
+      clearNavFallback();
     };
   }, []);
 
@@ -305,6 +342,7 @@ export default function MobileBottomNav() {
     if (routeActiveIdx >= 0 && idx !== routeActiveIdx) {
       setOptimisticIdx(idx);
       shouldSoftFadeRef.current = true;
+      armNavFallback(href);
     }
     try {
       window.dispatchEvent(new CustomEvent("eca-tab-reset", { detail: { href } }));
