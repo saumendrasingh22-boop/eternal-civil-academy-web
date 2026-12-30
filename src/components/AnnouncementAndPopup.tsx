@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Megaphone, X, Sparkles } from "lucide-react";
 import { loadNoCodeCms, DEFAULT_NOCODE_CMS, NoCodeCmsState } from "@/lib/noCodeCmsStore";
+import NewYearOfferShowcase from "@/components/NewYearOfferShowcase";
 
 export default function AnnouncementAndPopup() {
   const [cms, setCms] = useState<NoCodeCmsState>(DEFAULT_NOCODE_CMS);
@@ -35,6 +36,7 @@ export default function AnnouncementAndPopup() {
 
   return (
     <>
+      <NewYearOfferShowcase />
       {/* Breaking Announcement Ticker Bar */}
       {ticker.enabled && ticker.text && (
         <div className="bg-[#E60000] text-white text-xs font-bold px-4 py-2 border-b border-red-800">
