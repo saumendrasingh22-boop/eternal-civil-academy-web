@@ -1,4 +1,4 @@
-import React from "react";
+import React, { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -10,7 +10,7 @@ import { createClient } from "@supabase/supabase-js";
 import { BilingualCurrentAffairItem } from "@/lib/bilingualCaMap";
 import { resolveArticleAuthor, buildDiscoverOgImageUrl, toIsoIstTimestamp } from "@/lib/editorialAuthors";
 
-export const revalidate = 3600;
+export const revalidate = 14400;
 
 function mapRow(data: any): BilingualCurrentAffairItem {
   return {
@@ -37,7 +37,7 @@ function mapRow(data: any): BilingualCurrentAffairItem {
   };
 }
 
-async function fetchArticleAndRelated(slug: string): Promise<{
+const fetchArticleAndRelated = cache(async function fetchArticleAndRelated(slug: string): Promise<{
   article: BilingualCurrentAffairItem | null;
   relatedArticles: BilingualCurrentAffairItem[];
   relatedBatch: { title?: string; slug?: string; startDate?: string; medium?: string } | null;
@@ -49,7 +49,7 @@ async function fetchArticleAndRelated(slug: string): Promise<{
     const sb = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-      { global: { fetch: (u, o) => fetch(u, { ...o, cache: "no-store" }) } }
+      { global: { fetch: (u, o) => fetch(u, { ...o, next: { revalidate: 14400 } }) } }
     );
     const [{ data: rows }, { data: recentRows }, { data: batchRow }] = await Promise.all([
       sb
@@ -80,7 +80,7 @@ async function fetchArticleAndRelated(slug: string): Promise<{
   } catch {
     return { article: null, relatedArticles: [], relatedBatch: null };
   }
-}
+});
 
 const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://www.eternalcivilacademy.com").replace(/\/$/, "");
 
