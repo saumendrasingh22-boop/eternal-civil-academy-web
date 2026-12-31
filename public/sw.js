@@ -1,5 +1,4 @@
-const STATIC_CACHE = "eca-static-v37";
-const PAGE_CACHE = "eca-pages-v37";
+const STATIC_CACHE = "eca-static-v38";
 const PRECACHE_URLS = [
   "/logo.jpg",
   "/logo-cbt.png",
@@ -24,7 +23,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== STATIC_CACHE && k !== PAGE_CACHE)
+            .filter((k) => k !== STATIC_CACHE)
             .map((k) => caches.delete(k))
         )
       )
@@ -32,87 +31,51 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-function fetchWithTimeout(request, ms) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("timeout")), ms);
-    fetch(request)
-      .then((res) => {
-        clearTimeout(timer);
-        resolve(res);
-      })
-      .catch((err) => {
-        clearTimeout(timer);
-        reject(err);
-      });
-  });
-}
-
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
 
+  // NEVER intercept HTML page navigations (eliminates Chrome/Android ERR_FAILED on slow networks & SSR cold starts)
+  if (req.mode === "navigate") return;
+
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept payment, auth, admin, or live CBT HTML pages so latest version ALWAYS loads
+  // NEVER intercept APIs, RSC payloads, auth, payments, admin, or CBT routes
   if (
-    url.pathname.startsWith("/api/razorpay") ||
-    url.pathname.startsWith("/api/payment") ||
-    url.pathname.startsWith("/api/trigger-sync") ||
+    url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/admin") ||
     url.pathname.startsWith("/test-series/live-cbt") ||
+    url.pathname.startsWith("/daily-practice-test/live-cbt") ||
     url.searchParams.has("_rsc")
   ) {
     return;
   }
 
-  // 1. Static immutable assets (JS/CSS chunks, images, fonts): Cache-First + Background Revalidate
+  // Only cache immutable static assets (JS/CSS chunks, images, fonts, icons)
   const isStaticAsset =
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/hero/") ||
     url.pathname.startsWith("/covers/") ||
     url.pathname.startsWith("/icons/") ||
     url.pathname === "/logo.jpg" ||
+    url.pathname === "/logo-cbt.png" ||
     url.pathname === "/favicon.ico" ||
     url.pathname === "/manifest.json";
 
-  if (isStaticAsset) {
-    event.respondWith(
-      caches.open(STATIC_CACHE).then((cache) =>
-        cache.match(req).then((cached) => {
-          const networkFetch = fetch(req)
-            .then((res) => {
-              if (res && res.ok) cache.put(req, res.clone());
-              return res;
-            })
-            .catch(() => cached);
-          return cached || networkFetch;
-        })
-      )
-    );
-    return;
-  }
+  if (!isStaticAsset) return;
 
-  // 2. HTML navigations & read-only content APIs: Network-First with 5.5s timeout -> Cache fallback
-  const isCacheableApi =
-    url.pathname.startsWith("/api/current-affairs") ||
-    url.pathname.startsWith("/api/test-series-programs") ||
-    url.pathname.startsWith("/api/daily-pdf-sync") ||
-    url.pathname.startsWith("/api/daily-test-data") ||
-    url.pathname.startsWith("/api/ncert-books");
-
-  if (req.mode === "navigate" || isCacheableApi) {
-    event.respondWith(
-      caches.open(PAGE_CACHE).then((cache) =>
-        fetchWithTimeout(req, 5500)
-          .then((res) => {
-            if (res && res.ok) cache.put(req, res.clone());
-            return res;
-          })
-          .catch(() =>
-            cache.match(req).then((cached) => cached || fetch(req))
-          )
-      )
-    );
-  }
+  event.respondWith(
+    caches.open(STATIC_CACHE).then((cache) =>
+      cache.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.ok) {
+            cache.put(req, res.clone()).catch(() => {});
+          }
+          return res;
+        });
+      })
+    )
+  );
 });

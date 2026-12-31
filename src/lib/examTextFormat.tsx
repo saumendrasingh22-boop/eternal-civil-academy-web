@@ -2,14 +2,238 @@
 
 import React from "react";
 
+const SUPERSCRIPT_MAP: Record<string, string> = {
+  "0": "⁰",
+  "1": "¹",
+  "2": "²",
+  "3": "³",
+  "4": "⁴",
+  "5": "⁵",
+  "6": "⁶",
+  "7": "⁷",
+  "8": "⁸",
+  "9": "⁹",
+  "+": "⁺",
+  "-": "⁻",
+  "=": "⁼",
+  "(": "⁽",
+  ")": "⁾",
+  n: "ⁿ",
+  i: "ⁱ",
+};
+
+const SUBSCRIPT_MAP: Record<string, string> = {
+  "0": "₀",
+  "1": "₁",
+  "2": "₂",
+  "3": "₃",
+  "4": "₄",
+  "5": "₅",
+  "6": "₆",
+  "7": "₇",
+  "8": "₈",
+  "9": "₉",
+  "+": "₊",
+  "-": "₋",
+  "=": "₌",
+  "(": "₍",
+  ")": "₎",
+  a: "ₐ",
+  e: "ₑ",
+  i: "ᵢ",
+  n: "ₙ",
+  o: "ₒ",
+  x: "ₓ",
+};
+
+const COMMON_FRACTIONS: Record<string, string> = {
+  "1/2": "½",
+  "1/3": "⅓",
+  "2/3": "⅔",
+  "1/4": "¼",
+  "3/4": "¾",
+  "1/5": "⅕",
+  "2/5": "⅖",
+  "3/5": "⅗",
+  "4/5": "⅘",
+  "1/6": "⅙",
+  "5/6": "⅚",
+  "1/8": "⅛",
+  "3/8": "⅜",
+  "5/8": "⅝",
+  "7/8": "⅞",
+};
+
+function toSuperscript(raw: string): string {
+  const s = raw.trim();
+  if (!s) return "";
+  let out = "";
+  for (const ch of s) {
+    if (SUPERSCRIPT_MAP[ch]) out += SUPERSCRIPT_MAP[ch];
+    else return `^${s.length > 1 ? `(${s})` : s}`;
+  }
+  return out;
+}
+
+function toSubscript(raw: string): string {
+  const s = raw.trim();
+  if (!s) return "";
+  let out = "";
+  for (const ch of s) {
+    if (SUBSCRIPT_MAP[ch]) out += SUBSCRIPT_MAP[ch];
+    else return `_${s.length > 1 ? `(${s})` : s}`;
+  }
+  return out;
+}
+
+function convertMathBody(expr: string): string {
+  let m = expr.trim();
+  if (!m) return "";
+
+  // Unwrap \text{...}, \mathrm{...}, \mathbf{...}, \mathit{...}, \operatorname{...}
+  m = m.replace(/\\(?:text|mathrm|mathbf|mathit|operatorname|rm|bf)\{([^{}]+)\}/g, "$1");
+
+  // Fractions: \frac{a}{b} or \dfrac{a}{b} or \tfrac{a}{b}
+  for (let pass = 0; pass < 3 && /\\[dt]?frac\{/.test(m); pass++) {
+    m = m.replace(/\\[dt]?frac\{([^{}]+)\}\{([^{}]+)\}/g, (_all, num: string, den: string) => {
+      const n = num.trim();
+      const d = den.trim();
+      const key = `${n}/${d}`;
+      if (COMMON_FRACTIONS[key]) return COMMON_FRACTIONS[key];
+      const fmtN = /[+\-\s]/.test(n) ? `(${n})` : n;
+      const fmtD = /[+\-\s]/.test(d) ? `(${d})` : d;
+      return `${fmtN}/${fmtD}`;
+    });
+  }
+
+  // Square roots: \sqrt{x}
+  m = m.replace(/\\sqrt\{([^{}]+)\}/g, (_all, inner: string) => {
+    const t = inner.trim();
+    return t.length <= 2 && /^[a-zA-Z0-9]+$/.test(t) ? `√${t}` : `√(${t})`;
+  });
+
+  // Degree patterns: ^\circ, ^{\circ}, \degree
+  m = m.replace(/\^\{\s*\\circ\s*\}|\^\\circ|\\degree\b/g, "°");
+
+  // Common LaTeX symbols (physics, chemistry, mathematics)
+  const symbolPairs: Array<[RegExp, string]> = [
+    [/\\times\b/g, "×"],
+    [/\\cdot\b/g, "·"],
+    [/\\div\b/g, "÷"],
+    [/\\pm\b/g, "±"],
+    [/\\mp\b/g, "∓"],
+    [/\\neq\b|\\ne\b/g, "≠"],
+    [/\\leq\b|\\le\b/g, "≤"],
+    [/\\geq\b|\\ge\b/g, "≥"],
+    [/\\approx\b/g, "≈"],
+    [/\\equiv\b/g, "≡"],
+    [/\\propto\b/g, "∝"],
+    [/\\infty\b/g, "∞"],
+    [/\\rightleftharpoons\b/g, "⇌"],
+    [/\\leftrightarrow\b/g, "↔"],
+    [/\\rightarrow\b|\\to\b/g, "→"],
+    [/\\leftarrow\b/g, "←"],
+    [/\\Rightarrow\b/g, "⇒"],
+    [/\\circ\b/g, "°"],
+    [/\\pi\b/g, "π"],
+    [/\\theta\b/g, "θ"],
+    [/\\alpha\b/g, "α"],
+    [/\\beta\b/g, "β"],
+    [/\\gamma\b/g, "γ"],
+    [/\\delta\b/g, "δ"],
+    [/\\Delta\b/g, "Δ"],
+    [/\\lambda\b/g, "λ"],
+    [/\\mu\b/g, "μ"],
+    [/\\nu\b/g, "ν"],
+    [/\\omega\b/g, "ω"],
+    [/\\Omega\b/g, "Ω"],
+    [/\\sigma\b/g, "σ"],
+    [/\\rho\b/g, "ρ"],
+    [/\\eta\b/g, "η"],
+    [/\\phi\b/g, "φ"],
+    [/\\epsilon\b|\\varepsilon\b/g, "ε"],
+    [/\\nabla\b/g, "∇"],
+    [/\\sum\b/g, "∑"],
+    [/\\int\b/g, "∫"],
+    [/\\left\b|\\right\b/g, ""],
+    [/\\[,;:! ]/g, " "],
+  ];
+  for (const [re, rep] of symbolPairs) {
+    m = m.replace(re, rep);
+  }
+
+  // Superscripts & Subscripts: ^{...}, _{...}, ^x, _x
+  m = m.replace(/\^\{([^{}]+)\}/g, (_all, inner: string) => toSuperscript(inner));
+  m = m.replace(/_\{([^{}]+)\}/g, (_all, inner: string) => toSubscript(inner));
+  m = m.replace(/\^([0-9+\-ni])/g, (_all, ch: string) => toSuperscript(ch));
+  m = m.replace(/_([0-9+\-aeinox])/g, (_all, ch: string) => toSubscript(ch));
+
+  // Remove any leftover grouping braces around simple tokens
+  m = m.replace(/\{([^{}]+)\}/g, "$1");
+  return m.replace(/\s{2,}/g, " ").trim();
+}
+
+function looksLikeMathExpression(inner: string): boolean {
+  const s = inner.trim();
+  if (!s) return false;
+  // Never treat pure currency amounts like "$100 to $200" as math
+  if (/^\d[\d,.]*(?:\s+(?:to|and|or|-)\s+\d[\d,.]*)?$/i.test(s)) return false;
+  // Contains LaTeX command, math operator, superscript/subscript, or single/short formula token
+  if (/[\\^_=<>+*/×÷±≠≤≥→°]/.test(s)) return true;
+  if (/^[a-zA-Z]{1,3}$/.test(s)) return true;
+  return false;
+}
+
+export function formatLatexMath(text: string): string {
+  let s = String(text || "");
+  if (!s || (!s.includes("$") && !s.includes("\\"))) return s;
+
+  // 1. Display math $$...$$
+  s = s.replace(/\$\$([\s\S]+?)\$\$/g, (full, inner: string) => {
+    return looksLikeMathExpression(inner) ? convertMathBody(inner) : full;
+  });
+
+  // 2. Inline math $...$ (single line, non-greedy, never matching escaped \$)
+  s = s.replace(/(?<!\\)\$([^$\n]+?)\$/g, (full, inner: string) => {
+    return looksLikeMathExpression(inner) ? convertMathBody(inner) : full;
+  });
+
+  // 3. Also clean common stray un-delimited LaTeX math tokens if any appear outside $...$
+  if (/\\(?:frac|dfrac|tfrac|times|rightarrow|sqrt|degree|Delta|Omega|lambda|theta)\b/.test(s)) {
+    s = convertMathBody(s);
+  }
+
+  return s;
+}
+
+/**
+ * Normalizes raw exam text from JSON/AI sources:
+ * 1. Converts LaTeX math ($...$, \frac, ^2, _2, etc.) to clean readable Unicode
+ * 2. Unescapes double-escaped literal "\n" / "\t" into real line breaks
+ * 3. Normalizes Windows \r\n line endings
+ */
+export function normalizeExamRawText(text: string): string {
+  let s = String(text || "");
+  if (!s) return "";
+  // Step 1: Convert LaTeX math FIRST so \neq, \nu, \nabla inside $...$ are already Unicode
+  s = formatLatexMath(s);
+  // Step 2: Unescape literal \r\n, \n, \t (safe against any stray \neq, \nu, \nabla, \not)
+  s = s.replace(/\\r\\n/g, "\n");
+  s = s.replace(/\\n(?!eq\b|u\b|abla\b|ot\b)/g, "\n");
+  s = s.replace(/\\t(?!imes\b|heta\b|o\b|ext\b|frac\b)/g, " ");
+  // Step 3: Normalize actual CRLF / CR
+  s = s.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  return s.trim();
+}
+
 const LIST_HDR_RE =
   /^(?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2)(?:\s*\([^)]*\))?\s*[:\-–—]?\s*$/i;
 const LIST_HDR_PREFIX_RE =
-  /^((?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2)(?:\s*\([^)]*\))?\s*[:\-–—]?)\s+(?=\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[A-Dक-ङ][.)])/i;
+  /^((?:सूची|List)\s*[-–—:]?\s*(?:I{1,2}|1|2)(?:\s*\([^)]*\))?\s*[:\-–—]?)\s+(?=\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[A-Da-dक-ङ][.)])/i;
 const INLINE_LIST2_SPLIT_RE =
-  /\s+(?=(?:सूची|List)\s*[-–—:]?\s*(?:II|2)(?:\s*\([^)]*\))?(?:\s*[:\-–—]?\s*$|\s+(?:\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[A-Dक-ङ][.)])))/i;
+  /\s+(?=(?:सूची|List)\s*[-–—:]?\s*(?:II|2)(?:\s*\([^)]*\))?(?:\s*[:\-–—]?\s*$|\s+(?:\(?[ivxIVX]{1,4}[.)]|\(?\d{1,2}[.)]|\(?[A-Da-dक-ङ][.)])))/i;
 const MATCH_ITEM_RE =
-  /^(?:\d{1,2}[.)]|\(\d{1,2}\)|\([ivxIVX]{1,4}\)|[ivxIVX]{1,4}[.)]|\([A-Dक-ङ]\)|[A-Dक-ङ][.)])\s+.+$/;
+  /^(?:\d{1,2}[.)]|\(\d{1,2}\)|\([ivxIVX]{1,4}\)|[ivxIVX]{1,4}[.)]|\([A-Da-dक-ङ]\)|[A-Da-dक-ङ][.)])\s+.+$/;
 const INLINE_ROMAN_SPLIT_RE = /\s+(?=\((?:ii|iii|iv|v|vi|II|III|IV|V|VI)\)\s+)/;
 
 function expandInlineMatchLists(rawLines: string[]): string[] {
@@ -45,7 +269,7 @@ function expandInlineMatchLists(rawLines: string[]): string[] {
 }
 
 export function formatExamLineText(text: string): string {
-  let s = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+  let s = normalizeExamRawText(text);
   if (/={5,}|-{5,}/.test(s)) {
     const m = s.match(/(?:^|\s)Q\s*\.?\s*1\s*[\.\):\-]\s*([\s\S]+)$/);
     if (m && m[1].trim().length > 15) s = m[1].trim();
@@ -93,7 +317,7 @@ function applyRegexBold(text: string, regex: RegExp, keyPrefix: string): React.R
 }
 
 export function renderInlineBold(text: string, autoKeywords = false): React.ReactNode {
-  const s = String(text || "");
+  const s = formatLatexMath(String(text || ""));
   if (s.includes("**")) {
     const parts = s.split(/(\*\*[^*\n]+?\*\*)/g);
     return parts.map((part, idx) => {
@@ -117,7 +341,7 @@ export function renderInlineBold(text: string, autoKeywords = false): React.Reac
 
 function renderExplanationLine(line: string, lineIdx: number): React.ReactNode {
   // Normalize leading markdown bullet "* " -> "• "
-  const cleanLine = line.replace(/^\*\s+/, "• ");
+  const cleanLine = formatLatexMath(line.replace(/^\*\s+/, "• "));
 
   // 1. If line already has explicit **...** markdown bolding, respect it cleanly (no over-bolding)
   if (cleanLine.includes("**")) {
@@ -156,7 +380,7 @@ function renderExplanationLine(line: string, lineIdx: number): React.ReactNode {
 }
 
 export function renderExamStem(text: string): React.ReactNode {
-  const raw = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+  const raw = normalizeExamRawText(text);
   if (!raw) return null;
 
   const lines = expandInlineMatchLists(raw.split("\n"));
@@ -292,7 +516,7 @@ export function renderExamStem(text: string): React.ReactNode {
 }
 
 export function formatExamExplanation(text: string): string {
-  let s = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+  let s = normalizeExamRawText(text);
   if (!s) return "";
   s = s.replace(/^\s*[-=_]{5,}\s*$/gm, "");
   s = s.replace(/\s*[•▪]\s*/g, "\n• ").trim();

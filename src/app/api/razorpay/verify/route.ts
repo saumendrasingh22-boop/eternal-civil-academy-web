@@ -5,12 +5,16 @@ import { normalizeCouponCode, type CouponCode } from "@/lib/couponsHelper";
 import { getOrCreateBatchTelegramInvite } from "@/lib/telegramBatchInvite";
 
 export const dynamic = "force-dynamic";
+export const fetchCache = "force-no-store";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
-  return createClient(url, key, { auth: { persistSession: false } });
+  return createClient(url, key, {
+    auth: { persistSession: false },
+    global: { fetch: (u, o) => fetch(u, { ...o, cache: "no-store" }) },
+  });
 }
 
 function safeHexEqual(a: string, b: string): boolean {
@@ -21,6 +25,25 @@ function safeHexEqual(a: string, b: string): boolean {
     return crypto.timingSafeEqual(ba, bb);
   } catch {
     return false;
+  }
+}
+
+async function fetchOrderNotesFromRazorpay(orderId: string): Promise<Record<string, any>> {
+  const keyId = (process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "").trim();
+  const keySecret = (process.env.RAZORPAY_KEY_SECRET || "").trim();
+  if (!keyId || !keySecret || !orderId) return {};
+  try {
+    const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, {
+      method: "GET",
+      headers: { Authorization: `Basic ${auth}` },
+      cache: "no-store",
+    });
+    if (!res.ok) return {};
+    const order = await res.json();
+    return order?.notes && typeof order.notes === "object" ? order.notes : {};
+  } catch {
+    return {};
   }
 }
 
@@ -65,16 +88,32 @@ export async function POST(req: NextRequest) {
       } catch {}
     }
 
+    // Fallback: if mobile UPI/Netbanking app switch momentarily dropped the browser JWT,
+    // recover the authoritative userId/student metadata from Razorpay's server-side Order notes.
+    let orderNotes: Record<string, any> = {};
+    let resolvedUserId = String(authedUser?.id || "").trim();
+    if (!resolvedUserId && orderId) {
+      orderNotes = await fetchOrderNotesFromRazorpay(orderId);
+      resolvedUserId = String(orderNotes?.userId || "").trim();
+    }
+
+    const resolvedItemId = itemId || String(orderNotes?.itemId || "").trim();
+    const resolvedItemType = itemType || String(orderNotes?.itemType || "test_series").trim();
+    const resolvedItemTitle = itemTitle || String(orderNotes?.itemTitle || "ECA Test Series").trim();
+
     const studentName = String(
       body?.studentName ||
         authedUser?.user_metadata?.full_name ||
         authedUser?.user_metadata?.name ||
+        orderNotes?.studentName ||
         (couponCode ? `Razorpay (${couponCode})` : "Student")
     ).trim();
     const studentContact = String(
       body?.studentContact ||
         authedUser?.user_metadata?.phone ||
         authedUser?.email ||
+        orderNotes?.studentPhone ||
+        orderNotes?.email ||
         couponCode ||
         "Razorpay"
     ).trim();
@@ -92,8 +131,8 @@ export async function POST(req: NextRequest) {
         await sb.from("upi_orders").insert({
           student_name: studentName,
           student_contact: studentContact,
-          item_type: itemType,
-          item_id: itemId,
+          item_type: resolvedItemType,
+          item_id: resolvedItemId,
           amount_inr: priceInr,
           utr_number: paymentId,
           is_approved: true,
@@ -101,8 +140,8 @@ export async function POST(req: NextRequest) {
       }
 
       // Permanently bind approved unlock inside student's cloud sync record (idempotent)
-      if (authedUser?.id && itemId) {
-        const rowKey = `student_sync:${authedUser.id}`;
+      if (resolvedUserId && resolvedItemId) {
+        const rowKey = `student_sync:${resolvedUserId}`;
         const { data: syncRow } = await sb
           .from("site_cms_state")
           .select("state_value")
@@ -113,9 +152,9 @@ export async function POST(req: NextRequest) {
         const prevOrders = Array.isArray(existingVal.orders) ? existingVal.orders : [];
         const cloudOrder = {
           id: `ord-rzp-${paymentId}`,
-          itemId,
-          itemType,
-          itemTitle,
+          itemId: resolvedItemId,
+          itemType: resolvedItemType,
+          itemTitle: resolvedItemTitle,
           priceInr,
           studentName,
           studentContact,
@@ -126,7 +165,7 @@ export async function POST(req: NextRequest) {
         };
         const nextOrders = [
           cloudOrder,
-          ...prevOrders.filter((o: any) => o?.itemId !== itemId && o?.utrNumber !== paymentId),
+          ...prevOrders.filter((o: any) => o?.itemId !== resolvedItemId && o?.utrNumber !== paymentId),
         ];
         await sb.from("site_cms_state").upsert(
           {
@@ -168,10 +207,10 @@ export async function POST(req: NextRequest) {
     }
 
     let telegramInviteLink = "";
-    if (sb && itemType === "batch" && itemId && paymentId) {
+    if (sb && resolvedItemType === "batch" && resolvedItemId && paymentId) {
       try {
         const tgRes = await getOrCreateBatchTelegramInvite(sb, {
-          batchId: itemId,
+          batchId: resolvedItemId,
           paymentId,
           studentName,
           studentContact,
@@ -187,6 +226,7 @@ export async function POST(req: NextRequest) {
       verified: true,
       paymentId,
       orderId,
+      cloudSynced: Boolean(resolvedUserId && resolvedItemId),
       ...(telegramInviteLink ? { telegramInviteLink } : {}),
     });
   } catch (e: any) {

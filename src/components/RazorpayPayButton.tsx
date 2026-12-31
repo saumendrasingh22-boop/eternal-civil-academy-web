@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Lock, Loader2, Tag, CheckCircle2, X, Gift, ShieldCheck } from "lucide-react";
 import { submitUpiOrder } from "@/lib/paymentOrdersStore";
@@ -11,6 +11,60 @@ declare global {
   interface Window {
     Razorpay?: any;
   }
+}
+
+const PENDING_ORDER_STORAGE_KEY = "eca_pending_rzp_order_v1";
+
+interface PendingRazorpayOrder {
+  orderId: string;
+  itemId: string;
+  itemType: string;
+  itemTitle: string;
+  priceInr: number;
+  couponCode: string;
+  createdAtMs: number;
+}
+
+function savePendingOrder(order: PendingRazorpayOrder) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(PENDING_ORDER_STORAGE_KEY, JSON.stringify(order));
+  } catch {}
+}
+
+function readPendingOrder(): PendingRazorpayOrder | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_ORDER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.orderId || !parsed?.itemId) return null;
+    // Expire pending reconciliation window after 25 minutes
+    if (Date.now() - Number(parsed.createdAtMs || 0) > 25 * 60 * 1000) {
+      window.sessionStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+      return null;
+    }
+    return parsed as PendingRazorpayOrder;
+  } catch {
+    return null;
+  }
+}
+
+function clearPendingOrder(orderId?: string) {
+  if (typeof window === "undefined") return;
+  try {
+    if (orderId) {
+      const cur = readPendingOrder();
+      if (cur && cur.orderId !== orderId) return;
+    }
+    window.sessionStorage.removeItem(PENDING_ORDER_STORAGE_KEY);
+  } catch {}
+}
+
+function detectInAppBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return /Telegram|FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|;\s*wv\)/i.test(ua);
 }
 
 function loadRazorpayScript(): Promise<boolean> {
@@ -47,6 +101,10 @@ function markLocalRazorpayApproved(paymentId: string) {
   } catch {}
 }
 
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export interface RazorpayPayButtonProps {
   itemId: string;
   itemType?: "premium_notes" | "test_series" | "answer_evaluation" | "batch";
@@ -81,19 +139,131 @@ export default function RazorpayPayButton({
   onOrderSubmitted,
 }: RazorpayPayButtonProps) {
   const [mounted, setMounted] = useState(false);
+  const [isInAppBrowser, setIsInAppBrowser] = useState(false);
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [errMsg, setErrMsg] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [checkingCoupon, setCheckingCoupon] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<AppliedCouponState | null>(null);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const reconcilingRef = useRef(false);
+  const handlerSucceededRef = useRef(false);
 
   const cleanLabel = /upi/i.test(buttonLabel) ? "Pay & Unlock" : buttonLabel;
   const effectivePrice = appliedCoupon ? appliedCoupon.finalPrice : priceInr;
+
+  const getAuthSession = useCallback(async () => {
+    try {
+      const sb = getSupabaseBrowserClient();
+      if (!sb) return null;
+      const { data } = await sb.auth.getSession();
+      return data?.session || null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const applyInstantLocalUnlock = useCallback(
+    (payId: string, paidAmountInr: number, usedCoupon: string, orderId?: string) => {
+      clearPendingOrder(orderId);
+      submitUpiOrder({
+        itemId,
+        itemType,
+        itemTitle,
+        priceInr: paidAmountInr,
+        studentName: "Razorpay Verified",
+        studentContact: usedCoupon || "Razorpay",
+        utrNumber: payId,
+      });
+      markLocalRazorpayApproved(payId);
+      setShowCheckoutModal(false);
+      setVerifying(false);
+      setErrMsg("");
+      if (onUnlocked) onUnlocked();
+      if (onOrderSubmitted) onOrderSubmitted();
+    },
+    [itemId, itemType, itemTitle, onUnlocked, onOrderSubmitted]
+  );
+
+  // Automatic server-side reconciliation for mobile UPI app switches & Netbanking redirects
+  const reconcilePendingOrder = useCallback(
+    async (maxAttempts = 1, showOverlay = false) => {
+      if (reconcilingRef.current) return false;
+      const pending = readPendingOrder();
+      if (!pending || pending.itemId !== itemId) return false;
+
+      reconcilingRef.current = true;
+      if (showOverlay) setVerifying(true);
+      try {
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          const curSess = await getAuthSession();
+          if (!curSess?.access_token) break;
+          try {
+            const cRes = await fetch("/api/razorpay/check-order", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${curSess.access_token}`,
+              },
+              body: JSON.stringify({
+                orderId: pending.orderId,
+                itemId: pending.itemId,
+                itemType: pending.itemType,
+                itemTitle: pending.itemTitle,
+                priceInr: pending.priceInr,
+                couponCode: pending.couponCode,
+              }),
+            });
+            const cData = await cRes.json();
+            if (cRes.ok && cData?.unlocked && cData?.paymentId) {
+              handlerSucceededRef.current = true;
+              applyInstantLocalUnlock(
+                String(cData.paymentId),
+                Number(cData.priceInr) || pending.priceInr,
+                pending.couponCode,
+                pending.orderId
+              );
+              return true;
+            }
+          } catch {}
+          if (attempt < maxAttempts - 1) {
+            await sleep(2000);
+          }
+        }
+        return false;
+      } finally {
+        reconcilingRef.current = false;
+        if (showOverlay) setVerifying(false);
+      }
+    },
+    [itemId, getAuthSession, applyInstantLocalUnlock]
+  );
+
+  useEffect(() => {
+    setMounted(true);
+    setIsInAppBrowser(detectInAppBrowser());
+
+    // Reconcile immediately on mount (if Android browser reloaded after UPI/Netbanking app switch)
+    reconcilePendingOrder(2, false);
+
+    const onReturn = () => {
+      if (document.visibilityState === "visible") {
+        reconcilePendingOrder(2, false);
+      }
+    };
+    const onFocus = () => {
+      reconcilePendingOrder(2, false);
+    };
+
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [reconcilePendingOrder]);
 
   const openModal = () => {
     setErrMsg("");
@@ -101,7 +271,7 @@ export default function RazorpayPayButton({
   };
 
   const closeModal = () => {
-    if (loading) return;
+    if (loading || verifying) return;
     setShowCheckoutModal(false);
     setErrMsg("");
   };
@@ -134,7 +304,7 @@ export default function RazorpayPayButton({
         discountAmount: Number(d.discountAmount) || 0,
         finalPrice: Number(d.finalPrice) || 0,
         isFree: Boolean(d.isFree),
-        label: String(d.label || `${d.code} Applied`),
+        label: d.label || `${d.code} Applied`,
       });
     } catch {
       setErrMsg("Could not verify coupon. Please try again.");
@@ -193,17 +363,6 @@ export default function RazorpayPayButton({
     }
   };
 
-  const getAuthSession = async () => {
-    try {
-      const sb = getSupabaseBrowserClient();
-      if (!sb) return null;
-      const { data } = await sb.auth.getSession();
-      return data?.session || null;
-    } catch {
-      return null;
-    }
-  };
-
   const startRazorpay = async () => {
     const session = await getAuthSession();
     if (!session?.access_token) {
@@ -217,8 +376,10 @@ export default function RazorpayPayButton({
       await handleUnlockFreeWithCoupon();
       return;
     }
+
     setErrMsg("");
     setLoading(true);
+    handlerSucceededRef.current = false;
     try {
       const res = await fetch("/api/razorpay/create-order", {
         method: "POST",
@@ -257,6 +418,20 @@ export default function RazorpayPayButton({
         return;
       }
 
+      const finalPaidInr = Number(data.finalAmountInr) || effectivePrice;
+      const usedCode = appliedCoupon?.code || "";
+
+      // Persist pending order BEFORE opening Razorpay so mobile UPI/Netbanking app switches auto-reconcile
+      savePendingOrder({
+        orderId: String(data.orderId),
+        itemId,
+        itemType,
+        itemTitle,
+        priceInr: finalPaidInr,
+        couponCode: usedCode,
+        createdAtMs: Date.now(),
+      });
+
       setShowCheckoutModal(false);
 
       const rzp = new window.Razorpay({
@@ -267,6 +442,7 @@ export default function RazorpayPayButton({
         description: itemTitle.slice(0, 120),
         image: "https://www.eternalcivilacademy.com/icons/icon-192.png",
         order_id: data.orderId,
+        retry: { enabled: true, max_count: 3 },
         prefill: (() => {
           const snap = readLocalStudentSnapshot();
           const u = session?.user;
@@ -278,48 +454,91 @@ export default function RazorpayPayButton({
         })(),
         theme: { color: "#0B1B3D" },
         handler: async (response: any) => {
-          const curSess = await getAuthSession();
-          const vRes = await fetch("/api/razorpay/verify", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(curSess?.access_token ? { Authorization: `Bearer ${curSess.access_token}` } : {}),
-            },
-            body: JSON.stringify({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              itemId,
-              itemType,
-              itemTitle,
-              priceInr: Number(data.finalAmountInr) || effectivePrice,
-              couponCode: appliedCoupon?.code || "",
-            }),
-          });
-          const vData = await vRes.json();
-          if (vRes.ok && vData?.verified) {
-            const payId = String(response.razorpay_payment_id || "");
-            submitUpiOrder({
-              itemId,
-              itemType,
-              itemTitle,
-              priceInr: effectivePrice,
-              studentName: "Razorpay Verified",
-              studentContact: appliedCoupon?.code || "Razorpay",
-              utrNumber: payId,
-            });
-            markLocalRazorpayApproved(payId);
-            if (onUnlocked) onUnlocked();
-            if (onOrderSubmitted) onOrderSubmitted();
-          } else {
-            setErrMsg(vData?.error || "Verification failed. Contact support with Payment ID.");
-            setShowCheckoutModal(true);
+          setVerifying(true);
+          let verifiedOk = false;
+          let lastError = "Verification failed. Checking order status automatically...";
+          const payId = String(response?.razorpay_payment_id || "");
+
+          // 3 automatic verification attempts (resilient to Android ERR_NETWORK_CHANGED on UPI app return)
+          for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+              const curSess = await getAuthSession();
+              const vRes = await fetch("/api/razorpay/verify", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  ...(curSess?.access_token ? { Authorization: `Bearer ${curSess.access_token}` } : {}),
+                },
+                body: JSON.stringify({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                  itemId,
+                  itemType,
+                  itemTitle,
+                  priceInr: finalPaidInr,
+                  couponCode: usedCode,
+                }),
+              });
+              const vData = await vRes.json();
+              if (vRes.ok && vData?.verified) {
+                verifiedOk = true;
+                handlerSucceededRef.current = true;
+                applyInstantLocalUnlock(payId, finalPaidInr, usedCode, String(data.orderId));
+                break;
+              }
+              lastError = vData?.error || lastError;
+            } catch (err: any) {
+              lastError = err?.message || lastError;
+            }
+            if (attempt < 2) {
+              await sleep(1200 * (attempt + 1));
+            }
+          }
+
+          if (!verifiedOk) {
+            // Fallback: directly reconcile order against Razorpay API
+            const recovered = await reconcilePendingOrder(2, false);
+            if (!recovered) {
+              setVerifying(false);
+              setErrMsg(
+                `${lastError}${payId ? ` (Payment ID: ${payId})` : ""}`
+              );
+              setShowCheckoutModal(true);
+            }
           }
         },
         modal: {
-          ondismiss: () => setLoading(false),
+          ondismiss: () => {
+            setLoading(false);
+            // If user completed UPI/Netbanking payment and modal dismissed before JS handler fired,
+            // auto-check Razorpay order status up to 3 times over ~5 seconds.
+            if (!handlerSucceededRef.current) {
+              reconcilePendingOrder(3, false);
+            }
+          },
         },
       });
+
+      if (typeof rzp.on === "function") {
+        rzp.on("payment.failed", (failRes: any) => {
+          const reason = String(
+            failRes?.error?.description ||
+              failRes?.error?.reason ||
+              "Payment could not be completed."
+          ).trim();
+          const isNetbanking =
+            /netbank/i.test(String(failRes?.error?.source || "")) ||
+            /netbank|bank/i.test(reason);
+          setErrMsg(
+            isNetbanking
+              ? `${reason} Tip: If Netbanking failed in your browser, please try UPI or open this page in Chrome.`
+              : `${reason} Please try again or use UPI for instant enrollment.`
+          );
+          setShowCheckoutModal(true);
+        });
+      }
+
       rzp.open();
     } catch (e: any) {
       setErrMsg(e?.message || "Payment error");
@@ -327,6 +546,24 @@ export default function RazorpayPayButton({
       setLoading(false);
     }
   };
+
+  const verifyingOverlay =
+    verifying && mounted
+      ? createPortal(
+          <div className="fixed inset-0 z-[130] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-xs w-full p-6 text-center shadow-2xl border border-slate-200">
+              <Loader2 className="w-8 h-8 animate-spin text-[#0B1B3D] mx-auto" />
+              <h4 className="mt-3 text-sm font-black text-[#0B1B3D]">
+                Verifying Payment &amp; Unlocking...
+              </h4>
+              <p className="mt-1 text-xs text-slate-600">
+                Please wait a moment. Do not close or refresh this page.
+              </p>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
 
   const modalNode =
     showCheckoutModal && mounted
@@ -433,6 +670,12 @@ export default function RazorpayPayButton({
                   )}
                 </div>
 
+                {isInAppBrowser && (
+                  <div className="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
+                    Tip: UPI works fastest inside Telegram/WhatsApp browser. For Netbanking, open in Chrome if your bank popup is blocked.
+                  </div>
+                )}
+
                 {errMsg && (
                   <div className="text-xs font-bold text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-xl">
                     {errMsg}
@@ -479,7 +722,7 @@ export default function RazorpayPayButton({
     <>
       <button
         type="button"
-        disabled={loading}
+        disabled={loading || verifying}
         onClick={openModal}
         className={`inline-flex items-center justify-center gap-1.5 disabled:opacity-60 bg-[#E60000] hover:bg-red-700 text-white font-extrabold shadow transition ${
           compact
@@ -487,16 +730,21 @@ export default function RazorpayPayButton({
             : "text-xs sm:text-sm px-4 py-2.5 rounded-xl"
         }`}
       >
-        {loading ? (
+        {loading || verifying ? (
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
         ) : (
           <Lock className="w-3.5 h-3.5" />
         )}
         <span>
-          {hidePriceInButton ? cleanLabel : `${cleanLabel} (₹${priceInr})`}
+          {verifying
+            ? "Unlocking..."
+            : hidePriceInButton
+              ? cleanLabel
+              : `${cleanLabel} (₹${priceInr})`}
         </span>
       </button>
       {modalNode}
+      {verifyingOverlay}
     </>
   );
 }
